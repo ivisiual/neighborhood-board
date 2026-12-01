@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邻里集 · 客服与下单演示</title>
+<style>
+:root{color-scheme:light;--pine:#153f32;--pine2:#255d46;--paper:#f5f4ed;--card:#fffefa;--ink:#1b2e24;--mute:#56685e;--line:#d7ddd1;--leaf:#e7eddd;--gold:#efb968;--rust:#874e1e;--shadow:0 9px 32px #173d2610}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.58 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
+button,input{font:inherit} button{cursor:pointer} button:disabled{cursor:default;opacity:.53}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #c57922;outline-offset:2px}
+header{background:var(--pine);color:white}.wrap{max-width:1152px;margin:auto;padding:0 32px}
+.top{display:flex;min-height:72px;align-items:center;justify-content:space-between;gap:16px}
+.brand{display:flex;align-items:center;gap:11px;font-size:22px;font-weight:750;letter-spacing:.06em}.brand i{font-style:normal;display:grid;place-items:center;background:#f5c47b;color:var(--pine);height:34px;width:32px;border-radius:9px 9px 9px 2px;font:750 22px/1 Georgia,"Songti SC",serif}
+nav{display:flex;gap:5px;padding:4px;background:#0f3025;border-radius:10px}nav button{border:0;border-radius:7px;color:#d4e5d8;background:transparent;padding:6px 15px;font-weight:650}nav button[aria-pressed=true]{background:#f6f3e8;color:var(--pine)}
+main{padding-bottom:24px}.intro{display:flex;align-items:end;justify-content:space-between;gap:18px;padding:31px 0 23px}
+h1,h2,h3,p{margin:0} h1{font-size:clamp(27px,3.4vw,41px);line-height:1.16;letter-spacing:-.045em;color:var(--pine)}.intro p{margin-top:8px;color:var(--mute)}h2{font-size:19px}h3{font-size:16px}.small,small{font-size:13px;color:var(--mute)}
+.button,.chip{border:1px solid var(--line);border-radius:8px;padding:7px 13px;color:var(--pine);background:white;font-weight:600}
+.button:hover,.chip:hover{border-color:var(--pine2);background:#f1f4e9}.primary{background:var(--pine);border-color:var(--pine);color:white}.primary:hover{background:var(--pine2);color:white}.chip{font-size:13px;border-radius:18px;padding:5px 11px}
+.layout{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(270px,.85fr);gap:18px;align-items:start}.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}.panel+.panel{margin-top:16px}.panelhead,.inset{padding:19px 21px}.panelhead{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}.smallcaps{font-size:12px;font-weight:650;color:var(--mute)}
+.chat{height:clamp(260px,38vh,405px);overflow-y:auto;padding:19px 20px;scroll-behavior:smooth;overscroll-behavior:contain;scrollbar-width:thin}.msg{max-width:92%;width:fit-content;background:#edf1e5;border-radius:3px 13px 13px;padding:9px 13px;margin:0 0 11px;overflow-wrap:anywhere;white-space:pre-line}.msg.mine{margin-left:auto;background:#22543e;color:white;border-radius:13px 3px 13px 13px}.msg .actions{margin:7px 0 1px}.msg summary{color:var(--pine2);cursor:pointer;font-weight:650;font-size:13px}.msg details{margin-top:7px}.msg details p{font-size:13px;white-space:normal;color:var(--mute)}
+.composer{border-top:1px solid var(--line);padding:13px 19px 17px}.actions,.chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.ask{display:flex;gap:7px;margin-top:11px}.ask input{width:0;flex:1;min-width:0;background:white;border:1px solid #bfcabb;color:var(--ink);border-radius:8px;padding:9px 12px}
+.offer{padding:15px 0;border-bottom:1px dashed var(--line)}.offer:first-child{padding-top:0}.offer:last-child{padding-bottom:0;border:0}.row{display:flex;align-items:center;justify-content:space-between;gap:9px}.money{color:var(--rust);font-weight:780;font-variant-numeric:tabular-nums}.offer .row+.row{margin-top:6px}.muted{color:var(--mute)}.tip{font-size:13px;line-height:1.5;color:var(--mute);margin-top:11px}
+.draft{padding:17px 20px;background:#fff1d7;border-top:1px solid #e7cc9d}.draft .row{flex-wrap:wrap}.draft h3{color:#64401b}.draft .actions{margin-top:10px}.order{padding:11px 0;border-bottom:1px solid var(--line)}.order:first-child{padding-top:0}.order:last-child{border:0;padding-bottom:0}.order .actions{margin-top:6px}.tag{border-radius:5px;background:#e6ecde;padding:2px 7px;color:var(--pine);font-size:12px;font-weight:650}.tag.off{background:#edece7;color:#61685f}.empty{color:var(--mute);font-size:14px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:17px}.metric{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 17px}.metric b{display:block;color:var(--pine);font-size:29px;font-variant-numeric:tabular-nums}.admin-grid{display:grid;grid-template-columns:1fr;gap:16px}.admin-grid .panel+.panel{margin-top:0}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;text-align:left}th,td{padding:11px 18px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12px;color:var(--mute);background:#f3f5ee}tr:last-child td{border:0}
+code{font:12px/1.5 ui-monospace,Menlo,monospace}.foot{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;color:var(--mute);font-size:12px}.link{border:0;background:transparent;color:var(--pine);font-size:13px;text-decoration:underline;text-underline-offset:3px}.notice{font-size:13px;color:var(--rust);margin-top:9px}.hide{display:none}
+@media(max-width:760px){.wrap{padding:0 16px}.layout{grid-template-columns:1fr}.intro{padding:22px 0 17px}.chat{height:263px}.metrics{grid-template-columns:1fr 1fr}.top{min-height:62px}.brand{font-size:20px}nav button{padding:5px 10px}.panelhead,.inset{padding:15px 16px}.intro p{font-size:14px}.draft{padding:14px 16px}.panel+.panel{margin-top:12px}.chat,.composer{padding-left:14px;padding-right:14px}}
+@media(prefers-reduced-motion:reduce){.chat{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="wrap top"><div class="brand"><i aria-hidden="true">集</i>邻里集</div><nav aria-label="演示身份"><button data-view="resident" aria-pressed="true">住户助手</button><button data-view="admin" aria-pressed="false">运营后台</button></nav></div></header>
+<main class="wrap">
+<div class="intro"><div><h1 id="page-title">邻里小帮手</h1><p id="subtitle">查小区规则，找今晚的餐食，确认后即可提交预订。</p></div></div>
+<section id="resident" class="layout" aria-label="住户助手">
+<div class="panel">
+<div class="panelhead"><h2>住户对话</h2><span class="smallcaps">已审核住户 · 演示账号</span></div>
+<div class="chat" id="messages" role="log" aria-live="polite" aria-label="对话记录"></div>
+<section id="draft" aria-live="polite"></section>
+<div class="composer"><div class="chips"><button class="chip" data-prompt="今晚还有什么餐食？">找今晚餐食</button><button class="chip" data-prompt="谁可以加入小区？">谁能加入</button><button class="chip" data-prompt="如何取消订单？">怎么取消</button></div>
+<form id="ask" class="ask"><input id="question" maxlength="220" autocomplete="off" aria-label="输入问题" placeholder="例如：帮我订两份番茄牛腩饭"><button class="button primary" type="submit">发送</button></form></div></div>
+<aside>
+<section class="panel"><div class="panelhead"><h2>今晚的餐食</h2><span class="smallcaps">演示时间 17:00</span></div><div class="inset" id="offers"></div></section>
+<section class="panel"><div class="panelhead"><h2>我的订单</h2></div><div class="inset" id="orders"></div></section>
+</aside></section>
+<section class="hide" id="admin" aria-label="运营后台"><div class="metrics" id="metrics"></div><div class="admin-grid">
+<section class="panel"><div class="panelhead"><h2>餐食订单</h2><span class="smallcaps">演示小区 · 全部订单</span></div><div id="manage-orders"></div></section>
+<section class="panel"><div class="panelhead"><h2>事件明细</h2><span class="smallcaps">最新在前</span></div><div id="events"></div></section>
+</div><p class="tip">统计范围为本次演示全部记录。提交转化率按曾成功提交的草稿数除以创建的草稿数计算，每份草稿只计一次。取消保留提交历史。没有草稿时显示「—」。</p></section>
+<div class="foot"><span>本地交互原型 · 固定资料模拟 RAG 问答与下单流程 · 无真实模型调用、交易或微信支付</span><button class="link" id="reset">重置演示数据</button></div>
+<p class="notice" role="status" id="persistence"></p>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const KEY = 'neighborhood-agent-demo-v1';
+const money = cents => '¥' + (cents / 100).toFixed(2);
+const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const menu = [
+  {id:'beef', title:'番茄牛腩饭', aliases:['牛腩饭','牛腩','番茄饭'], cents:1800, initial:7, until:'18:30', open:true},
+  {id:'rice', title:'香菇鸡肉饭', aliases:['鸡肉饭','香菇饭'], cents:1600, initial:4, until:'18:00', open:true},
+  {id:'dumpling', title:'手工韭菜饺子', aliases:['饺子','水饺'], cents:1500, initial:3, until:'16:30', open:false}
+];
+const knowledge = {
+  join:{title:'住户入区指南 · 申请与审核', text:'通过小程序提交入区申请。管理员核实并通过后，可以查看小区帖子、发布和留言。从邻居邀请进入，也要完成审核。'},
+  cancel:{title:'演示订餐规则 · 取消与库存', text:'订单处于「已提交」时，可以在「我的订单」取消，份数会退回可订库存。订单完成后，当前演示不支持取消。'},
+  pay:{title:'演示订餐规则 · 费用与结算', text:'确认前请核对餐品、份数与总额。演示只记录预订和金额，不发起微信支付。'},
+  category:{title:'邻里集使用指南 · 大厅栏目', text:'大厅有闲置转让、邻里餐食和邻里拼单三个栏目。本次下单演示开放邻里餐食，每单对应一条餐食帖。'},
+  privacy:{title:'留言说明 · 匿名与住址', text:'普通住户可以看到匿名留言正文和“匿名住户”署名。留言者本人、该帖帖主和管理员可查看其真实昵称，以及留言者选填的楼栋和房号。'}
+};
+const eventLabels={order_draft_created:'创建草稿',order_submitted:'提交订单',order_cancelled:'取消订单',order_completed:'完成订单',faq_answered:'引用知识条目',faq_unanswered:'未命中知识条目',meal_search:'查询可订餐食'};
+const statusLabels={SUBMITTED:'已提交',CANCELLED:'已取消',COMPLETED:'已完成'};
+const seed=()=>({version:1, draftSeq:0, orderSeq:0, active:null, pendingMeal:null, drafts:[], orders:[], events:[], messages:[{role:'assistant',text:'你好！想知道小区规则，还是想订晚餐？告诉我餐名和份数，我会先把明细给你核对。'}]});
+let data=seed();
+let view='resident';
+function read(){
+  try {
+    const saved=JSON.parse(localStorage.getItem(KEY));
+    if(saved?.version===1 && ['messages','drafts','events','orders'].every(k=>Array.isArray(saved[k])))data=saved;
+  } catch { $('persistence').textContent='浏览器未提供本地存储，本页仍可完成演示。'; }
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(data));}
+  catch{$('persistence').textContent='浏览器未保存本次变更，请在当前页面继续演示。';}
+}
+function event(name,ref){data.events.push({id:data.events.length+1,name,ref,time:Date.now()});}
+function message(text,extra={}){data.messages.push({role:'assistant',text,...extra});}
+const findMeal=id=>menu.find(m=>m.id===id);
+const stock=meal=>meal.initial-data.orders.reduce((n,o)=>n+(o.meal===meal.id && o.status!=='CANCELLED'?o.qty:0),0);
+const available=meal=>meal.open && stock(meal)>0;
+const unitText=meal=>money(meal.cents)+' / 份';
+function newDraft(meal,qty){
+  if(!Number.isInteger(qty) || qty<1 || qty>5){message('每单可订 1 至 5 份，请重新输入餐名及份数。');return;}
+  if(!meal.open){message(meal.title+'已经截单，可以选其他餐食。');return;}
+  if(stock(meal)<qty){message(meal.title+'目前可订 '+stock(meal)+' 份，请调整份数或另选餐食。');return;}
+  const id='D'+String(++data.draftSeq).padStart(3,'0');
+  const draft={id,meal:meal.id,qty,cents:meal.cents,createdAt:Date.now(),status:'DRAFT'};
+  data.drafts.push(draft);data.active=id;data.pendingMeal=null;event('order_draft_created',id);
+  message('已准备好'+meal.title+'的预订草稿。请核对下方明细，确认后才占用库存。');
+}
+function submitDraft(id){
+  const draft=data.drafts.find(d=>d.id===id);
+  if(!draft || data.active!==id || data.orders.some(o=>o.draft===id))return;
+  const meal=findMeal(draft.meal);
+  if(!available(meal) || stock(meal)<draft.qty){message('可订数量已变化，请重新选择餐食和份数。');data.active=null;return;}
+  const order={id:'N'+String(++data.orderSeq).padStart(3,'0'),draft:id,meal:meal.id,qty:draft.qty,cents:draft.cents,status:'SUBMITTED'};
+  data.orders.push(order);data.active=null;event('order_submitted',order.id);
+  message('已提交订单 '+order.id+'，'+meal.title+' × '+draft.qty+'，合计 '+money(order.cents*order.qty)+'。可在「我的订单」查看。');
+}
+function changeOrder(id,status){
+  const order=data.orders.find(o=>o.id===id);
+  if(!order || order.status!=='SUBMITTED' || !['CANCELLED','COMPLETED'].includes(status))return;
+  order.status=status;event(status==='CANCELLED'?'order_cancelled':'order_completed',id);
+  message(status==='CANCELLED'?'订单 '+id+' 已取消，'+order.qty+' 份已退回库存。':'管理员已将订单 '+id+' 标记为已完成。');
+}
+const qtyMap={一:1,两:2,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9,十:10};
+function ask(raw){
+  const q=raw.trim().slice(0,220);if(!q)return;
+  data.messages.push({role:'user',text:q});$('question').value='';
+  const faqKey=/取消|退订/.test(q)?'cancel':/支付|结算|付款/.test(q)?'pay':/加入|入区|入群|申请|审核|邀请/.test(q)?'join':/匿名|隐私|住址|房号/.test(q)?'privacy':/栏目|闲置|拼单/.test(q)?'category':null;
+  const meals=menu.filter(m=>m.aliases.some(a=>q.includes(a))||q.includes(m.title));
+  const count=q.match(/([+\-]?\d+(?:\.\d+)?|[一二两三四五六七八九十]+)\s*[份碗]/);
+  const quantity=count ? (qtyMap[count[1]]??Number(count[1])) : null;
+  const pending=findMeal(data.pendingMeal);
+  if(faqKey){message(knowledge[faqKey].text,{source:faqKey});event('faq_answered',faqKey);}
+  else if(meals.length>1){message('每单只对应一条餐食帖子。请先选一种餐食，并告诉我要订几份。');}
+  else if(meals.length && /订|预定|来|买|[份碗]/.test(q)){
+    if(quantity===null){
+      data.pendingMeal=meals[0].id;
+      message('你想订几份'+meals[0].title+'？请告诉我数量，例如「两份」。');
+    }else newDraft(meals[0],quantity);
+  } else if(pending && quantity!==null && q.length<16){
+    newDraft(pending,quantity);
+  } else if(/餐|吃|供|晚饭|午饭/.test(q)||meals.length){
+    const choices=(meals.length?meals:menu).filter(available);
+    message(choices.length?'本场可订餐食如下，点击餐名可以选份数。':'当前没有符合条件的可订餐食。',{choices:choices.map(m=>m.id)});event('meal_search','晚餐');
+  } else if(/订单|查单/.test(q)){message(data.orders.length?'你的最近一单是 '+data.orders.at(-1).id+'，状态为「'+statusLabels[data.orders.at(-1).status]+'」。完整记录见「我的订单」。':'你还没有订单。可以先查看今晚的餐食。');}
+  else if(/确认|提交|下单/.test(q)&&data.active){message('请核对草稿上的金额和份数，点击「确认提交订单」。');}
+  else{message('演示知识库里没有找到可引用的答案。你可以问入区、匿名留言、订餐取消规则，或输入餐名和份数。');event('faq_unanswered','—');}
+  save();render(true);
+}
+function orderStatus(status){return '<span class="tag '+(status==='CANCELLED'?'off':'')+'">'+statusLabels[status]+'</span>';}
+function drawMessages(){
+  $('messages').innerHTML=data.messages.map(m=>{
+    const src=knowledge[m.source];
+    const ref=src?'<details><summary>来源 · '+esc(src.title)+'</summary><p>演示知识库原文：'+esc(src.text)+'</p></details>':'';
+    const choices=m.choices?.length?'<div class="actions">'+m.choices.map(id=>findMeal(id)).filter(Boolean).map(meal=>'<button class="chip" data-pick="'+meal.id+'">'+esc(meal.title)+'</button>').join('')+'</div>':'';
+    const quantity=m.quantity;
+    const buttons=quantity && findMeal(quantity.meal)?'<div class="actions">'+Array.from({length:quantity.max},(_,i)=>'<button class="chip" data-quantity="'+esc(quantity.meal)+'" data-number="'+(i+1)+'">'+(i+1)+' 份</button>').join('')+'</div>':'';
+    return '<div class="msg '+(m.role==='user'?'mine':'')+'">'+esc(m.text)+choices+buttons+ref+'</div>';
+  }).join('');
+}
+function drawDraft(){
+  const draft=data.drafts.find(d=>d.id===data.active);
+  if(!draft){$('draft').className='';$('draft').innerHTML='';return;}
+  const meal=findMeal(draft.meal);$('draft').className='draft';
+  $('draft').innerHTML='<div class="row"><h3>待确认 · '+esc(meal.title)+'</h3><strong class="money">'+money(draft.cents*draft.qty)+'</strong></div><div class="small">'+unitText(meal)+' × '+draft.qty+' 份 · 演示晚餐场 · 草稿 '+draft.id+'</div><div class="actions"><button class="button primary" data-confirm="'+draft.id+'">确认提交订单</button><button class="button" data-drop="'+draft.id+'">放弃草稿</button></div>';
+}
+function drawOffers(){
+  $('offers').innerHTML=menu.map(m=>{
+    const open=available(m);const state=!m.open?'已截单':stock(m)===0?'已订完':'可订 '+stock(m)+' 份';
+    return '<article class="offer"><div class="row"><h3>'+esc(m.title)+'</h3><span class="money">'+unitText(m)+'</span></div><div class="row"><span class="small">'+state+' · '+m.until+' 截单</span><button class="chip" data-pick="'+m.id+'" '+(open?'':'disabled')+'>选份数</button></div></article>';
+  }).join('');
+}
+function drawOrders(){
+  const rows=[...data.orders].reverse();
+  $('orders').innerHTML=rows.length?rows.map(o=>'<article class="order"><div class="row"><b>'+esc(findMeal(o.meal).title)+' × '+o.qty+'</b>'+orderStatus(o.status)+'</div><div class="small">'+o.id+' · '+money(o.qty*o.cents)+'</div>'+(o.status==='SUBMITTED'?'<div class="actions"><button class="chip" data-cancel="'+o.id+'">取消订单</button></div>':'')+'</article>').join(''):'<p class="empty">确认预订后，订单会出现在这里。</p>';
+  const submitted=new Set(data.orders.map(o=>o.draft)).size;
+  const metrics=[['创建草稿',data.drafts.length],['提交订单',data.orders.length],['取消订单',data.orders.filter(o=>o.status==='CANCELLED').length],['提交转化率',data.drafts.length?Math.round(100*submitted/data.drafts.length)+'%':'—']];
+  $('metrics').innerHTML=metrics.map(([label,value])=>'<div class="metric"><span class="small">'+label+'</span><b>'+value+'</b></div>').join('');
+  $('manage-orders').innerHTML=rows.length?table(['订单号','餐食','份数','金额','状态','操作'],rows.map(o=>[o.id,esc(findMeal(o.meal).title),o.qty,money(o.qty*o.cents),orderStatus(o.status),o.status==='SUBMITTED'?'<button class="chip" data-complete="'+o.id+'">标为完成</button>':'—'])):'<p class="inset empty">暂无订单。可切换到住户助手提交一单。</p>';
+  $('events').innerHTML=data.events.length?table(['序号','本地时间','事件','事件名','关联记录'],[...data.events].reverse().map(e=>[e.id,esc(new Date(e.time).toLocaleTimeString('zh-CN',{hour12:false})),eventLabels[e.name],'<code>'+esc(e.name)+'</code>',esc(e.ref)])):'<p class="inset empty">使用问答或下单后，可在这里看到相应事件。</p>';
+}
+function table(head,rows){
+  return '<div class="table-wrap"><table><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function render(scroll=false){
+  drawMessages();drawDraft();drawOffers();drawOrders();
+  if(scroll)$('messages').scrollTop=$('messages').scrollHeight;
+}
+function switchView(next){
+  view=next;const resident=view==='resident';
+  $('resident').classList.toggle('hide',!resident);$('admin').classList.toggle('hide',resident);
+  $('page-title').textContent=resident?'邻里小帮手':'运营工作台';
+  $('subtitle').textContent=resident?'查小区规则，找今晚的餐食，确认后即可提交预订。':'处理餐食订单，查看本次演示的下单转化与事件明细。';
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===next)));
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b || b.disabled)return;
+  const d=b.dataset;
+  if(d.view){switchView(d.view);return;}
+  if(d.prompt){ask(d.prompt);return;}
+  if(d.pick){
+    const meal=findMeal(d.pick);if(!meal)return;
+    if(available(meal)){
+      data.pendingMeal=meal.id;const n=Math.min(5,stock(meal));message('选一下'+meal.title+'的预订份数。当前每份 '+money(meal.cents)+'，本单可选 1 至 '+n+' 份。');
+      data.messages.at(-1).quantity={meal:meal.id,max:n};
+    }else message('这道餐食目前已截单或已订完。');
+  }
+  else if(d.quantity){const meal=findMeal(d.quantity);if(meal)newDraft(meal,Number(d.number));}
+  else if(d.confirm)submitDraft(d.confirm);
+  else if(d.drop && data.active===d.drop){data.active=null;message('已放弃这份草稿。');}
+  else if(d.cancel)changeOrder(d.cancel,'CANCELLED');
+  else if(d.complete)changeOrder(d.complete,'COMPLETED');
+  else if(b.id==='reset'){if(!window.confirm('清除本页保存的对话、草稿、订单和事件？'))return;data=seed();switchView('resident');}
+  else return;
+  save();render(true);
+});
+$('ask').addEventListener('submit',e=>{e.preventDefault();ask($('question').value);});
+read();render(true);
+</script>
+</body>
+</html>
