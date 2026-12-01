@@ -1,11 +1,13 @@
 # 邻里集 AI Agent
 
-这个模块为邻里集的智能体开发预留。Python 源码放在 `src/`，当前入口用于验证开发环境能正常启动。
+住户可以咨询小区规则，查看可订餐食与本人订单，或在补齐菜品、餐别和份数后取得草稿。确认按钮由小程序直接调用 Java。
 
-在仓库根目录执行以下命令。
+在本目录使用 Python 3.12 运行离线演示。
 
 ```sh
-python3 ai-agent/src/main.py
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.lock
+.venv/bin/python src/main.py demo
 ```
 
-看到「邻里集 AI Agent 开发入口已就绪。」即表示启动成功。在 PyCharm 中也可以为项目选择 Python 3 解释器，然后打开 `src/main.py` 点击运行。
+详细联调文档在项目负责人的 IDEA 工作区 `Requirement/协同/AI-Agent/`。Python 服务的实时接口契约见启动后的 `/openapi.json`。

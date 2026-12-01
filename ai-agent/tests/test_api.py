@@ -1,0 +1,98 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from agent_api import create_app
+from turn_store import TurnConflict, TurnStore
+
+
+class AgentHTTP(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)
+        env = patch.dict(os.environ, {"AGENT_MODE": "demo", "AGENT_DATA_DIR": temp.name,
+            "AGENT_SERVICE_TOKEN": "synthetic-service-only", "AGENT_INDEX_TOKEN": "synthetic-indexer-only",
+            "LLM_PROVIDER": "mock"}, clear=True)
+        env.start()
+        self.addCleanup(env.stop)
+        self.client = TestClient(create_app())
+        self.auth = {"Authorization": "Bearer synthetic-service-only"}
+        self.index = {"Authorization": "Bearer synthetic-indexer-only"}
+
+    def send(self, mid, text=None, headers=None, **extra):
+        body = {"communityId":"demo","memberId":"resident","conversationId":"chat",
+                "messageId":mid, **extra}
+        if text is not None:
+            body["text"] = text
+        return self.client.post("/internal/v1/turns", headers=self.auth if headers is None else headers, json=body)
+
+    def test_restart_and_human_confirmation_boundary(self):
+        self.assertEqual(self.send("m1","帮我订番茄牛腩饭").json()["kind"], "clarify")
+        self.client = TestClient(create_app())
+        draft = self.send("m2","两份").json()["draft"]
+        self.assertEqual(draft["totalFen"], 3600)
+        self.assertEqual(self.send("m2","两份").json()["draft"], draft)
+        self.assertEqual(self.send("m2","三份").status_code, 409)
+        self.assertEqual(self.send("m3","确认提交订单").json()["kind"], "text")
+        self.assertEqual(self.send("r1",event="order_result",draftId=draft["draftId"]).json()["orders"], [])
+        self.assertEqual(self.send("r2",event="order_result",conversationId="another",draftId=draft["draftId"]).status_code, 404)
+        for path in self.path.glob("turns.sqlite3*"):
+            self.assertNotIn("帮我订".encode(), path.read_bytes())
+
+    def test_publish_change_withdraw_and_retry(self):
+        url = "/internal/v1/knowledge/demo/cancel"
+        first = self.send("q1","订单怎么取消？").json()
+        self.assertEqual(first["citations"][0]["docId"], "cancel")
+        self.assertEqual(self.client.delete(url,headers=self.auth).status_code, 401)
+        self.assertEqual(self.client.delete(url,headers=self.index).status_code, 200)
+        after = self.send("q1","订单怎么取消？").json()
+        self.assertEqual(after["citations"], [])
+        new = {"version": 2, "title": "取消订单", "sections": [{"section": "取消订单", "text": "在我的订单选择取消订单。"}]}
+        self.assertEqual(self.client.put(url,json=new,headers=self.index).status_code, 200)
+        self.assertEqual(self.send("q2","取消订单规则").json()["citations"][0]["version"], 2)
+
+    def test_authentication_scope_and_delegation(self):
+        self.assertEqual(self.send("n","我的订单",headers={}).status_code, 401)
+        self.assertEqual(self.send("n","我的订单",memberId="another").status_code, 403)
+        self.assertEqual(self.send("n","我的订单",ownerId="other").status_code, 422)
+        with patch.dict(os.environ, {"AGENT_MODE":"java", "JAVA_BASE_URL":"http://127.0.0.1:8080",
+                                     "JAVA_SERVICE_TOKEN":"synthetic-outgoing-only"}):
+            self.client = TestClient(create_app())
+            self.assertEqual(self.send("n","规则").status_code, 401)
+
+    def test_recover_after_java_receives_draft_before_checkpoint(self):
+        from agenttools import DemoTools
+        actual_create = DemoTools.create_draft
+
+        def interrupted(sender, offer_id, slot, qty):
+            actual_create(sender, offer_id, slot, qty)
+            raise ConnectionError("simulated disconnect before the checkpoint")
+
+        with patch.object(DemoTools, "create_draft", interrupted), self.assertRaises(ConnectionError):
+            self.send("m1", "帮我订番茄牛腩饭两份")
+        self.client = TestClient(create_app())
+        self.assertEqual(self.send("m1", "帮我订番茄牛腩饭三份").status_code, 409)
+        recovered = self.send("m1", "帮我订番茄牛腩饭两份").json()["draft"]
+        self.assertEqual(recovered["totalFen"], 3600)
+        receipt = self.send("r", event="order_result", draftId=recovered["draftId"])
+        self.assertEqual(receipt.json()["orders"], [])
+
+    def test_concurrent_lease_and_rate_limit(self):
+        store = TurnStore(self.path / "concurrency.sqlite3")
+        args = ["community", "member", "thread", "id", "payload"]
+        ticket = store.begin(*args)
+        with self.assertRaises(TurnConflict) as err:
+            store.begin(*args)
+        self.assertEqual(err.exception.code, "TURN_IN_PROGRESS")
+        store.release(ticket)
+        with self.assertRaises(TurnConflict) as err:
+            store.begin(*args[:-1], "different")
+        self.assertEqual(err.exception.code, "IDEMPOTENCY_CONFLICT")
+        for n in range(10):
+            self.assertEqual(self.send(str(n), "查看我的订单").status_code, 200)
+        self.assertEqual(self.send("overflow","菜单").status_code, 429)
