@@ -31,7 +31,7 @@ def evaluate(store, cases, community="evaluation-community", backend="sqlite-lex
             rejected += 1
             rejected_indices.add(index)
     before = store.search(community, "订单怎么取消")
-    store.withdraw(community, "cancel")
+    store.withdraw(community, "cancel", 1)
     after = store.search(community, "订单怎么取消")
     withdrawn = bool(before) and not store.valid(community, before) and all(c["docId"] != "cancel" for c in after)
     result = {"backend": backend, "threshold": threshold,

@@ -3,26 +3,27 @@
 import os
 import secrets
 from pathlib import Path
-from uuid import uuid4
+from time import time
+from uuid import UUID, uuid4
 from contextlib import asynccontextmanager
-import re
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from agentflow import build_flow, reply
 from agenttools import DemoTools, JavaTools, ToolError, Offer, Order, Draft
 from confirmation import ConfirmationStore
-from knowledge import KnowledgeStore, seed_demo
+from delegation import DelegationVerifier
+from knowledge import MAX_VERSION, KnowledgeConflict, KnowledgeStore, seed_demo
 from planner import planner_from_env
 from turn_store import TurnConflict, TurnStore, digest
 
+UuidText = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"), Field(json_schema_extra={"format": "uuid"})]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$")]
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
@@ -30,32 +31,51 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
-class TurnInput(Body):
+class TurnIdentity(Body):
     communityId: Identifier
     memberId: Identifier
     conversationId: Identifier
     messageId: Identifier
-    event: Literal["message", "order_result"] = "message"
-    text: Text | None = None
-    draftId: Identifier | None = None
-
-    @model_validator(mode="after")
-    def check_event(self):
-        if ((self.event == "message") != (self.text is not None)
-                or (self.event == "message" and self.draftId is not None)):
-            raise ValueError("Only a message event carries text.")
-        return self
 
 
-class Section(Body):
-    section: ShortText
+class TextTurn(TurnIdentity):
     text: Text
 
 
+class ResultTurn(TurnIdentity):
+    event: Literal["order_result"]
+    draftId: Identifier
+
+
+class JavaIdentity(TurnIdentity):
+    communityId: UuidText
+    memberId: UuidText
+    conversationId: UuidText
+    messageId: UuidText
+
+
+class JavaTextTurn(JavaIdentity, TextTurn):
+    pass
+
+
+class JavaResultTurn(JavaIdentity, ResultTurn):
+    draftId: UuidText
+
+
+class Section(Body):
+    section: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+
+
 class Document(Body):
-    version: int = Field(ge=1)
-    title: ShortText
-    sections: list[Section] = Field(min_length=1, max_length=80)
+    version: int = Field(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    sections: list[Section] = Field(min_length=1, max_length=100)
+
+
+class IndexReceipt(Body):
+    version: int = Field(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})
+    state: Literal["ready", "withdrawn"]
 
 
 class Citation(Body):
@@ -66,24 +86,57 @@ class Citation(Body):
     quote: str
 
 
-class TurnOutput(Body):
+class ReplyBase(Body):
     conversationId: Identifier
     messageId: Identifier
-    kind: Literal["text", "clarify", "sources", "offers", "orders", "draft", "fallback"]
     text: str
     citations: list[Citation]
+
+
+class TextReply(ReplyBase):
+    kind: Literal["text"]
+
+
+class ClarifyReply(ReplyBase):
+    kind: Literal["clarify"]
     offers: list[Offer] | None = None
-    orders: list[Order] | None = None
-    draft: Draft | None = None
-    actions: list[Literal["view_rules", "browse_offers", "contact_admin", "my_orders"]] | None = None
-    event: Literal["faq_answered", "faq_unanswered"] | None = None
+
+
+class SourcesReply(ReplyBase):
+    kind: Literal["sources"]
+    citations: list[Citation] = Field(min_length=1)
+    event: Literal["faq_answered"] | None = None
+
+
+class OffersReply(ReplyBase):
+    kind: Literal["offers"]
+    offers: list[Offer]
+
+
+class OrdersReply(ReplyBase):
+    kind: Literal["orders"]
+    orders: list[Order]
+
+
+class DraftReply(ReplyBase):
+    kind: Literal["draft"]
+    draft: Draft
+
+
+class FallbackReply(ReplyBase):
+    kind: Literal["fallback"]
+    actions: list[Literal["rules", "offers", "contact_admin", "my_orders"]] = Field(min_length=1)
+    event: Literal["faq_unanswered"] | None = None
+
+
+TurnOutput = Annotated[TextReply | ClarifyReply | SourcesReply | OffersReply | OrdersReply |
+                       DraftReply | FallbackReply, Field(discriminator="kind")]
 
 
 class ErrorResponse(Body):
     traceId: str
     code: str
     message: str
-    actions: list[str] | None = None
 
 
 class TurnContext:
@@ -134,6 +187,7 @@ def create_app():
     if index_token and (len(index_token.strip()) < 16 or index_token == token):
         raise ValueError("AGENT_INDEX_TOKEN must be a distinct indexer credential.")
     if mode == "java":
+        verifier = DelegationVerifier.from_env()
         java_url = os.environ["JAVA_BASE_URL"]
         java_token = secret("JAVA_SERVICE_TOKEN")
         if java_token == token:
@@ -166,9 +220,11 @@ def create_app():
     @app.exception_handler(ToolError)
     def service_error(request: Request, exc):
         headers = {"Retry-After": "2"} if exc.code == "TURN_IN_PROGRESS" else {}
+        if exc.status == 429:
+            headers["Retry-After"] = str(60 - int(time()) % 60 if isinstance(exc, TurnConflict) else 60)
         data = {"traceId": uuid4().hex, "code": exc.code, "message": "请求未完成，请根据错误码处理。"}
         if exc.status >= 500:
-            data.update(message="业务服务暂不可用，可从餐食详情手动预订或稍后查询。", actions=["browse_offers", "my_orders"])
+            data["message"] = "业务服务暂不可用，可从餐食详情手动预订或稍后查询。"
         return JSONResponse(data, status_code=exc.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)
@@ -179,20 +235,23 @@ def create_app():
     def health():
         return {"status": "ok", "mode": mode}
 
+    turn_input = JavaTextTurn | JavaResultTurn if mode == "java" else TextTurn | ResultTurn
+    actor_header = APIKeyHeader(name="X-Delegation-Token", scheme_name="ActorDelegation", auto_error=False)
+
     @app.post("/internal/v1/turns", dependencies=[Depends(guard(token, "AgentServiceBearer"))],
               response_model=TurnOutput, response_model_exclude_none=True)
-    def turn(body: TurnInput, x_delegation_token: Annotated[str | None, Header()] = None):
+    def turn(body: turn_input, x_delegation_token: str | None = Depends(actor_header if mode == "java" else lambda: None)):
         if mode == "demo" and (body.communityId, body.memberId) != ("demo", "resident"):
             raise TurnConflict(403, "DEMO_SCOPE_ONLY")
-        if mode == "java" and not re.fullmatch(r"[!-~]{1,8192}", x_delegation_token or ""):
-            raise TurnConflict(401, "DELEGATION_REQUIRED")
+        if mode == "java":
+            verifier.verify(x_delegation_token, body.communityId, body.memberId, body.conversationId)
         scope = digest(body.communityId, body.memberId, body.conversationId)
         message = digest(body.messageId)
         key = digest(scope, message)
         tools = (DemoTools(scope, key, db_path=directory / "demo.sqlite3") if mode == "demo"
                  else JavaTools(java_url, java_token, x_delegation_token, key))
-        ticket = turns.begin(body.communityId, body.memberId, body.conversationId,
-                             message, digest(body.event, body.text or "", body.draftId or ""))
+        payload = digest("message", body.text, "") if isinstance(body, TextTurn) else digest("order_result", "", body.draftId)
+        ticket = turns.begin(body.communityId, body.memberId, body.conversationId, message, payload)
         ctx = TurnContext(kb, body.communityId, tools, lambda args: turns.reserve_draft(ticket, args))
         try:
             memory = ticket.memory
@@ -200,16 +259,12 @@ def create_app():
                 card = ctx.create_draft(**ticket.draft_args)
                 memory = {"draftId": card["draftId"]}
                 answer = reply("draft", "请在小程序确认卡上核对报价后提交。", draft=card)
-            elif body.event == "order_result":
-                draft_id = body.draftId or memory.get("draftId")
-                if body.draftId and not turns.owns_draft(scope, body.draftId):
+            elif isinstance(body, ResultTurn):
+                if not turns.owns_draft(scope, body.draftId):
                     raise TurnConflict(404, "DRAFT_NOT_FOUND")
-                if not draft_id:
-                    answer = reply("fallback", "本次对话没有待回查的草稿，请打开「我的订单」。")
-                else:
-                    orders = ctx.my_orders(draft_id)
-                    confirmations.observed(scope, draft_id, bool(orders))
-                    answer = reply("orders", "已查到本人订单。" if orders else "尚未查到该草稿的订单。", orders=orders)
+                orders = ctx.my_orders(body.draftId)
+                confirmations.observed(scope, body.draftId, bool(orders))
+                answer = reply("orders", "已查到本人订单。" if orders else "尚未查到该草稿的订单。", orders=orders)
             else:
                 result = graph.invoke({"text": body.text, "memory": memory, "context": ctx})
                 memory, answer = result["memory"], result["reply"]
@@ -218,7 +273,7 @@ def create_app():
             if answer["citations"] and not kb.valid(body.communityId, answer["citations"]):
                 answer = reply("fallback", "这条规则刚刚更新，请重新查询或联系管理员。", event="faq_unanswered")
             if answer["kind"] == "fallback":
-                answer["actions"] = ["view_rules", "browse_offers", "contact_admin"]
+                answer["actions"] = ["rules", "offers", "contact_admin"]
             turns.finish(ticket, memory, ctx.draft_args)
             return {"conversationId": body.conversationId, "messageId": body.messageId, **answer}
         except BaseException:
@@ -226,17 +281,37 @@ def create_app():
             raise
 
     if index_token:
-        @app.put("/internal/v1/knowledge/{community}/{doc_id}", dependencies=[Depends(guard(index_token, "KnowledgePublisherBearer"))])
-        def publish(community: Identifier, doc_id: Identifier, body: Document):
-            try:
-                kb.publish(community, doc_id, body.version, body.title, [s.model_dump() for s in body.sections])
-            except ValueError:
-                raise TurnConflict(409, "KNOWLEDGE_VERSION_CONFLICT")
-            return {"docId": doc_id, "version": body.version}
+        knowledge_id = Identifier if mode == "demo" else UUID
+        index_auth = [Depends(guard(index_token, "IndexBearer"))]
 
-        @app.delete("/internal/v1/knowledge/{community}/{doc_id}", dependencies=[Depends(guard(index_token, "KnowledgePublisherBearer"))])
-        def withdraw(community: Identifier, doc_id: Identifier):
-            kb.withdraw(community, doc_id)
-            return {"docId": doc_id, "published": False}
+        @app.put("/internal/v1/knowledge/{community}/{doc_id}", dependencies=index_auth, response_model=IndexReceipt)
+        def publish(community: knowledge_id, doc_id: knowledge_id, body: Document):
+            try:
+                return kb.publish(str(community), str(doc_id), body.version, body.title,
+                                  [s.model_dump() for s in body.sections])
+            except KnowledgeConflict:
+                raise TurnConflict(409, "KNOWLEDGE_VERSION_CONFLICT")
+
+        @app.delete("/internal/v1/knowledge/{community}/{doc_id}", dependencies=index_auth, response_model=IndexReceipt)
+        def withdraw(community: knowledge_id, doc_id: knowledge_id,
+                     version: Annotated[int, Query(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})]):
+            try:
+                return kb.withdraw(str(community), str(doc_id), version)
+            except KnowledgeConflict:
+                raise TurnConflict(409, "KNOWLEDGE_VERSION_CONFLICT")
+
+    if mode == "java":
+        generate_openapi = app.openapi
+
+        def java_openapi():
+            schema = generate_openapi()
+            # FastAPI lists independent security dependencies as alternatives.
+            # Both credentials are mandatory on this endpoint.
+            schema["paths"]["/internal/v1/turns"]["post"]["security"] = [
+                {"AgentServiceBearer": [], "ActorDelegation": []}
+            ]
+            return schema
+
+        app.openapi = java_openapi
 
     return app

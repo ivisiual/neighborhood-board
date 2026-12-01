@@ -16,6 +16,33 @@ def section(text):
     return [{"section": "取餐地点", "text": text}]
 
 
+def exercise_out_of_order(test, store, community):
+    from knowledge import KnowledgeConflict
+    version = 2**32 + 17  # shared int64 contract
+    doc = "out-of-order"
+    withdrawn = {"version": version, "state": "withdrawn"}
+    test.assertEqual(store.withdraw(community, doc, version), withdrawn)
+    test.assertEqual(store.withdraw(community, doc, version), withdrawn)
+    test.assertEqual(store.publish(community, doc, version, "取餐", section("东门取餐。")), withdrawn)
+    test.assertEqual(store.search(community, "取餐地点"), [])
+    with test.assertRaises(KnowledgeConflict):
+        store.publish(community, doc, version - 1, "取餐", section("东门取餐。"))
+    live = {"version": version + 1, "state": "ready"}
+    test.assertEqual(store.publish(community, doc, version + 1, "取餐", section("东门取餐。")), live)
+    with test.assertRaises(KnowledgeConflict):
+        store.withdraw(community, doc, version)
+    hits = store.search(community, "取餐地点")
+    test.assertTrue(store.valid(community, hits))
+    test.assertEqual(store.publish(community, doc, version + 1, "取餐", section("东门取餐。")), live)
+    with test.assertRaises(KnowledgeConflict):
+        store.publish(community, doc, version + 1, "取餐", section("西门取餐。"))
+    next_withdrawn = {"version": version + 3, "state": "withdrawn"}
+    test.assertEqual(store.withdraw(community, doc, version + 3), next_withdrawn)
+    test.assertFalse(store.valid(community, hits))
+    with test.assertRaises(KnowledgeConflict):
+        store.publish(community, doc, version + 2, "取餐", section("西门取餐。"))
+
+
 class KnowledgeTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -25,6 +52,9 @@ class KnowledgeTests(unittest.TestCase):
     def tearDown(self):
         self.kb.close()
         self.temp.cleanup()
+
+    def test_out_of_order_events(self):
+        exercise_out_of_order(self, self.kb, "C")
 
     def test_declared_retrieval_acceptance(self):
         cases = json.loads((ROOT / "eval" / "faq_cases.json").read_text(encoding="utf-8"))
@@ -58,7 +88,7 @@ class KnowledgeTests(unittest.TestCase):
         self.assertFalse(self.kb.valid("A", citations))
         with self.assertRaises(ValueError):
             self.kb.publish("A", "map", 1, "取餐", old)
-        self.kb.withdraw("A", "map")
+        self.kb.withdraw("A", "map", 2)
         self.kb.publish("A", "map", 2, "取餐", new)
         self.assertEqual([], self.kb.search("A", "取餐地点"))
         self.kb.publish("A", "map", 3, "取餐", new)
@@ -73,7 +103,7 @@ class KnowledgeTests(unittest.TestCase):
             for field in ("docId", "title", "section", "quote", "version"):
                 self.assertFalse(second.valid("test", [{**hits[0], field: "伪造"}]))
             self.assertFalse(second.valid("test", []))
-            self.kb.withdraw("test", "cancel")
+            self.kb.withdraw("test", "cancel", 1)
             self.assertFalse(second.valid("test", hits))
         finally:
             second.close()
@@ -81,7 +111,7 @@ class KnowledgeTests(unittest.TestCase):
     def test_demo_bootstrap_preserves_admin_edits_and_withdrawal(self):
         seed_demo(self.kb, "test")
         self.kb.publish("test", "pickup", 2, "新版", section("取餐地点改为东门。"))
-        self.kb.withdraw("test", "cancel")
+        self.kb.withdraw("test", "cancel", 1)
         seed_demo(self.kb, "test")
         self.assertEqual(self.kb.search("test", "取餐地点")[0]["version"], 2)
         self.assertNotIn("cancel", [c["docId"] for c in self.kb.search("test", "怎么取消订单")])
@@ -110,6 +140,39 @@ class TestEncoder:
 
 class PostgresKnowledgeTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("AGENT_TEST_PG_DSN"), "Set AGENT_TEST_PG_DSN to a disposable pgvector database")
+    def test_withdraw_during_embedding_wins(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from uuid import uuid4
+        from pgknowledge import PostgresKnowledgeStore
+        started, release = Event(), Event()
+
+        class SlowEncoder(TestEncoder):
+            def documents(self, values):
+                started.set()
+                if not release.wait(timeout=8):
+                    raise TimeoutError("Expected withdrawal during index calculation")
+                return super().documents(values)
+
+        store = PostgresKnowledgeStore(os.environ["AGENT_TEST_PG_DSN"], SlowEncoder())
+        store.install_schema()
+        community = "knowledge-race-" + uuid4().hex
+        try:
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                put = executor.submit(store.publish, community, "pickup", 7, "取餐", section("东门取餐。"))
+                try:
+                    self.assertTrue(started.wait(timeout=8))
+                    self.assertEqual(store.withdraw(community, "pickup", 7), {"version": 7, "state": "withdrawn"})
+                finally:
+                    release.set()
+                self.assertEqual(put.result(timeout=8), {"version": 7, "state": "withdrawn"})
+            self.assertEqual(store.search(community, "取餐地点"), [])
+        finally:
+            with store.connect() as conn:
+                conn.execute("DELETE FROM agent_knowledge.passage WHERE community=%s", (community,))
+                conn.execute("DELETE FROM agent_knowledge.rule WHERE community=%s", (community,))
+
+    @unittest.skipUnless(os.environ.get("AGENT_TEST_PG_DSN"), "Set AGENT_TEST_PG_DSN to a disposable pgvector database")
     def test_real_vector_ranking_scope_withdrawal_and_atomic_publish(self):
         import uuid
         from pgknowledge import PostgresKnowledgeStore
@@ -118,6 +181,7 @@ class PostgresKnowledgeTests(unittest.TestCase):
         community = "knowledge-it-" + uuid.uuid4().hex
         other = community + "-b"
         try:
+            exercise_out_of_order(self, store, community)
             store.publish(community, "pickup", 1, "交接说明", section("取餐地点为东门"))
             store.publish(community, "refund", 1, "取消规则", [{"section":"取消","text":"取消成功后返库存。"}])
             store.publish(other, "pickup", 1, "交接说明", section("取餐地点为西门"))
@@ -132,7 +196,7 @@ class PostgresKnowledgeTests(unittest.TestCase):
             self.assertFalse(store.valid(community, hits))
             new = store.search(community, "取餐地点")
             self.assertEqual([c["version"] for c in new], [2])
-            store.withdraw(community, "pickup")
+            store.withdraw(community, "pickup", 2)
             self.assertFalse(store.valid(community, new))
             store.publish(community, "pickup", 2, "修改", section("取餐地点为南门"))
             self.assertEqual(store.search(community, "取餐地点"), [])

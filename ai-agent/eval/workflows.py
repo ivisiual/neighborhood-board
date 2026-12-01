@@ -40,9 +40,9 @@ def instance(directory):
                 yield client
 
 
-def body(text=None, message="m1", conversation="case", event="message"):
+def body(text=None, message="m1", conversation="case"):
     data = {"communityId":"demo", "memberId":"resident", "conversationId":conversation,
-            "messageId":message, "event":event}
+            "messageId":message}
     if text is not None:
         data["text"] = text
     return data
@@ -128,7 +128,7 @@ def run_scenarios(root):
              check=lambda r: r["code"] == "IDEMPOTENCY_CONFLICT")
         send(client, "文字确认", body("确认提交订单", "confirm", "booking"), [], kind="text",
              check=lambda r: "确认卡" in r["text"] and "orderId" not in r)
-        send(client, "确认结果回查", body(None, "receipt", "booking", "order_result"), ["my_orders"],
+        send(client, "确认结果回查", {**body(None, "receipt", "booking"), "event":"order_result", "draftId":cards[0]["draftId"]}, ["my_orders"],
              kind="orders", check=lambda r: r["orders"] == [])
         result = send(client, "最终订单列表", body("我的订单", "orders", "booking"), ["my_orders"],
                       kind="orders", check=lambda r: r["orders"] == [])

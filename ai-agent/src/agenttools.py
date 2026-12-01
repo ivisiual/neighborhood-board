@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -15,7 +16,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, ValidationInfo, field_validator, model_validator
 
 
 class ToolError(Exception):
@@ -26,8 +27,13 @@ class ToolError(Exception):
 
 
 Id = Annotated[str, Field(min_length=1, max_length=128)]
-Label = Annotated[str, Field(min_length=1, max_length=240)]
-Count = Annotated[int, Field(ge=0)]
+Title = Annotated[str, Field(min_length=1, max_length=100)]
+PickupNote = Annotated[str, Field(min_length=1, max_length=240)]
+Count = Annotated[int, Field(ge=0, le=2**31 - 1)]
+Amount = Annotated[int, Field(ge=0, le=2**63 - 1)]
+Version = Annotated[int, Field(ge=1, le=2**63 - 1)]
+_UUID = re.compile(r"[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")
+
 Quantity = Annotated[int, Field(ge=1, le=5)]
 Slot = Literal["lunch", "dinner"]
 
@@ -36,71 +42,93 @@ class Card(BaseModel):
     # Serialize only declared, resident-facing scalar fields.
     model_config = ConfigDict(extra="ignore", strict=True)
 
+    @field_validator("offerId", "draftId", "orderId", check_fields=False)
+    @classmethod
+    def java_uuid(cls, value, info: ValidationInfo):
+        if info.context and info.context.get("java") and not _UUID.fullmatch(value):
+            raise ValueError("Java resource IDs must be UUIDs")
+        return value
+
     @field_validator("serviceDate", check_fields=False)
     @classmethod
     def calendar_date(cls, value):
-        if value is not None:
-            date.fromisoformat(value)
+        if date.fromisoformat(value).isoformat() != value:
+            raise ValueError("expected ISO calendar date")
         return value
 
-    @field_validator("cutoffAt", "expiresAt", check_fields=False)
+    @field_validator("cutoffAt", "expiresAt", "createdAt", check_fields=False)
     @classmethod
     def offset_datetime(cls, value):
-        if datetime.fromisoformat(value).utcoffset() is None:
-            raise ValueError("time offset required")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", value):
+            raise ValueError("expected timestamp with time offset")
+        datetime.fromisoformat(value)
         return value
 
 
-class Offer(Card):
+class MealSnapshot(Card):
     offerId: Id
-    title: Label
+    title: Title
     unitPriceFen: Count
-    remainingQty: Count
     serviceDate: str
-    slots: Annotated[list[Slot], Field(min_length=1, max_length=2)]
     cutoffAt: str
+    termsVersion: Version
+    pickupNote: PickupNote
 
 
-class Draft(Card):
+class Offer(MealSnapshot):
+    remainingQty: Count
+    slots: Annotated[list[Slot], Field(min_length=1, max_length=2, json_schema_extra={"uniqueItems": True})]
+
+    @field_validator("slots")
+    @classmethod
+    def distinct_slots(cls, slots):
+        if len(set(slots)) != len(slots):
+            raise ValueError("repeated meal slot")
+        return slots
+
+
+class BookingSnapshot(MealSnapshot):
     draftId: Id
-    offerId: Id
-    title: Label
-    serviceDate: str
     slot: Slot
     qty: Quantity
-    unitPriceFen: Count
-    totalFen: Count
-    pickupNote: Label
-    cutoffAt: str
-    expiresAt: str
-    termsVersion: Count
-    source: Literal["agent"]
+    totalFen: Amount
 
     @model_validator(mode="after")
     def consistent_quote(self):
         if self.qty * self.unitPriceFen != self.totalFen:
             raise ValueError("inconsistent quote")
+        return self
+
+
+class Draft(BookingSnapshot):
+    expiresAt: str
+    source: Literal["agent"]
+
+    @model_validator(mode="after")
+    def valid_expiry(self):
         if datetime.fromisoformat(self.expiresAt) > datetime.fromisoformat(self.cutoffAt):
             raise ValueError("invalid expiration")
         return self
 
 
-class Order(Card):
+class Order(BookingSnapshot):
     orderId: Id
     status: Literal["SUBMITTED", "CANCELLED", "COMPLETED"]
-    totalFen: Count
-    draftId: Id | None = None
-    title: Label | None = None
-    qty: Quantity | None = None
-    serviceDate: str | None = None
-    slot: Slot | None = None
+    source: Literal["manual", "agent"]
+    createdAt: str
+    version: Version
 
 
 def project(card, model):
     try:
-        return model.model_validate(card).model_dump(exclude_none=True)
+        return model.model_validate(card, context={"java": True}).model_dump()
     except ValidationError:
         raise ToolError(502, "INVALID_TOOL_RESPONSE") from None
+
+
+def valid_java_id(value):
+    if not isinstance(value, str) or not _UUID.fullmatch(value):
+        raise ToolError(422, "INVALID_IDENTIFIER")
 
 
 def valid_id(value):
@@ -122,8 +150,9 @@ class JavaTools:
         if (url.scheme not in ("https", "http") or not url.hostname or url.username
                 or url.password or url.query or url.fragment or url.path not in ("", "/")):
             raise ValueError("JAVA_BASE_URL must be a fixed service origin")
-        if url.scheme == "http" and url.hostname not in ("localhost", "127.0.0.1", "::1"):
-            raise ValueError("non-loopback Java service requires HTTPS")
+        compose_demo = os.getenv("AGENT_COMPOSE_HTTP") == "1" and url.netloc == "backend:8080"
+        if url.scheme == "http" and url.hostname not in ("localhost", "127.0.0.1", "::1") and not compose_demo:
+            raise ValueError("Java requires HTTPS outside loopback or the explicitly enabled demo service")
         for token in (service_token, delegation_token):
             if not token or not re.fullmatch(r"[!-~]+", token):
                 raise ValueError("missing or invalid service credential")
@@ -170,21 +199,38 @@ class JavaTools:
         return payload
 
     def _list(self, resource, model, params=None):
-        payload = self._call("GET", resource, params=params)
-        entries = payload.get("items") if isinstance(payload, dict) else None
-        if not isinstance(entries, list):
-            raise ToolError(502, "INVALID_TOOL_RESPONSE")
-        return [project(entry, model) for entry in entries]
+        query = dict(params or {})
+        rows, cursors = [], set()
+        for _ in range(10):
+            payload = self._call("GET", resource, params=query)
+            if not isinstance(payload, dict) or "nextCursor" not in payload:
+                raise ToolError(502, "INVALID_TOOL_RESPONSE")
+            page = payload.get("items")
+            if not isinstance(page, list) or len(page) > 100:
+                raise ToolError(502, "INVALID_TOOL_RESPONSE")
+            rows.extend(project(entry, model) for entry in page)
+            cursor = payload["nextCursor"]
+            if "draftId" in query and (cursor is not None or len(rows) > 1 or
+                                       any(row["draftId"] != query["draftId"] for row in rows)):
+                raise ToolError(502, "INVALID_TOOL_RESPONSE")
+            if cursor is None:
+                return rows
+            if not isinstance(cursor, str) or not 1 <= len(cursor) <= 1024 or cursor in cursors:
+                raise ToolError(502, "INVALID_TOOL_RESPONSE")
+            cursors.add(cursor)
+            query["cursor"] = cursor
+        raise ToolError(503, "TOOL_RESULT_LIMIT")
 
     def offers(self):
         return self._list("offers", Offer)
 
     def my_orders(self, draft_id=None):
         if draft_id is not None:
-            valid_id(draft_id)
+            valid_java_id(draft_id)
         return self._list("my-orders", Order, {"draftId": draft_id} if draft_id else None)
 
     def create_draft(self, offer_id, slot, qty):
+        valid_java_id(offer_id)
         validate_booking(offer_id, slot, qty)
         fields = {"offerId": offer_id, "slot": slot, "qty": qty}
         result = project(self._call("POST", "order-drafts", body=fields), Draft)
@@ -221,7 +267,8 @@ class DemoTools:
         cutoff = datetime.combine(now.date() + timedelta(days=1), time.min, _BEIJING)
         common = {
             "serviceDate": now.date().isoformat(), "cutoffAt": cutoff.isoformat(),
-            "slots": ["dinner"], "remainingQty": 7,
+            "slots": ["dinner"], "remainingQty": 7, "termsVersion": 1,
+            "pickupNote": "演示社区服务台，线下交接",
         }
         return [
             {**common, "offerId": "m01", "title": "番茄牛腩饭", "unitPriceFen": 1800},
@@ -261,13 +308,12 @@ class DemoTools:
                     raise ToolError(404, "OFFER_NOT_FOUND")
                 if qty > offer["remainingQty"]:
                     raise ToolError(409, "OUT_OF_STOCK")
-                snapshot = {k: offer[k] for k in ("offerId","title","unitPriceFen","serviceDate","cutoffAt")}
+                snapshot = {k: offer[k] for k in MealSnapshot.model_fields}
                 digest = hashlib.sha256(json.dumps([self._scope, self._key]).encode()).hexdigest()[:24]
                 expires = min(datetime.fromisoformat(offer["cutoffAt"]), now + timedelta(minutes=10))
                 draft = {
                     **snapshot, "draftId": "demo-" + digest, "slot": slot, "qty": qty,
-                    "totalFen": qty * offer["unitPriceFen"], "source": "agent", "termsVersion": 1,
-                    "pickupNote": "演示社区服务台，线下交接", "expiresAt": expires.isoformat(),
+                    "totalFen": qty * offer["unitPriceFen"], "source": "agent", "expiresAt": expires.isoformat(),
                 }
                 connection.execute("INSERT INTO demo_draft VALUES(?,?,?)",
                                    (self._scope, self._key, json.dumps(draft, ensure_ascii=False)))

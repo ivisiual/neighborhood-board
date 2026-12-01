@@ -99,14 +99,43 @@ def tokens(value):
     return terms
 
 
+MAX_VERSION = 2**63 - 1
+
+
+class KnowledgeConflict(ValueError):
+    """A late or conflicting index job tried to change a newer decision."""
+
+
+def validate_version(version):
+    if type(version) is not int or not 1 <= version <= MAX_VERSION:
+        raise ValueError("版本必须是 int64 范围内的正整数")
+
+
+def index_receipt(version, published):
+    return {"version": version, "state": "ready" if published else "withdrawn"}
+
+
+def existing_publish(row, version, digest, only_if_new):
+    """Return the durable receipt on replay, or None to index a newer version."""
+    if not row:
+        return None
+    current, existing_digest, published = row
+    if only_if_new:
+        return index_receipt(current, published)
+    if version < current or (version == current and existing_digest and digest != existing_digest):
+        raise KnowledgeConflict("旧版本或同版本内容冲突")
+    if version == current:
+        return index_receipt(current, published)
+    return None
+
+
 def prepare_document(community, doc_id, version, title, sections):
     for name in (community, doc_id, title):
         if not isinstance(name, str) or not name.strip() or len(name) > 180:
             raise ValueError("小区、文档 ID 和标题必须是非空短文本")
-    if type(version) is not int or version < 1:
-        raise ValueError("版本必须是正整数")
-    if not isinstance(sections, list) or not 1 <= len(sections) <= 128:
-        raise ValueError("文档必须有 1 至 128 个段落")
+    validate_version(version)
+    if len(title) > 160 or not isinstance(sections, list) or not 1 <= len(sections) <= 100:
+        raise ValueError("标题最多 160 字，文档须包含 1 至 100 个段落")
     chunks = []
     for part in sections:
         if not isinstance(part, dict) or part.get("audience", "resident") != "resident":
@@ -114,7 +143,7 @@ def prepare_document(community, doc_id, version, title, sections):
         section, body = part.get("section"), part.get("text")
         if not isinstance(section, str) or not section.strip() or len(section) > 160:
             raise ValueError("段落标题必须是非空短文本")
-        if not isinstance(body, str) or not body.strip() or len(body) > 16000:
+        if not isinstance(body, str) or not body.strip() or len(body) > 6000:
             raise ValueError("段落正文为空或过长")
         body = " ".join(body.split())
         for start in range(0, len(body), CHUNK_SIZE - CHUNK_OVERLAP):
@@ -172,14 +201,11 @@ class KnowledgeStore:
         with self._lock, self._db:
             self._db.execute("BEGIN IMMEDIATE")
             row = self._db.execute(
-                "SELECT version,digest FROM agent_rule WHERE community=? AND doc_id=?",
+                "SELECT version,digest,published FROM agent_rule WHERE community=? AND doc_id=?",
                 (community, doc_id)).fetchone()
-            if only_if_new and row:
-                return
-            if row and version == row[0] and digest == row[1]:
-                return  # A late retry must never reactivate a withdrawn version.
-            if row and version <= row[0]:
-                raise ValueError("旧版本或同版本内容冲突；请提交递增的新版本")
+            receipt = existing_publish(row, version, digest, only_if_new)
+            if receipt:
+                return receipt
             self._db.execute("""
                 INSERT INTO agent_rule VALUES (?,?,?,?,?,1)
                 ON CONFLICT(community,doc_id) DO UPDATE SET version=excluded.version,
@@ -188,11 +214,22 @@ class KnowledgeStore:
             self._db.execute("DELETE FROM agent_passage WHERE community=? AND doc_id=?", (community, doc_id))
             self._db.executemany("INSERT INTO agent_passage VALUES (?,?,?,?,?)",
                                  [(community, doc_id, index, s, b) for index, (s, b) in enumerate(chunks)])
+            return index_receipt(version, True)
 
-    def withdraw(self, community, doc_id):
+    def withdraw(self, community, doc_id, version):
+        validate_version(version)
         with self._lock, self._db:
-            self._db.execute("UPDATE agent_rule SET published=0 WHERE community=? AND doc_id=?",
-                             (community, doc_id))
+            self._db.execute("BEGIN IMMEDIATE")
+            cursor = self._db.execute("""
+                INSERT INTO agent_rule VALUES (?,?,?,'','',0)
+                ON CONFLICT(community,doc_id) DO UPDATE SET
+                    digest=CASE WHEN excluded.version=agent_rule.version THEN agent_rule.digest ELSE '' END,
+                    version=excluded.version,published=0
+                WHERE agent_rule.version <= excluded.version""", (community, doc_id, version))
+            if cursor.rowcount != 1:
+                raise KnowledgeConflict("旧版本撤回请求不能覆盖更新版本")
+            self._db.execute("DELETE FROM agent_passage WHERE community=? AND doc_id=?", (community, doc_id))
+            return index_receipt(version, False)
 
     def search(self, community, query):
         if not public_rule_query(query):

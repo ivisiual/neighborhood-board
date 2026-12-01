@@ -2,8 +2,9 @@
 
 import math
 
-from knowledge import (MAX_RESULTS, citation, concept_coverage, concept_features, facet_supported,
-                       prepare_document, public_rule_query, tokens, valid_shape)
+from knowledge import (MAX_RESULTS, KnowledgeConflict, citation, concept_coverage, concept_features,
+                       existing_publish, facet_supported, index_receipt, prepare_document, public_rule_query,
+                       tokens, valid_shape, validate_version)
 
 
 BGE_MODEL = "BAAI/bge-small-zh-v1.5"
@@ -57,9 +58,15 @@ class PostgresKnowledgeStore:
             conn.execute("CREATE SCHEMA IF NOT EXISTS agent_knowledge")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS agent_knowledge.rule (
-                    community text NOT NULL, doc_id text NOT NULL, version integer NOT NULL,
+                    community text NOT NULL, doc_id text NOT NULL, version bigint NOT NULL,
                     title text NOT NULL, digest text NOT NULL, published boolean NOT NULL,
                     encoder text NOT NULL, PRIMARY KEY (community,doc_id))""")
+            # Earlier local installations used int32. Upgrade them once in the provisioning command.
+            old_type = conn.execute("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema='agent_knowledge' AND table_name='rule' AND column_name='version'""").fetchone()
+            if old_type == ("integer",):
+                conn.execute("ALTER TABLE agent_knowledge.rule ALTER COLUMN version TYPE bigint")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS agent_knowledge.passage (
                     community text NOT NULL, doc_id text NOT NULL, seq integer NOT NULL,
@@ -73,6 +80,22 @@ class PostgresKnowledgeStore:
 
     def publish(self, community, doc_id, version, title, sections, *, only_if_new=False):
         chunks, digest = prepare_document(community, doc_id, version, title, sections)
+        select = """SELECT version,digest,published,encoder FROM agent_knowledge.rule
+                    WHERE community=%s AND doc_id=%s"""
+
+        def check(row):
+            if not row or row[0] == 0:
+                return None
+            receipt = existing_publish(row[:3], version, digest, only_if_new)
+            if receipt and row[2] and row[3] != self.encoder_id and not only_if_new:
+                raise KnowledgeConflict("索引模型已变更，须发布新版本")
+            return receipt
+
+        # A replay or a tombstone can return immediately even if encoding is offline.
+        with self.connect() as conn:
+            receipt = check(conn.execute(select, (community, doc_id)).fetchone())
+            if receipt:
+                return receipt
         texts = [f"{title} {s} {b}" for s, b in chunks]
         vectors = [vector_literal(v) for v in self.embedder.documents(texts)]
         if len(chunks) != len(vectors):
@@ -81,15 +104,9 @@ class PostgresKnowledgeStore:
             conn.execute("""
                 INSERT INTO agent_knowledge.rule VALUES (%s,%s,0,'','',false,'')
                 ON CONFLICT (community,doc_id) DO NOTHING""", (community, doc_id))
-            old_version, old_digest, old_encoder = conn.execute("""
-                SELECT version,digest,encoder FROM agent_knowledge.rule
-                WHERE community=%s AND doc_id=%s FOR UPDATE""", (community, doc_id)).fetchone()
-            if only_if_new and old_version > 0:
-                return
-            if old_version == version and old_digest == digest and old_encoder == self.encoder_id:
-                return
-            if version <= old_version:
-                raise ValueError("旧版本或同版本内容冲突；请提交递增的新版本")
+            receipt = check(conn.execute(select + " FOR UPDATE", (community, doc_id)).fetchone())
+            if receipt:
+                return receipt
             conn.execute("DELETE FROM agent_knowledge.passage WHERE community=%s AND doc_id=%s",
                          (community, doc_id))
             with conn.cursor() as cur:
@@ -102,11 +119,22 @@ class PostgresKnowledgeStore:
             conn.execute("""
                 UPDATE agent_knowledge.rule SET version=%s,title=%s,digest=%s,published=true,encoder=%s
                 WHERE community=%s AND doc_id=%s""", (version, title, digest, self.encoder_id, community, doc_id))
+            return index_receipt(version, True)
 
-    def withdraw(self, community, doc_id):
+    def withdraw(self, community, doc_id, version):
+        validate_version(version)
         with self.connect() as conn:
-            conn.execute("UPDATE agent_knowledge.rule SET published=false WHERE community=%s AND doc_id=%s",
+            cursor = conn.execute("""
+                INSERT INTO agent_knowledge.rule AS previous VALUES (%s,%s,%s,'','',false,'')
+                ON CONFLICT(community,doc_id) DO UPDATE SET
+                    digest=CASE WHEN EXCLUDED.version=previous.version THEN previous.digest ELSE '' END,
+                    version=EXCLUDED.version,published=false
+                WHERE previous.version <= EXCLUDED.version""", (community, doc_id, version))
+            if cursor.rowcount != 1:
+                raise KnowledgeConflict("旧版本撤回请求不能覆盖更新版本")
+            conn.execute("DELETE FROM agent_knowledge.passage WHERE community=%s AND doc_id=%s",
                          (community, doc_id))
+            return index_receipt(version, False)
 
     def search(self, community, query):
         if not public_rule_query(query):

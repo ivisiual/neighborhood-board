@@ -49,21 +49,49 @@ class AgentHTTP(unittest.TestCase):
         first = self.send("q1","订单怎么取消？").json()
         self.assertEqual(first["citations"][0]["docId"], "cancel")
         self.assertEqual(self.client.delete(url,headers=self.auth).status_code, 401)
-        self.assertEqual(self.client.delete(url,headers=self.index).status_code, 200)
+        self.assertEqual(self.client.delete(url,params={"version":1},headers=self.index).status_code, 200)
         after = self.send("q1","订单怎么取消？").json()
         self.assertEqual(after["citations"], [])
         new = {"version": 2, "title": "取消订单", "sections": [{"section": "取消订单", "text": "在我的订单选择取消订单。"}]}
         self.assertEqual(self.client.put(url,json=new,headers=self.index).status_code, 200)
         self.assertEqual(self.send("q2","取消订单规则").json()["citations"][0]["version"], 2)
 
+    def test_knowledge_index_wire_contract_and_tombstone(self):
+        from uuid import uuid4
+        with patch.dict(os.environ, {"AGENT_MODE":"java", "JAVA_BASE_URL":"http://localhost:8080",
+                                     "JAVA_SERVICE_TOKEN":"synthetic-outgoing-only"}), patch("agent_api.DelegationVerifier.from_env"):
+            client = TestClient(create_app())
+        version = 2**32 + 8
+        url = "/internal/v1/knowledge/" + str(uuid4()) + "/" + str(uuid4())
+        document = {"version": version, "title": "标" * 160,
+                    "sections": [{"section": "段" * 160, "text": "文" * 6000}]}
+        self.assertEqual(client.put("/internal/v1/knowledge/demo/cancel", headers=self.index,
+                                    json=document).status_code, 422)
+        for params in ({}, {"version": 0}, {"version": 2**63}):
+            self.assertEqual(client.delete(url, headers=self.index, params=params).status_code, 422)
+        withdrawn = {"version": version, "state": "withdrawn"}
+        self.assertEqual(client.delete(url, params={"version": version}, headers=self.index).json(), withdrawn)
+        self.assertEqual(client.put(url, json=document, headers=self.index).json(), withdrawn)
+        document["version"] += 1
+        ready = {"version": version + 1, "state": "ready"}
+        self.assertEqual(client.put(url, json=document, headers=self.index).json(), ready)
+        self.assertEqual(client.put(url, json=document, headers=self.index).json(), ready)
+        stale = client.delete(url, params={"version": version}, headers=self.index)
+        self.assertEqual((stale.status_code, stale.json()["code"]), (409, "KNOWLEDGE_VERSION_CONFLICT"))
+        for field, value in (("sections", []), ("sections", [{"section":"x","text":"x"}]*101),
+                             ("version", 2**63), ("title", "标"*161), ("unexpected", "x")):
+            self.assertEqual(client.put(url, json={**document, field:value}, headers=self.index).status_code, 422)
+        for section in ({"section":"s"*161, "text":"x"}, {"section":"x", "text":"文"*6001}):
+            self.assertEqual(client.put(url, json={**document, "sections":[section]}, headers=self.index).status_code, 422)
+        okay = {**document, "version": version+2, "sections": [{"section":"x", "text":"x"}] * 100}
+        self.assertEqual(client.put(url, json=okay, headers=self.index).status_code, 200)
+
     def test_authentication_scope_and_delegation(self):
         self.assertEqual(self.send("n","我的订单",headers={}).status_code, 401)
         self.assertEqual(self.send("n","我的订单",memberId="another").status_code, 403)
         self.assertEqual(self.send("n","我的订单",ownerId="other").status_code, 422)
-        with patch.dict(os.environ, {"AGENT_MODE":"java", "JAVA_BASE_URL":"http://127.0.0.1:8080",
-                                     "JAVA_SERVICE_TOKEN":"synthetic-outgoing-only"}):
-            self.client = TestClient(create_app())
-            self.assertEqual(self.send("n","规则").status_code, 401)
+        self.assertEqual(self.send("n", event="order_result").status_code, 422)
+        self.assertEqual(self.send("n", "规则", event="message").status_code, 422)
 
     def test_recover_after_java_receives_draft_before_checkpoint(self):
         from agenttools import DemoTools
@@ -95,4 +123,7 @@ class AgentHTTP(unittest.TestCase):
         self.assertEqual(err.exception.code, "IDEMPOTENCY_CONFLICT")
         for n in range(10):
             self.assertEqual(self.send(str(n), "查看我的订单").status_code, 200)
-        self.assertEqual(self.send("overflow","菜单").status_code, 429)
+        overflow = self.send("overflow", "菜单")
+        self.assertEqual(overflow.status_code, 429)
+        self.assertGreaterEqual(int(overflow.headers["Retry-After"]), 1)
+        self.assertEqual(set(overflow.json()), {"code", "message", "traceId"})
