@@ -1,0 +1,41 @@
+<import src="../../templates/main-nav.wxml"/>
+<view class="wrap reading-page with-nav">
+  <view wx:if="{{!mine}}" class="board-hero">
+    <view class="hero-art"><image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view>
+    <view class="hero-content"><view class="title">小区信息板</view></view>
+  </view>
+  <view wx:else class="between">
+    <view class="title">我的发布</view>
+  </view>
+  <view wx:if="{{!mine || items.length || category}}" class="choice-row">
+    <button wx:for="{{tabs}}" wx:key="id" size="mini" class="chip {{category === item.id ? 'selected':''}}" data-id="{{item.id}}" bindtap="filter">{{item.name}}</button>
+  </view>
+  <view class="board-tools">
+    <view wx:if="{{mine}}" class="meta">{{sample?'本地示例':admin?'管理员':'我的帖子'}}<text wx:if="{{!busy && !error}}"> · {{next?'已加载 ':''}}{{items.length}} 条帖子</text></view>
+    <view wx:else class="meta">{{sample?'本地示例 · 点进帖子可留言':'进行中 · 最新发布'}}</view>
+    <view class="row">
+      <button wx:if="{{admitted && !sample}}" size="mini" class="compact" open-type="share">邀请邻居</button>
+      <button wx:if="{{admin || sample}}" size="mini" class="compact" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
+    </view>
+  </view>
+  <view wx:for="{{items}}" wx:key="id" class="feed-card" data-id="{{item.id}}" bindtap="open">
+    <view wx:if="{{item.photoCount}}" class="feed-cover"><image mode="aspectFill" src="data:image/jpeg;base64,{{item.cover}}"/><text>{{item.photoCount}} 张图</text></view>
+    <view class="feed-copy">
+      <view class="feed-line">
+        <text class="pill {{item.category}}">{{item.categoryName}}</text>
+        <text class="price">{{item.priceLabel}}</text>
+      </view>
+      <view class="feed-title"><text wx:if="{{item.pinned}}" class="pin-label">置顶</text>{{item.title}}</view>
+      <view wx:if="{{item.day}}" class="meta">{{item.day}} 供应</view>
+      <view class="feed-line meta">
+        <text>{{item.author}} · {{item.statusLabel}}</text>
+        <text>{{item.timeLabel}}</text>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
+  <view wx:elif="{{busy}}" class="empty">正在加载…</view>
+  <view wx:elif="{{!items.length}}" class="empty">{{mine?(category?'这个栏目还没有你的帖子':'还没有发布过帖子'):'这个栏目暂时没有进行中的帖子'}}</view>
+  <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">加载更多</button>
+</view>
+<template wx:if="{{admitted}}" is="main-nav" data="{{active:mine?'mine':'home'}}"/>

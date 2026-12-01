@@ -1,0 +1,67 @@
+<view class="wrap reading-page">
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="refresh">重新加载</button></view>
+  <block wx:if="{{post}}">
+    <view class="card post-sheet">
+      <view class="between">
+        <text class="pill {{post.category}}">{{post.categoryName}}</text>
+        <text class="meta">{{post.statusLabel}}</text>
+      </view>
+      <view class="post-title">{{post.title}}</view>
+      <view class="meta post-byline">{{post.author}} · {{post.timeLabel}}</view>
+      <view class="post-price">
+        <text class="price">{{post.priceLabel}}</text>
+        <text wx:if="{{post.day}}" class="meta">{{post.day}} 供应</text>
+      </view>
+      <view class="post-body" selectable="true">{{post.body}}</view>
+      <view wx:if="{{post.photoCount}}" class="photo-grid">
+        <image wx:for="{{post.thumbnails}}" wx:key="index" class="thumb" mode="aspectFill"
+          src="data:image/jpeg;base64,{{item.thumb}}" data-index="{{index}}" bindtap="openPhoto"/>
+      </view>
+    </view>
+    <view wx:if="{{admin || ((sample || post.mine) && post.status==='open')}}" class="row post-actions">
+      <button size="mini" wx:if="{{(admin || sample) && post.status==='open'}}" class="compact" disabled="{{saving}}" bindtap="pin">{{post.pinned?'取消置顶':sample?'示例置顶':'置顶帖子'}}</button>
+      <button size="mini" wx:if="{{post.mine ? post.status==='open' : false}}" class="compact" bindtap="moderate" data-action="close" disabled="{{saving}}">{{post.category==='idle'?'标记已出':'结束此帖'}}</button>
+      <button size="mini" wx:if="{{admin}}" class="compact danger" data-action="hide" bindtap="moderate" disabled="{{saving}}">管理员下架</button>
+    </view>
+    <view wx:if="{{!sample && post.mine && post.status==='open'}}" class="form">
+      <view class="between"><text>微信留言提醒</text><button size="mini" class="compact" bindtap="toggleReminder" disabled="{{saving || !(post.templateId || post.reminderOn)}}">{{post.reminderOn?'关闭提醒':'订阅一次'}}</button></view>
+      <view class="meta">{{post.reminderOn?'等待本帖下一条邻居留言。':post.templateId?'如需接收下一条留言的微信通知，请订阅一次。':'当前暂未配置微信提醒。'}}</view>
+    </view>
+    <view class="heading">邻里留言</view>
+    <view wx:if="{{sample}}" class="meta">示例留言仅保存在当前模拟器，重新打开这条帖子仍可查看。</view>
+    <view wx:if="{{post.status==='open'}}" class="form">
+      <textarea placeholder="写下留言，住址可填在下方专用栏" bindinput="edit" value="{{draft}}" maxlength="400" disabled="{{saving}}"/>
+      <text class="label">楼栋（选填）</text>
+      <input data-field="building" placeholder="如 3 栋" value="{{building}}" bindinput="editAddress" maxlength="24" disabled="{{saving}}"/>
+      <text class="label">房间号（选填）</text>
+      <input data-field="room" placeholder="如 2 单元 0801" value="{{room}}" bindinput="editAddress" maxlength="16" disabled="{{saving}}"/>
+      <label class="between privacy-choice"><text>匿名留言</text><switch checked="{{anonymous}}" bindchange="toggleAnonymous" disabled="{{saving}}" color="#275b40"/></label>
+      <view class="meta">{{sample?'正式小区中，':''}}{{anonymous?'正文对获批住户可见，其他住户看到的署名为“匿名住户”。昵称、楼栋和房间号仅你、帖主和管理员可见。':'正文和群昵称对获批住户可见。楼栋和房间号仅你、帖主和管理员可见。'}}</view>
+      <button class="primary" disabled="{{!draft || saving}}" bindtap="send">发表留言</button>
+    </view>
+    <view wx:else class="muted">帖子已结束，留言已关闭。</view>
+    <view wx:for="{{items}}" wx:key="id" class="card">
+      <view class="between">
+        <text>{{item.author}} {{item.isAuthor?'· 发布者':''}}</text>
+        <text class="meta">{{item.time}}</text>
+      </view>
+      <view wx:if="{{item.privateOnly}}" class="meta">仅留言者、帖主和管理员可见</view>
+      <view wx:elif="{{item.anonymous}}" class="meta">匿名留言</view>
+      <view class="body">{{item.body}}</view>
+      <view wx:if="{{item.building || item.room}}" class="meta">
+        <text wx:if="{{item.building}}">楼栋：{{item.building}}　</text><text wx:if="{{item.room}}">房间号：{{item.room}}</text>
+      </view>
+      <button size="mini" wx:if="{{admin}}" class="compact danger" bindtap="moderate" data-action="removeComment" data-cid="{{item.id}}" disabled="{{saving}}">移除留言</button>
+    </view>
+    <view wx:if="{{!items.length}}" class="empty">暂无留言</view>
+    <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">查看更早留言</button>
+  </block>
+  <view wx:elif="{{busy}}" class="empty">正在加载…</view>
+  <view wx:if="{{gallery}}" class="photo-viewer">
+    <view class="between"><text>{{galleryIndex+1}} / {{post.photoCount}}</text><button size="mini" class="compact" bindtap="closeGallery">关闭</button></view>
+    <swiper class="photo-swiper" current="{{galleryIndex}}" bindchange="changePhoto">
+      <swiper-item wx:for="{{post.thumbnails}}" wx:key="index"><image mode="aspectFit" class="large-photo" src="{{(index===galleryIndex ? fullSrc : '') || 'data:image/jpeg;base64,'+item.thumb}}"/></swiper-item>
+    </swiper>
+    <view wx:if="{{imageMessage}}" class="viewer-status" bindtap="retryPhoto">{{imageMessage}}{{imageFailed?' · 点此重试':''}}</view>
+  </view>
+</view>

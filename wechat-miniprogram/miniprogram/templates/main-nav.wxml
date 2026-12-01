@@ -1,0 +1,13 @@
+<template name="main-nav">
+  <view class="main-nav">
+    <view class="main-nav-inner">
+      <button size="mini" class="nav-item {{active==='home'?'nav-current':''}}" data-tab="home" bindtap="section">
+        <text class="nav-symbol" aria-hidden="true">⌂</text><text>大厅</text>
+      </button>
+      <button size="mini" class="nav-compose" bindtap="compose">＋ 发布</button>
+      <button size="mini" class="nav-item {{active==='mine'?'nav-current':''}}" data-tab="mine" bindtap="section">
+        <text class="nav-symbol" aria-hidden="true">☰</text><text>我的发布</text>
+      </button>
+    </view>
+  </view>
+</template>

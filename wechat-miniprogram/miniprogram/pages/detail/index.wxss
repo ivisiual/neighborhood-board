@@ -1,0 +1,9 @@
+.card.post-sheet {margin:0;padding:15px;border-radius:14px}
+.post-title {margin:8px 0 4px;font-size:21px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
+.post-byline {margin-bottom:12px}
+.post-price {
+  display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;
+  padding-top:12px;border-top:1px solid #e6e8de;
+}
+.post-body {margin-top:8px;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.post-actions {margin-top:10px}

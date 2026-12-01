@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "pages/gate/index",
+    "pages/board/index",
+    "pages/compose/index",
+    "pages/detail/index",
+    "pages/admin/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "邻里集",
+    "navigationBarBackgroundColor": "#f6f6ef",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f6f6ef"
+  },
+  "style": "v2"
+}

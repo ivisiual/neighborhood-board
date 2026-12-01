@@ -1,0 +1,38 @@
+<import src="../../templates/main-nav.wxml"/>
+<view class="wrap reading-page with-nav">
+  <view class="title">{{sample?'住户管理 · 本地示例':'住户管理'}}</view>
+  <view class="choice-row">
+    <button size="mini" class="chip {{status==='pending'?'selected':''}}" data-status="pending" bindtap="tab">待审核</button>
+    <button size="mini" class="chip {{status==='approved'?'selected':''}}" data-status="approved" bindtap="tab">已通过</button>
+    <button size="mini" class="chip {{status==='stats'?'selected':''}}" data-status="stats" bindtap="tab">运营统计</button>
+  </view>
+  <view wx:if="{{sample}}" class="meta">当前以超级管理员身份体验，操作仅保存在模拟器。</view>
+  <view wx:elif="{{status==='pending'}}" class="meta">请先在小区群核对昵称和楼栋。</view>
+  <view wx:for="{{items}}" wx:key="id" class="card">
+    <view class="card-title">{{item.name}}</view>
+    <view class="meta">{{item.building}}</view>
+    <view class="row">
+      <block wx:if="{{status==='pending'}}">
+        <button size="mini" class="compact primary" disabled="{{saving}}" data-id="{{item.id}}" data-name="{{item.name}}" data-status="approved" bindtap="review">通过</button>
+        <button size="mini" class="compact" disabled="{{saving}}" data-id="{{item.id}}" data-name="{{item.name}}" data-status="rejected" bindtap="review">拒绝</button>
+      </block>
+      <text wx:elif="{{item.admin}}" class="meta">{{item.role==='super'?'超级管理员':'普通管理员'}}</text>
+      <button wx:else size="mini" class="compact danger" disabled="{{saving}}" data-id="{{item.id}}" data-name="{{item.name}}" data-status="blocked" bindtap="review">撤销资格</button>
+      <button wx:if="{{role==='super' && status==='approved' && !item.fixed}}" size="mini" class="compact" disabled="{{saving}}" data-id="{{item.id}}" data-name="{{item.name}}" data-role="{{item.admin?'resident':'admin'}}" bindtap="setAdmin">{{item.admin?'移除管理权限':'设为管理员'}}</button>
+    </view>
+  </view>
+  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="refresh">重新加载</button></view>
+  <view wx:elif="{{busy}}" class="empty">正在加载…</view>
+  <view wx:elif="{{status==='stats' && metrics}}">
+    <view class="stats-header"><view class="heading">当前小区</view><button size="mini" class="compact" bindtap="refresh">刷新统计</button></view>
+    <view class="stats-grid">
+      <view class="stat"><text>待审核申请</text><text class="figure">{{metrics.pending}}</text></view>
+      <view class="stat"><text>已通过住户</text><text class="figure">{{metrics.approvedMembers}}</text><text class="meta">其中 {{metrics.inviteMembers}} 人通过邀请入区</text></view>
+      <view class="stat"><text>进行中帖子</text><text class="figure">{{metrics.activePosts}}</text></view>
+      <view class="stat"><text>可见帖子总数</text><text class="figure">{{metrics.visiblePosts}}</text><text class="meta">含已结束和已截止的帖子</text></view>
+    </view>
+  </view>
+  <view wx:elif="{{!items.length && status!=='stats'}}" class="empty">{{status==='pending'?'暂无待审核申请':'暂无已通过住户'}}</view>
+  <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">加载更多</button>
+</view>
+<template wx:if="{{admitted}}" is="main-nav" data="{{active:''}}"/>

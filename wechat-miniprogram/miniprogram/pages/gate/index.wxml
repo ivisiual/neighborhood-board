@@ -1,0 +1,28 @@
+<view class="wrap">
+  <view class="board-hero">
+    <image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
+    <view class="hero-content"><view class="title">加入邻里集</view></view>
+  </view>
+  <view wx:if="{{status === 'sample'}}" class="card">
+    <view class="heading">先逛逛小区</view>
+    <view class="muted">测试号本地预览，可查看示例闲置、餐食和拼单。</view>
+    <button class="primary" bindtap="preview">查看示例大厅</button>
+  </view>
+  <view wx:else class="muted">本小区住户通过审核后，即可查看和发布闲置转让、邻里餐食与邻里拼单。</view>
+  <view class="form" wx:if="{{status === 'new' || status === 'rejected'}}">
+    <view wx:if="{{status === 'rejected'}}" class="error">申请未通过，请核对资料后重新提交。</view>
+    <text class="label">小区群昵称</text>
+    <input maxlength="24" placeholder="填写管理员能在群里找到的昵称" data-field="name" bindinput="update" value="{{name}}"/>
+    <text class="label">所在楼栋</text>
+    <input maxlength="24" placeholder="如 3 栋，无需填写门牌号" data-field="building" bindinput="update" value="{{building}}"/>
+    <view class="meta">昵称用于发帖和留言。此处楼栋仅供管理员核验，留言时可另行选填住址。</view>
+    <button class="primary" disabled="{{busy || !name || !building}}" bindtap="apply">提交入区申请</button>
+  </view>
+  <view wx:if="{{status === 'pending'}}" class="card">
+    <view class="heading">等待管理员审核</view>
+    <view class="muted">{{name}} · {{building}}</view>
+  </view>
+  <view wx:if="{{status === 'blocked'}}" class="card">住户资格已撤销。如有疑问，请在小区群联系管理员。</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <button wx:if="{{status === 'pending' || status === 'blocked' || status === 'loading'}}" disabled="{{busy}}" bindtap="refresh">{{busy?'正在查询…':'刷新状态'}}</button>
+</view>
