@@ -897,7 +897,7 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
     orderId: '00000000-0000-4000-8000-000000000662', status: 'SUBMITTED',
     createdAt: '2026-12-03T12:00:00+08:00', version: 1
   };
-  global.wx = { getDeviceInfo: () => ({ platform: 'devtools' }), showToast() {}, setNavigationBarTitle() {} };
+  global.wx = { login: ({ success }) => success({ code: 'test-code' }), getDeviceInfo: () => ({ platform: 'devtools' }), showToast() {}, setNavigationBarTitle() {} };
   global.Page = options => {
     page = { ...options, data: structuredClone(options.data), setData(patch) { Object.assign(this.data, patch); } };
   };
@@ -906,8 +906,9 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
     java.reset();
     java.setTransport(async options => {
       calls.push(options);
-      if (options.path === '/api/v1/dev/sessions')
+      if (options.path === '/api/v1/auth/wechat')
         return { body: { accessToken: 'dev-session', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00+08:00' } };
+      if (options.path === '/api/v1/me') return { body: { status: 'approved', allowedActions: ['offers.read','chat.send','drafts.create'] } };
       if (options.path === '/api/v1/chat/messages')
         throw Object.assign(new Error('真实服务连不上，请重试'), { code: 'NETWORK' });
       if (options.path.endsWith('/confirm')) return { body: order };
@@ -920,6 +921,7 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
     require('../miniprogram/pages/chat/index');
     const chat = page;
     chat.onLoad({});
+    await chat.onShow();
     assert.equal(chat.data.mode, 'real');
     await chat.send('今晚有什么饭');
     assert.equal(chat.data.mode, 'real');

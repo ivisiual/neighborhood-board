@@ -57,7 +57,21 @@ export APP_SEED_NOW=2026-12-02T12:00:00+08:00
 ./mvnw -q spring-boot:run
 ```
 
-默认端口 `8080`。`dev`/`test` 打开 Swagger 和 `POST /api/v1/dev/sessions`。`prod` 不注册演示会话，并关闭 `/swagger-ui.html`、`/v3/api-docs` 及其分组；会话密钥为空、过短或等于 `dev-only-not-for-production`、`test-only-session-key-32b`、`change-me` 时拒绝启动。不配置微信 AppSecret。固定时钟 `2026-12-02T12:00:00+08:00` 时，「番茄牛腩饭」截单为 `2026-12-02T14:00:00+08:00`，两份草稿合计 3600 分，有效期到 `2026-12-02T12:10:00+08:00`。
+默认端口 `8080`。`dev`/`test` 打开 Swagger 和 `POST /api/v1/dev/sessions`。`prod` 不注册演示会话，并关闭 `/swagger-ui.html`、`/v3/api-docs` 及其分组；会话密钥为空、过短或等于 `dev-only-not-for-production`、`test-only-session-key-32b`、`change-me` 时拒绝启动。微信换码的三项独立配置见下节。固定时钟 `2026-12-02T12:00:00+08:00` 时，「番茄牛腩饭」截单为 `2026-12-02T14:00:00+08:00`，两份草稿合计 3600 分，有效期到 `2026-12-02T12:10:00+08:00`。
+
+## 微信登录与入区
+
+`POST /api/v1/auth/wechat` 接收 `code` 和 `communityCode`，返回住户 Bearer 会话。`GET /api/v1/me` 读取实时审核状态；`POST /api/v1/membership/applications` 接收 `nickname`、可选的 `building` 与 `source`（direct 或 invite）。管理员可在本机管理台 `/admin.html` 的「住户审核」审批。开发种子的小区编码为 D001、D002。
+
+Java 启动环境需要以下三个值。本机 IDEA 的 BoardApplication 从 Git 忽略的 `.env.local.properties` 读取；其他环境可设置同名环境变量。
+
+| 配置名 | 用途 |
+| --- | --- |
+| WECHAT_APP_ID | 与微信开发者工具内实际选择的小程序 AppID 一致。 |
+| WECHAT_APP_SECRET | 微信公众平台上该小程序的 AppSecret，仅供服务端换码。 |
+| WECHAT_IDENTITY_HMAC_KEY | 本系统用于识别同一住户的独立密钥，至少 32 字节。部署时可用 `openssl rand -hex 32` 生成一次并持续保管；直接更换会导致旧住户无法匹配。 |
+
+微信换码调用官方 HTTPS 接口，缺少配置时登录返回 503。本地完整验收在 test 配置下使用一次性 code 替身。[微信登录服务端文档](https://developers.weixin.qq.com/miniprogram/dev/server/API/user-login/api_code2session.html)
 
 ## 查询示例
 

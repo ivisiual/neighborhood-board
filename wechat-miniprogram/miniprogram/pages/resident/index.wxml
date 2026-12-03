@@ -1,0 +1,55 @@
+<view class="wrap reading-page">
+  <view class="board-hero">
+    <image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
+    <view class="hero-content"><view class="title">住户服务</view></view>
+  </view>
+  <view class="card">
+    <view class="heading">{{title}}</view>
+    <block wx:if="{{status === 'new' || status === 'rejected'}}">
+      <view class="muted">管理员会根据小区群昵称核对你的身份。</view>
+      <text class="label">小区群昵称</text>
+      <input maxlength="64" data-field="nickname" value="{{nickname}}" bindinput="input" placeholder="你在小区群使用的名字"/>
+      <text class="label">楼栋（选填）</text>
+      <input maxlength="40" data-field="building" value="{{building}}" bindinput="input" placeholder="例如 3 栋"/>
+      <button class="primary" disabled="{{busy || !nickname}}" bindtap="apply">提交入区申请</button>
+    </block>
+    <view wx:if="{{status === 'pending'}}" class="muted">管理员审核通过后，刷新即可查餐和预订。</view>
+    <view wx:if="{{status === 'revoked'}}" class="muted">如需恢复资格，请联系小区管理员。</view>
+    <button wx:if="{{canChat}}" class="primary" bindtap="openChat">打开邻里小帮手</button>
+    <button wx:if="{{status === 'approved' && !preview}}" bindtap="openOrders">我的订单</button>
+    <view wx:if="{{status === 'approved' && !preview && !canChat}}" class="meta">智能客服暂未开放。</view>
+    <view wx:if="{{preview}}" class="meta">只读预览本机开发库中的餐食和公共取餐点。</view>
+    <button wx:if="{{canPreview && !preview}}" class="compact" bindtap="previewResident">测试住户预览</button>
+    <button wx:if="{{status !== 'new' && status !== 'rejected'}}" class="compact" bindtap="refresh" disabled="{{busy}}">{{preview ? '刷新数据' : '刷新资格'}}</button>
+  </view>
+  <view wx:if="{{error}}" class="error" role="alert">{{error}}</view>
+  <block wx:if="{{status === 'approved'}}">
+    <button class="compact" bindtap="pickupPoints" disabled="{{busy}}">{{pickupOpen ? '收起公共取餐点' : '查看公共取餐点'}}</button>
+    <view wx:if="{{pickupOpen}}" class="card">
+      <view wx:if="{{!pickup.length}}" class="muted">暂无启用的公共取餐点。</view>
+      <view wx:for="{{pickup}}" wx:key="code">{{item.label}}</view>
+      <button wx:if="{{pickupNext}}" size="mini" data-more="1" bindtap="pickupPoints" disabled="{{busy}}">更多取餐点</button>
+    </view>
+    <view class="heading">餐食菜单</view>
+    <view class="row">
+      <picker mode="date" value="{{serviceDate}}" disabled="{{busy}}" bindchange="selectDate"><view class="picker">供应日期 · {{serviceDate || '全部日期'}} ▾</view></picker>
+      <button wx:if="{{serviceDate}}" size="mini" class="compact" disabled="{{busy}}" bindtap="clearDate">清除日期</button>
+    </view>
+    <view wx:if="{{!preview && !canBook}}" class="muted">餐食预订已暂停，已有订单可从「我的订单」查询。</view>
+    <view wx:if="{{!offers.length && !busy && !error}}" class="muted">当前没有可订餐食。</view>
+    <view wx:for="{{offers}}" wx:key="offerId" class="card">
+      <view class="between"><text class="card-title">{{item.title}}</text><text class="price">{{item.price}} / 份</text></view>
+      <view class="meta">{{item.serviceDate}} · {{item.slotNames}} · 余 {{item.remainingQty}} 份</view>
+      <view class="meta">{{item.pickupNote}}</view>
+      <block wx:if="{{canBook}}">
+      <button wx:if="{{!selected || selected.offerId !== item.offerId}}" size="mini" class="compact" data-id="{{item.offerId}}" bindtap="selectOffer" disabled="{{busy}}">选择餐别和份数</button>
+      <block wx:else>
+        <picker range="{{slots}}" value="{{slotIndex}}" bindchange="chooseSlot" disabled="{{busy}}"><view class="picker">餐别 · {{slots[slotIndex]}} ▾</view></picker>
+        <view class="row"><button size="mini" data-delta="-1" bindtap="changeQty" disabled="{{busy || qty <= 1}}">减一份</button><text>{{qty}} 份</text><button size="mini" data-delta="1" bindtap="changeQty" disabled="{{busy || qty >= 5 || qty >= item.remainingQty}}">加一份</button></view>
+        <button class="primary" bindtap="book" disabled="{{busy}}">生成待确认草稿</button>
+      </block>
+      </block>
+    </view>
+    <button wx:if="{{next}}" bindtap="more" disabled="{{busy}}">查看更多餐食</button>
+  </block>
+</view>

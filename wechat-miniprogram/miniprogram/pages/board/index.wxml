@@ -22,6 +22,7 @@
     <view wx:if="{{mine}}" class="meta">{{sample?'本地示例':admin?'管理员':'我的帖子'}}<text wx:if="{{!busy && !error}}"> · {{next?'已加载 ':''}}{{items.length}} 条帖子</text></view>
     <view wx:else class="meta">{{sample?'本地示例 · 演示数据 · 点进帖子可留言':'进行中 · 最新发布'}}</view>
     <view class="row">
+      <button wx:if="{{admitted && !sample}}" size="mini" class="compact" bindtap="openResident">住户服务</button>
       <button wx:if="{{admitted && !sample}}" size="mini" class="compact" open-type="share">邀请邻居</button>
       <button wx:if="{{admin || sample}}" size="mini" class="compact" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
     </view>

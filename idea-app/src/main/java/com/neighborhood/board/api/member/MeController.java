@@ -23,6 +23,6 @@ public class MeController {
         if (principal == null) {
             throw ApiException.unauthorized();
         }
-        return me.current(principal.memberId());
+        return me.current(principal);
     }
 }

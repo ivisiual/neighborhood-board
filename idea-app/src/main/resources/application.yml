@@ -61,6 +61,10 @@ app:
     enabled: false
   security:
     session-key: ${APP_SECURITY_SESSION_KEY:}
+  wechat:
+    app-id: ${WECHAT_APP_ID:}
+    app-secret: ${WECHAT_APP_SECRET:}
+    identity-hmac-key: ${WECHAT_IDENTITY_HMAC_KEY:}
   agent:
     base-url: ${AGENT_BASE_URL:}
     service-token: ${AGENT_SERVICE_TOKEN:}

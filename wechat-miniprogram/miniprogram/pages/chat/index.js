@@ -12,7 +12,7 @@ Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
     sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
-    dropResponse: false, anchor: ''
+    dropResponse: false, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: ''
   },
   resetSession() {
     this.session = blankSession();
@@ -21,6 +21,7 @@ Page({
   },
   onLoad(params) {
     this.resetSession();
+    this.openMine = params.view === 'orders';
     const sample = params.sample === '1' && samples.available();
     const title = params.title ? safeDecode(params.title) : '';
     this.setData({
@@ -33,10 +34,37 @@ Page({
       error: '',
       canRetry: false,
       recoverIndex: -1,
-      dropResponse: false
+      dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: ''
     });
     if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: '邻里小帮手' });
     if (params.handoff === '1') this.applyHandoff();
+  },
+  onShow() {
+    if (this.data.mode === 'real') return this.refreshAccess();
+  },
+  onUnload() { this.epoch += 1; },
+  async refreshAccess() {
+    const epoch = this.epoch;
+    const revision = this.accessRevision = (this.accessRevision || 0) + 1;
+    this.setData({ realStatus: 'loading', canChat: false, canBook: false, accessError: '' });
+    try {
+      const me = await java.getMe();
+      if (this.epoch !== epoch || this.accessRevision !== revision) return;
+      const actions = me.allowedActions || [];
+      if (me.status !== 'approved') {
+        this.resetSession();
+        this.setData({ realStatus: 'restricted', turns: [], draft: '', error: '', canRetry: false, recoverIndex: -1 });
+        return;
+      }
+      this.setData({ realStatus: 'approved', canChat: actions.includes('chat.send'), canBook: actions.includes('drafts.create') });
+      if (this.openMine) {
+        this.openMine = false;
+        await this.listMine();
+      }
+    } catch (err) {
+      if (this.epoch === epoch && this.accessRevision === revision)
+        this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
+    }
   },
   applyHandoff() {
     const card = consume();
@@ -58,7 +86,10 @@ Page({
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
     if (mode === 'demo' && !this.data.canDemo) return;
     this.resetSession();
-    this.setData({ mode, turns: [], draft: '', error: '', canRetry: false, recoverIndex: -1, dropResponse: false });
+    this.openMine = false;
+    this.setData({ mode, turns: [], draft: '', error: '', canRetry: false, recoverIndex: -1, dropResponse: false,
+      realStatus: '', canChat: false, canBook: false, accessError: '' });
+    if (mode === 'real') return this.refreshAccess();
   },
   edit(e) { this.setData({ draft: e.detail.value }); },
   toggleDrop() { this.setData({ dropResponse: !this.data.dropResponse }); },
@@ -69,7 +100,7 @@ Page({
       if (wx.showToast) wx.showToast({ title: '请填写消息', icon: 'none' });
       return;
     }
-    if (this.sending) return;
+    if (this.sending || (this.data.mode === 'real' && !this.data.canChat)) return;
     this.sending = true;
     const epoch = this.epoch;
     const mode = this.data.mode;
@@ -93,6 +124,7 @@ Page({
     } catch (err) {
       if (this.epoch !== epoch) return;
       this.setData({ error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
+      if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
       this.sending = false;
       this.setData({ sending: false });
@@ -103,12 +135,15 @@ Page({
     if (!pending) return;
     return this.send(pending.text);
   },
+  openResident() {
+    wx.navigateTo({ url: '/pages/resident/index' });
+  },
   quickOrders(e) {
     if (this.data.mode === 'demo') return this.send(e && e.currentTarget ? { currentTarget: { dataset: { text: '我的订单' } } } : '我的订单');
     return this.listMine();
   },
   async listMine() {
-    if (this.sending) return;
+    if (this.sending || this.data.realStatus !== 'approved') return;
     this.sending = true;
     const epoch = this.epoch;
     this.setData({ sending: true, error: '', canRetry: false });
@@ -194,6 +229,9 @@ Page({
       return;
     }
     const draftId = turn.draft.draftId;
+    const origin = this.epoch;
+    if (!this.data.realStatus) await this.refreshAccess();
+    if (this.epoch !== origin || this.data.realStatus !== 'approved' || (!this.data.canBook && !this.confirmKeys[draftId])) return;
     if (!this.confirmKeys[draftId]) this.confirmKeys[draftId] = uuid();
     const epoch = this.epoch;
     const key = this.confirmKeys[draftId];
@@ -207,6 +245,7 @@ Page({
     } catch (err) {
       if (this.epoch !== epoch) return;
       this.setData({ error: (err && err.message) || '确认失败，请重试', recoverIndex: index });
+      if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
       this.saving = false;
       this.setData({ saving: false });

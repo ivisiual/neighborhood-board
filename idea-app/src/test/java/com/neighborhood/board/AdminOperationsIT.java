@@ -410,6 +410,8 @@ class AdminOperationsIT {
                 flag(false, "暂停新单", bookingVersion), superDesk, key(), null);
         assertEquals(200, closed.status, closed.body);
         assertFalse(closed.json.path("enabled").asBoolean());
+        assertEquals(List.of("offers.read", "chat.send"), actionsFor(buyer));
+        assertTrue(actionsFor(persona("other")).contains("drafts.create"));
         assertError(member("POST", "/api/v1/order-drafts", draft(OFFER, "dinner", 1), buyer, key()),
                 403, "FEATURE_DISABLED", "该功能目前关闭");
         assertEquals(200, member("GET", "/api/v1/orders/" + placed.orderId, null, buyer, null).status);
@@ -418,6 +420,7 @@ class AdminOperationsIT {
         call("PATCH", "/api/v1/admin/feature-flags/booking",
                 flag(true, "恢复预订", closed.json.path("version").asLong()), superDesk, key(), null);
 
+        assertTrue(actionsFor(buyer).contains("drafts.create"));
         assertFlagRoundTrip("comments");
         assertFlagRoundTrip("assistant");
         assertError(call("PATCH", "/api/v1/admin/feature-flags/nope", flag(false, "不存在", 1), superDesk, key(), null),
@@ -553,6 +556,37 @@ class AdminOperationsIT {
         });
         assertNotNull(found[0], operationId);
         return found[0];
+    }
+
+    @Test
+    @Order(10)
+    void disabledAssistantTakesPrecedenceOverUnconfiguredAgent() throws Exception {
+        String chat = "{\"messageId\":\"" + UUID.randomUUID() + "\",\"text\":\"怎么取餐\"}";
+        int conversations = count("SELECT count(*) FROM board.chat_conversation WHERE member_id = ?", BUYER_ID);
+        int turns = count("SELECT count(*) FROM board.chat_turn WHERE member_id = ?", BUYER_ID);
+        int limits = count("SELECT count(*) FROM board.chat_rate WHERE member_id = ?", BUYER_ID);
+        String path = "/api/v1/admin/feature-flags/assistant";
+        HttpResult off = call("PATCH", path, flag(false, "暂停提问", flagVersion("assistant")), superDesk, key(), null);
+        assertEquals(200, off.status, off.body);
+        try {
+            assertEquals(List.of("offers.read", "drafts.create"), actionsFor(buyer));
+            assertError(member("POST", "/api/v1/chat/messages", chat, buyer, null),
+                    403, "FEATURE_DISABLED", "该功能目前关闭");
+        } finally {
+            assertEquals(200, call("PATCH", path, flag(true, "恢复提问", flagVersion("assistant")), superDesk, key(), null).status);
+        }
+        assertError(member("POST", "/api/v1/chat/messages", chat, buyer, null),
+                503, "SERVICE_UNAVAILABLE", "依赖暂时不可用。");
+        assertTrue(actionsFor(buyer).contains("chat.send"));
+        assertEquals(conversations, count("SELECT count(*) FROM board.chat_conversation WHERE member_id = ?", BUYER_ID));
+        assertEquals(turns, count("SELECT count(*) FROM board.chat_turn WHERE member_id = ?", BUYER_ID));
+        assertEquals(limits, count("SELECT count(*) FROM board.chat_rate WHERE member_id = ?", BUYER_ID));
+    }
+
+    private static List<String> actionsFor(String token) throws Exception {
+        HttpResult me = member("GET", "/api/v1/me", null, token, null);
+        assertEquals(200, me.status, me.body);
+        return me.json.path("allowedActions").valueStream().map(JsonNode::asText).toList();
     }
 
     private static void assertFlagRoundTrip(String code) throws Exception {
@@ -956,6 +990,7 @@ class AdminOperationsIT {
     private static String[] commonArgs() {
         return new String[]{
                 "--server.port=0",
+                "--app.agent.base-url=",
                 "--spring.datasource.url=jdbc:postgresql://127.0.0.1:" + proxy.port() + "/postgres",
                 "--spring.datasource.username=postgres",
                 "--spring.datasource.password=postgres"};

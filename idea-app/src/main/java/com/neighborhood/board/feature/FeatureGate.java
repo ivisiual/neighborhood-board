@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.sql.Types;
+import java.util.Set;
 import java.util.UUID;
 
 /** 预订、客服和留言共用同一行可锁定的功能开关。 */
@@ -16,6 +17,12 @@ public class FeatureGate {
 
     public FeatureGate(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public Set<String> enabledCodes(UUID communityId) {
+        return Set.copyOf(jdbc.queryForList("""
+                SELECT code FROM board.feature_flag WHERE community_id = :community AND enabled
+                """, new MapSqlParameterSource("community", communityId), String.class));
     }
 
     public void require(UUID communityId, String code) {
