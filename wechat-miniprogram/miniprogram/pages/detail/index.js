@@ -1,7 +1,9 @@
 const { api, decorate, displayTime, message, toast, key, confirm, requestReminder } = require('../../ui');
 const samples = require('../../samples');
+const java = require('../../java-client');
+const { demoDraft, offerIdFor, stage, uuid } = require('../../chat-model');
 Page({
-  data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false },
+  data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1 },
   onLoad(params) {
     this.id = params.id || '';
     this.setData({ sample: params.sample === '1' && samples.available() });
@@ -149,5 +151,56 @@ Page({
       this.setData({ saving: false });
     }
   },
-  onShareAppMessage() { return { title: '邻里集 · 小区住户信息', imageUrl: '/assets/share.png', path: '/pages/detail/index?id=' + encodeURIComponent(this.id) }; }
+  onShareAppMessage() { return { title: '邻里集 · 小区住户信息', imageUrl: '/assets/share.png', path: '/pages/detail/index?id=' + encodeURIComponent(this.id) }; },
+  askMeal() {
+    const post = this.data.post;
+    if (!post) return;
+    const query = [
+      this.data.sample ? 'sample=1' : '',
+      'postId=' + encodeURIComponent(this.id || ''),
+      'title=' + encodeURIComponent(post.title || '')
+    ].filter(Boolean).join('&');
+    wx.navigateTo({ url: '/pages/chat/index?' + query });
+  },
+  pickSlot(e) {
+    const slot = e.currentTarget.dataset.slot;
+    if (slot === 'lunch' || slot === 'dinner') this.setData({ bookSlot: slot });
+  },
+  changeQty(e) {
+    const next = Math.min(5, Math.max(1, this.data.bookQty + Number(e.currentTarget.dataset.delta)));
+    this.setData({ bookQty: next });
+  },
+  async bookManual() {
+    const post = this.data.post;
+    if (!post || this.data.saving || post.category !== 'meal') return;
+    const slot = this.data.bookSlot;
+    const qty = this.data.bookQty;
+    if (slot !== 'lunch' && slot !== 'dinner') return toast('请选择餐别');
+    if (this.data.sample) {
+      stage({
+        mode: 'demo',
+        draft: demoDraft({ slot, qty, source: 'manual' }),
+        text: '这是演示草稿，还没有扣库存。确认后只会提示演示订单。'
+      });
+      wx.navigateTo({ url: '/pages/chat/index?sample=1&handoff=1' });
+      return;
+    }
+    const offerId = offerIdFor(post);
+    if (!offerId) return toast('这份餐食还没有供应编号，不能手动预订');
+    const payload = JSON.stringify({ offerId, slot, qty });
+    if (this.manualPayload !== payload || !this.manualKey) {
+      this.manualPayload = payload;
+      this.manualKey = uuid();
+    }
+    this.setData({ saving: true });
+    try {
+      const draft = await java.createDraft({ offerId, slot, qty }, this.manualKey);
+      stage({ mode: 'real', draft, text: '请核对这份手动草稿。草稿还没有扣库存，只有点确认才会提交。' });
+      wx.navigateTo({ url: '/pages/chat/index?handoff=1' });
+    } catch (e) {
+      toast(message(e));
+    } finally {
+      this.setData({ saving: false });
+    }
+  }
 });

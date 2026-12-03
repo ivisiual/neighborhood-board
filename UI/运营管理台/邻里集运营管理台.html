@@ -1,0 +1,684 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>邻里集 · 运营管理台</title><style>:root{--pine:#214d40;--deep:#173e34;--mint:#dce9db;--gold:#d9b56c;--fg:#24352f;--muted:#66746c;--line:#dfe4dc;--paper:#fff;--bg:#f5f6f1;--font:"PingFang SC","Microsoft YaHei","Hiragino Sans GB",system-ui,sans-serif;font:14px/1.55 var(--font);color:var(--fg);background:var(--bg)}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.48}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #b7873c;outline-offset:2px}button{border:none;background:transparent}a{color:var(--pine)}input,select,textarea{border:1px solid #cfd8cd;background:#fff;border-radius:7px;padding:8px 11px;min-height:38px;max-width:100%}textarea{width:100%;min-height:76px;resize:vertical}input[type=checkbox]{min-height:0}.muted,.soft{color:var(--muted)}.mono,code{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}button canvas,canvas.ico,.crumb>canvas{width:18px;height:18px;flex:none;display:inline-block;vertical-align:middle}
+#layout{min-height:100vh;display:grid;grid-template-columns:212px minmax(0,1fr)}#sidebar{background:var(--deep);color:#dce7db;display:flex;position:sticky;top:0;height:100vh;flex-direction:column;z-index:12;padding:26px 14px 13px}.brand{display:flex;align-items:center;gap:12px;padding:0 11px 25px}.brand-symbol{background:#e8d49b;color:#204538;border-radius:12px 5px 12px 5px;width:40px;height:40px;display:grid;place-items:center;font:800 24px/1 "Songti SC",serif}.brand b,.brand small{display:block}.brand b{font:700 23px/1.2 "Songti SC","STSong",serif;letter-spacing:2px;color:#fff9e8}.brand small{font-size:10px;letter-spacing:1.5px;color:#bdcbbd;margin-top:3px}#nav{overflow:auto;scrollbar-width:thin;flex:1}.nav-group{margin:13px 12px 6px;color:#a6bba9;font-size:10px;letter-spacing:.14em}.nav-group:first-child{margin-top:6px}.nav-item{height:37px;display:flex;align-items:center;width:100%;gap:11px;padding:0 13px;margin:2px 0;border-radius:7px;color:#d6e2d5;text-align:left;font-weight:520}.nav-item:hover{background:#285044}.nav-item.active{background:#dce8cd;color:#1d4234;font-weight:720}.nav-item canvas{width:16px;height:16px}.side-bottom{border-top:1px solid #426357;color:#b8cbbd;display:flex;align-items:center;gap:8px;font-size:11px;padding:15px 10px 0}.tiny-dot{width:7px;height:7px;background:#9cb98f;border-radius:50%;display:inline-block}.workspace{min-width:0}.topbar{height:61px;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(18px,2.9vw,48px);border-bottom:1px solid var(--line);background:#fcfdf9;gap:10px}.crumb,.identity{display:flex;align-items:center;gap:9px;font-size:12px}.crumb{color:var(--muted)}.crumb b{font-weight:630;color:#35483c}.crumb>canvas{width:15px;height:15px}.crumbslash{color:#b0b9ae}.identity{font-weight:600;border-radius:7px;padding:4px 6px}.avatar{width:30px;height:30px;display:inline-grid;place-items:center;background:#e4e9da;color:#335745;border-radius:100%;font-weight:750}.identity small{font-size:11px;color:var(--muted);font-weight:400}.chev{color:var(--muted)}#main{padding:25px clamp(18px,2.9vw,48px) 40px;max-width:1660px;margin:0 auto}.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}.pagehead h1{font-size:clamp(25px,2.3vw,35px);line-height:1.2;font-weight:720;letter-spacing:-.045em;margin:0}.pagehead p{margin:6px 0 0;color:var(--muted);font-size:12px}.seg{display:inline-flex;background:#e6eae1;border:1px solid #dce1d7;border-radius:8px;padding:3px;gap:2px;white-space:nowrap}.seg button{border-radius:5px;padding:5px 10px;font-size:12px;color:#57655a}.seg button.on{background:#fff;color:#214d40;box-shadow:0 1px 4px #1c3f2918;font-weight:700}.panel{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0;margin-bottom:15px}.panel-head{display:flex;align-items:center;justify-content:space-between;gap:13px;padding:17px 19px 12px;flex-wrap:wrap}.panel-head h2,.panel-head h3,.panel h2,.panel h3{font-size:16px;letter-spacing:-.018em;margin:0;font-weight:690}.panel-head p,.panel-head small{font-size:12px;color:var(--muted);margin:3px 0 0}.panel-body{padding:12px 19px 18px}.panel-note{font-size:11px;color:var(--muted);margin:0;padding:0 19px 15px}.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.grid2>.panel{margin-bottom:0}.btn,.primary,.secondary{border:1px solid #cdd7c9;background:white;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:7px;padding:7px 12px;min-height:33px;line-height:1.4;font-weight:580;font-size:12px}.btn:hover,.secondary:hover{background:#f0f4ec}.btn.primary,.primary,.btn-primary{border-color:var(--pine);background:var(--pine);color:#fff}.btn.danger,.danger{color:#933f31}.btn.ghost,.btn.link,.text-btn,.link-btn{border:0;background:transparent;padding:3px 5px;min-height:28px;color:var(--pine);font-size:12px;font-weight:650}.btn.ghost:hover,.btn.link:hover,.text-btn:hover,.link-btn:hover{text-decoration:underline}.badge{display:inline-flex;align-items:center;white-space:nowrap;line-height:1.35;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:600;background:#eef0eb;color:#59675b}.badge.positive,.badge.green,.badge.good,.badge.success{background:#e7f1e3;color:#366647}.badge.warning,.badge.amber,.badge.warn{background:#f9efd8;color:#805e25}.badge.info,.badge.blue{background:#e6eff1;color:#3e6471}.badge.danger,.badge.red,.badge.bad{background:#f6e8e3;color:#974c3d}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 15px}.kpi{position:relative;border:1px solid var(--line);background:white;border-radius:11px;padding:15px 17px 13px;overflow:hidden}.kpi:first-child{background:#244e41;color:white;border-color:#244e41}.kpi .k-top{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:650;letter-spacing:.02em}.kpi .k-top canvas{width:16px;height:16px;color:#638065}.kpi:first-child .k-top canvas{color:#d0e4bd}.kpi .value{font:650 clamp(26px,2.8vw,41px)/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.045em;font-variant-numeric:tabular-nums;display:block;margin:9px 0 7px}.kpi .value small{font:500 12px var(--font);margin-left:5px;letter-spacing:0}.kpi .meta{font-size:10.5px;color:var(--muted)}.kpi:first-child .meta{color:#cadccc}.top-grid{display:grid;grid-template-columns:minmax(0,1.82fr) minmax(238px,1fr);gap:15px}.line-frame{padding:5px 17px 5px}.trend{display:block;width:100%;height:160px}.chart-legend,.source-row{display:flex;align-items:center;gap:7px;font-size:12px}.legend-dot{height:8px;width:8px;display:inline-block;background:#54866b;border-radius:2px}.source-row{justify-content:space-between;border-top:1px solid #edf0e9;padding:8px 0}.source-row span{display:inline-flex;align-items:center;gap:7px}.source-row b{font-variant-numeric:tabular-nums}.ring-wrap{display:grid;place-items:center;padding:2px 0 8px}.ring{height:104px;width:104px;border-radius:50%;display:grid;place-items:center}.ring>div{width:79px;height:79px;background:#fff;border-radius:50%;display:grid;align-content:center;justify-items:center}.ring b{font:700 25px/1.2 system-ui;letter-spacing:-1px}.ring small{font-size:10px;color:var(--muted)}.source-list{padding:0 20px 8px}.bottom-grid{display:grid;grid-template-columns:minmax(0,1.82fr) minmax(238px,1fr);gap:15px}.todo{width:100%;text-align:left;display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #eaeee7;gap:8px}.todo:hover{color:var(--pine)}.todo:last-child{border:0}.todo b{font-variant-numeric:tabular-nums}.todo small{font-size:11px;color:#718075}.table-wrap,.table-scroll{width:100%;overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:12px}th,td{border-bottom:1px solid #e7ebe3;vertical-align:middle;padding:11px 14px;line-height:1.5}th{background:#f5f7f2;color:#68746c;font-size:11px;font-weight:620;white-space:nowrap}tr:last-child td{border-bottom:0}tbody tr:hover{background:#fafbf7}td b,td strong{font-weight:650}.empty{text-align:center;color:var(--muted);padding:28px 12px}.filters,.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:4px 18px 14px}.panel>.toolbar:first-child,.panel>.filters:first-child{padding-top:16px}.filters label,.toolbar label{font-size:12px}.filters input,.toolbar input,.filters select,.toolbar select{font-size:12px;min-height:34px;padding:6px 10px}.table-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:12px;color:var(--muted);padding:12px 18px;border-top:1px solid var(--line)}.details-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:5px 0 15px}.detail-item,.field,.modal-field{min-width:0}.field,.modal-field{display:grid;gap:5px;font-size:13px;margin:11px 0}.field label{font-weight:600}.record-history{list-style:none;padding:0;color:var(--muted);font-size:13px}
+.dialog-shade{position:fixed;inset:0;z-index:30;display:flex;justify-content:flex-end;background:#172d264a}.dialog{width:min(455px,100%);height:100%;display:flex;flex-direction:column;background:#fcfdf9;box-shadow:-12px 0 40px #182d251c}.dialog.wide{width:min(600px,100%)}.dialog-head,.dialog-foot{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;gap:10px;border-bottom:1px solid var(--line)}.dialog-head h2{font-size:21px;line-height:1.3;margin:0}.dialog-head button{font-size:23px;line-height:1;padding:6px}.dialog form{flex:1;min-height:0;display:flex;flex-direction:column}.dialog-body{padding:17px 23px;flex:1;overflow-y:auto;overflow-wrap:anywhere}.dialog-body input:not([type=checkbox]),.dialog-body select,.dialog-body textarea{max-width:100%}.dialog-body label{color:#374b3e}.dialog-foot{border-top:1px solid var(--line);border-bottom:0;justify-content:flex-end;margin-top:auto}.dialog-body h3{font-size:15px;margin:14px 0 8px}.dialog-body p{font-size:13px}.dialog-body dl{display:grid;grid-template-columns:auto 1fr;gap:9px 14px}.dialog-body dt{color:var(--muted)}.dialog-body dd{margin:0}.account-list{display:grid;gap:8px}.account-choice{display:flex;width:100%;gap:10px;text-align:left;align-items:center;border:1px solid var(--line);border-radius:8px;background:white;padding:10px}.account-choice:hover{border-color:#90a991}.account-choice b,.account-choice small{display:block}.account-choice small{font-size:11px;color:var(--muted)}#toasts{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:55;pointer-events:none}.toast-msg{background:#254b3e;color:white;padding:10px 16px;box-shadow:0 4px 20px #203b3025;border-radius:9px;font-size:13px}#shade,.menu-icon{display:none}#login:not([hidden]){min-height:100vh;display:grid;place-items:center;padding:18px;background:var(--bg)}.login-card{width:min(100%,390px);padding:25px;background:#fff;border:1px solid var(--line);border-radius:12px}.login-card h1{font-size:24px}.login-card p{color:var(--muted)}[hidden]{display:none!important}.button-row{display:flex;flex-wrap:wrap;gap:8px}.nowrap{white-space:nowrap}
+@media(min-width:1600px){#layout{grid-template-columns:235px 1fr}.topbar{height:68px}.kpi{padding:19px 21px}.trend{height:192px}}
+@media(max-width:1080px){#layout{grid-template-columns:182px minmax(0,1fr)}#sidebar{padding-left:9px;padding-right:9px}.top-grid,.bottom-grid{grid-template-columns:minmax(0,1.55fr) minmax(190px,1fr)}.panel-head{padding:14px 14px 10px}#main{padding:18px}.kpi{padding:13px}.kpi .meta{font-size:10px}}
+@media(max-width:820px){#layout{display:block}#sidebar{position:fixed;inset:0 auto 0 0;width:218px;transform:translateX(-105%);transition:transform .15s}body.menu #sidebar{transform:none}body.menu #shade{display:block;position:fixed;inset:0;background:#203b3050;z-index:11}.menu-icon{display:inline-flex;align-items:center;padding:5px 3px}.topbar{height:54px;padding:0 14px}.identity small{display:none}}
+@media(max-width:620px){.top-grid,.bottom-grid,.grid2{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:1fr 1fr;gap:8px}.kpi .value{font-size:28px}.pagehead{align-items:flex-start;flex-wrap:wrap;gap:10px}.pagehead h1{font-size:27px}#main{padding:17px 12px}th,td{padding:9px 10px}.crumb{gap:5px}.identity{gap:5px}.dialog-body{padding:15px}.trend{height:150px}.panel{margin-bottom:12px}.grid2{gap:10px}}
+.period-select{display:flex;align-items:center;gap:12px}.period-select>span{font-size:11px;color:var(--muted)}.chartfoot{display:flex;justify-content:flex-end;padding:0 14px 6px}.tasklist{padding:1px 18px 12px}.todo strong,.todo small,.cell-title,.cell-sub{display:block}.cell-sub{font-size:10.5px;color:var(--muted);margin-top:2px}.num{font-variant-numeric:tabular-nums}.has-dialog{overflow:hidden}.detail-item{padding:8px 0;border-bottom:1px solid var(--line)}.detail-item span,.detail-item small{display:block;color:var(--muted);font-size:12px}.record-history li{padding:6px 0}.toolbar,.panel-head .button-row{row-gap:7px}.range-label{display:flex;align-items:center;gap:6px}
+@media(max-width:680px){.period-select{width:100%;justify-content:space-between}.period-select>span{order:2}.ops-filters input[type=search]{width:100%}.topbar .crumbslash,.crumb #crumb-title{display:none}.filters,.toolbar{padding-left:12px;padding-right:12px}.panel-head .btn{white-space:nowrap}.table-actions{flex-wrap:nowrap}.table-actions button{white-space:nowrap}.table-wrap{overscroll-behavior-x:contain}}
+.row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+@media(max-width:620px){.btn,.link-btn,.text-btn{white-space:nowrap}.panel .table-wrap table{min-width:560px}.dialog .table-wrap table{min-width:250px}.period-select>span{font-size:10px}}
+</style></head><body>
+<div id="layout"><button id="shade" aria-label="关闭导航" data-action="menu-close"></button><aside id="sidebar"><div class="brand"><span class="brand-symbol" aria-hidden="true">邻</span><div><b>邻里集</b><small>社区运营管理台</small></div></div><nav id="nav" aria-label="主导航"></nav><div class="side-bottom"><span class="tiny-dot"></span> 本地交互原型</div></aside>
+<div class="workspace"><header class="topbar"><div class="crumb"><button class="menu-icon" data-action="menu-toggle" aria-label="打开导航"><canvas data-icon="menu"></canvas></button><canvas data-icon="pin"></canvas><b>梧桐里小区</b><span class="crumbslash">/</span><span id="crumb-title"></span></div><button id="identity" class="identity" data-action="account-menu" aria-haspopup="dialog"></button></header>
+<main id="main" tabindex="-1"></main></div></div>
+<div id="login" hidden></div><div id="dialog-root"></div><div id="toasts" role="status" aria-live="polite"></div>
+<script>'use strict';
+const Ops = (() => {
+  const statusLabels = {
+    SUBMITTED: '已提交', COMPLETED: '已完成', CANCELLED: '已取消',
+    pending: '待审核', approved: '已通过', rejected: '已拒绝', revoked: '已撤权',
+    visible: '展示中', hidden: '已隐藏', open: '进行中', offline: '已下架'
+  };
+  const sourceLabels = { agent: '智能助手', manual: '手动预订' };
+  const categoryLabels = { meal: '邻里餐食', idle: '闲置转让', group: '邻里拼单' };
+  const pageLabels = { orders: '订单', members: '住户', posts: '帖子', comments: '留言' };
+  const pageSize = 10;
+  const selections = Object.create(null);
+
+  function seed() {
+    const nickname = ['木棉', '栗子', '清风', '南星', '小满', '阿棠', '青柠', '远山', '一禾', '林鹿', '春晓', '西柚', '小桥', '阿久', '晏青', '雨声'];
+    const members = nickname.map((name, i) => {
+      const status = i < 9 ? 'approved' : i < 14 ? 'pending' : i === 14 ? 'revoked' : 'rejected';
+      return { id: 'U' + (3101 + i), name, status, building: (1 + i % 8) + ' 栋',
+        source: i % 3 ? '住户邀请' : '自主申请', day: i >= 9 ? '2026-12-02' : '2026-11-' + (12 + i),
+        reason: status === 'revoked' ? '住户已搬离' : status === 'rejected' ? '申请信息缺失' : '' };
+    });
+    const posts = [
+      ['番茄牛腩饭','meal','阿棠','番茄慢炖牛腩，晚餐时段可在北门领取。'],
+      ['南瓜鸡肉便当','meal','木棉','12 点起在小区会客厅自取，按预订份数准备。'],
+      ['闲置绘本一套','idle','林鹿','十本儿童绘本，周末可在小区中庭交接。'],
+      ['周六一起拼山姆','group','清风','周六一起去采购，按小票分摊。'],
+      ['香菇卤肉饭','meal','南星','晚餐供应，在北门自取。'],
+      ['儿童平衡车','idle','栗子','自用平衡车，配件齐全，可当面查看。'],
+      ['帮邻居带面包','group','远山','周日下午统一到社区服务站交接。'],
+      ['红烧排骨饭','meal','青柠','午餐取餐点为会客厅，提前沟通口味。'],
+      ['清蒸鲈鱼套餐','meal','小满','按份供应晚餐，配青菜和米饭。']
+    ].map(([title, category, author, body], i) => ({
+      id: 'P' + (6101 + i), title, category, author, body,
+      day: i < 4 ? '2026-12-02' : '2026-12-01', status: i === 6 ? 'offline' : 'open', pinned: i === 0,
+      reason: i === 6 ? '信息已失效' : ''
+    }));
+    const comments = [
+      ['P6101','匿名住户','想确认一下晚餐几点可以取？'],
+      ['P6103','清风','请问适合多大的孩子阅读？'],
+      ['P6101','阿棠','晚餐 18:00 起，在北门领取。'],
+      ['P6104','匿名住户','还可以加一箱牛奶吗？'],
+      ['P6105','一禾','谢谢，已经取到了。'],
+      ['P6102','栗子','可以少放辣吗？'],
+      ['P6104','小满','已重复发布一条求购信息。'],
+      ['P6106','林鹿','明天上午可以去中庭看看吗？']
+    ].map(([postId, name, body], i) => ({
+      id: 'M' + (8301 + i), postId, name, body, activityKey: name==='匿名住户' ? ['U3101','U3102'][i%2] : undefined, day: i < 5 ? '2026-12-02' : '2026-12-01',
+      status: i === 6 ? 'hidden' : 'visible', reason: i === 6 ? '内容重复' : ''
+    }));
+    const meals = [
+      { id: 'P6101', title: '番茄牛腩饭', unit: 1800 },{ id: 'P6102', title: '南瓜鸡肉便当', unit: 1600 },
+      { id: 'P6105', title: '香菇卤肉饭', unit: 2000 },{ id: 'P6108', title: '红烧排骨饭', unit: 2200 },
+      { id: 'P6109', title: '清蒸鲈鱼套餐', unit: 2600 }
+    ];
+    const drafts = [], orders = [];
+    for (let d = 0; d < 30; d++) {
+      const day = new Date(Date.UTC(2026,10,3+d)).toISOString().slice(0,10);
+      const volume = 4 + (d*7 + Math.floor(d/4)) % 9 + Math.floor(d / 10);
+      for (let n = 0; n < volume; n++) {
+        const key = day.replaceAll('-', '') + String(n+1).padStart(2,'0');
+        const source = (d + n) % 5 < 3 ? 'agent' : 'manual';
+        const draft = { id:'D'+key, day, source };
+        drafts.push(draft);
+        if ((d*3+n) % 5 === 4) continue;
+        const meal = meals[(d+n) % meals.length], qty = (d+n*2)%4+1;
+        const status = d>=27 && n%3!==2 ? 'SUBMITTED' : (d+n)%8 === 6 ? 'CANCELLED' : 'COMPLETED';
+        const stamp = day + ' ' + (8+Math.floor(n/4)).toString().padStart(2,'0') + ':' + String(n*7%60).padStart(2,'0');
+        const slot = n%2 ? '晚餐' : '午餐', buyer = nickname[(d+n)%9];
+        const history = [{status:'SUBMITTED',at:stamp,by:'住户提交'}];
+        if (status!=='SUBMITTED') history.push({status,at:day + (slot==='午餐'?' 12:20':' 18:20'),by:status==='CANCELLED'?'买家取消':'帖主确认'});
+        orders.push({id:'LL'+key, title:meal.title, postId:meal.id, qty, unit:meal.unit,
+          source, day, draftId:draft.id, status, buyer, slot, pickup:n%3?'北门取餐处':'小区会客厅',stamp,history});
+      }
+    }
+    return {orders:orders.reverse(),drafts:drafts.reverse(),members,posts,comments};
+  }
+
+  function filterTo(key, values = {}) { selections[key] = { q:'',status:'',source:'',category:'',from:'',to:'',page:1,...values }; }
+  function selected(key) { if (!selections[key]) filterTo(key); return selections[key]; }
+  function statusText(s) {
+    const tone = ['COMPLETED','approved','open','visible'].includes(s) ? 'positive' :
+      ['SUBMITTED','pending'].includes(s) ? 'warning' : 'neutral';
+    return badge(esc(statusLabels[s] || s), tone);
+  }
+  const amount = fen => '¥' + (fen/100).toFixed(2);
+  function findPost(id) { return S.posts.find(p => p.id === id); }
+  function select(name, entries, label, value) {
+    return '<select name="'+name+'" aria-label="'+esc(label)+'"><option value="">'+esc(label)+'</option>'+
+      Object.entries(entries).map(([code,title])=>'<option value="'+esc(code)+'"'+(code===value?' selected':'')+'>'+esc(title)+'</option>').join('')+'</select>';
+  }
+  function ids(keys) { return Object.fromEntries(keys.map(k=>[k,statusLabels[k]])); }
+  function filterForm(key) {
+    const f=selected(key);
+    const status = {orders:['SUBMITTED','COMPLETED','CANCELLED'], members:['pending','approved','rejected','revoked'],
+      posts:['open','offline'],comments:['visible','hidden']}[key];
+    const extra = key==='orders' ? select('source',sourceLabels,'全部来源',f.source) :
+      key==='posts' ? select('category',categoryLabels,'全部栏目',f.category) : '';
+    const dateRange = key==='orders' ? '<label class="range-label">提交日期 <input type="date" name="from" aria-label="开始日期" value="'+esc(f.from)+'"></label><span class="range-dash">至</span><input type="date" name="to" aria-label="结束日期" value="'+esc(f.to)+'">' : '';
+    const prompt = {orders:'搜索订单号或菜品',members:'搜索住户昵称或编号',posts:'搜索标题或帖子编号',comments:'搜索留言正文或原帖'}[key];
+    return '<form class="filters ops-filters" data-ops-filter="'+key+'"><input type="search" name="q" autocomplete="off" aria-label="'+prompt+'" placeholder="'+prompt+'" value="'+esc(f.q)+'">'+
+      select('status',ids(status),'全部状态',f.status)+extra+dateRange+'<button type="submit" class="btn">查询</button>'+
+      (['q','status','source','category','from','to'].some(k=>f[k])?button('清除筛选','ops-clear',key,'btn'):'')+'</form>';
+  }
+  function matches(key, r, f) {
+    if (f.status && r.status!==f.status || f.source && r.source!==f.source || f.category && r.category!==f.category) return false;
+    if (f.from && r.day<f.from || f.to && r.day>f.to) return false;
+    const test = { orders:()=>[r.id,r.title],members:()=>[r.id,r.name],posts:()=>[r.id,r.title],comments:()=>[r.id,r.body,findPost(r.postId)?.title] };
+    return !f.q || test[key]().some(v=>String(v||'').toLowerCase().includes(f.q.toLowerCase()));
+  }
+  const line = (main,sub) => '<b class="cell-title">'+esc(main)+'</b><small class="cell-sub">'+esc(sub)+'</small>';
+  function actionBtn(label,action,id) {return button(label,'ops-'+action,id,'link-btn');}
+  function actions(...items) {return '<div class="table-actions">'+items.join('')+'</div>';}
+  const columns = {
+    orders:['订单 / 餐食','预订金额','份数','来源','提交日期','状态','操作'],
+    members:['住户','入区来源','申请日期','状态','操作'],
+    posts:['帖子','栏目','发布者','发布日期','状态','操作'],
+    comments:['留言','所属帖子','公开署名','发布日期','状态','操作']
+  };
+  function row(key,r) {
+    switch(key) {
+      case 'orders': return [line(r.title,r.id),esc(amount(r.unit*r.qty)),String(r.qty),esc(sourceLabels[r.source]),esc(r.day),statusText(r.status),
+        actions(actionBtn('详情','order',r.id),r.status==='SUBMITTED'?actionBtn('确认交接','complete',r.id):'')];
+      case 'members': return [line(r.name,r.id+' · '+r.building),esc(r.source),esc(r.day),statusText(r.status),
+        actions(actionBtn(r.status==='pending'?'审核':'详情','member',r.id))];
+      case 'posts': return [line(r.title,r.pinned?'已置顶 · '+r.id:r.id),esc(categoryLabels[r.category]),esc(r.author),esc(r.day),statusText(r.status),
+        actions(actionBtn('详情','post',r.id))];
+      case 'comments': return [line(r.body.slice(0,24)+(r.body.length>24?'…':''),r.id),esc(findPost(r.postId)?.title||'原帖不可用'),esc(r.name),
+        esc(r.day),statusText(r.status),actions(actionBtn('详情','comment',r.id),r.status==='visible'?actionBtn('处理','hide-comment',r.id):'')];
+    }
+  }
+  function render(key) {
+    if (!allow('operate')) return '<p class="empty">当前账号没有运营权限</p>';
+    const f=selected(key), rows=S[key].filter(r=>matches(key,r,f)), totalPages=Math.max(1,Math.ceil(rows.length/pageSize));
+    f.page=Math.min(Math.max(1,f.page),totalPages);
+    const items=rows.slice((f.page-1)*pageSize,f.page*pageSize);
+    const pager = '<div class="pager"><span>共 '+rows.length+' 条 · '+f.page+' / '+totalPages+' 页</span><div>'+
+      (f.page>1?button('上一页','ops-prev',key,'btn'):'<button type="button" class="btn" disabled>上一页</button>')+
+      (f.page<totalPages?button('下一页','ops-next',key,'btn'):'<button type="button" class="btn" disabled>下一页</button>')+'</div></div>';
+    return '<section class="panel ops-panel"><div class="panel-head"><h2>'+pageLabels[key]+'列表</h2></div>'+filterForm(key)+
+      table(columns[key],items.map(r=>row(key,r)),'没有符合条件的'+pageLabels[key])+pager+'</section>';
+  }
+
+  function fields(items) {
+    return '<dl class="details-grid">'+items.map(([k,v])=>'<div class="detail-item"><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl>';
+  }
+  function readonly(title, body) {modal(title,body,'',null,true);}
+  function orderDetail(r) {
+    const info=fields([['订单号',r.id],['订单状态',statusLabels[r.status]],['餐食',r.title],['下单住户',r.buyer],['餐别',r.slot],
+      ['取餐地点快照',r.pickup],['单价',amount(r.unit)],['预订份数',r.qty+' 份'],['约定金额',amount(r.unit*r.qty)+' · 线下结算'],['来源',sourceLabels[r.source]]]);
+    const trace='<h3>状态记录</h3><ul class="record-history">'+r.history.map(h=>'<li><strong>'+esc(statusLabels[h.status])+'</strong>　'+esc(h.at)+' · '+esc(h.by)+'</li>').join('')+'</ul>';
+    readonly('订单详情',info+trace+(r.status==='SUBMITTED'?actions(actionBtn('确认交接','complete',r.id)):''));
+  }
+  function memberDetail(r) {
+    const ops=r.status==='pending' ? [actionBtn('通过申请','approve',r.id),actionBtn('拒绝申请','reject',r.id)] :
+      r.status==='approved' ? [actionBtn('撤销资格','revoke',r.id)] : [];
+    readonly('住户详情',fields([['昵称',r.name],['住户编号',r.id],['楼栋',r.building],['入区来源',r.source],
+      ['申请日期',r.day],['状态',statusLabels[r.status]],...(r.reason?[['处置原因',r.reason]]:[])])+actions(...ops));
+  }
+  function postDetail(r) {
+    const ops=r.status==='open' ? [actionBtn(r.pinned?'取消置顶':'置顶帖子','pin',r.id),actionBtn('下架帖子','hide-post',r.id)] : [];
+    readonly('帖子详情',fields([['帖子编号',r.id],['标题',r.title],['栏目',categoryLabels[r.category]],['发布者',r.author],
+     ['状态',statusLabels[r.status]+(r.pinned?' · 已置顶':'')],['发布日期',r.day],...(r.reason?[['处置原因',r.reason]]:[])])+
+     '<h3>帖子内容</h3><p>'+esc(r.body)+'</p>'+actions(...ops));
+  }
+  function commentDetail(r) {
+    const p=findPost(r.postId);
+    readonly('留言详情',fields([['留言编号',r.id],['公开署名',r.name],['所属帖子',p?.title||'原帖不可用'],['原帖编号',r.postId],
+     ['状态',statusLabels[r.status]],['发布日期',r.day],...(r.reason?[['处置原因',r.reason]]:[])])+
+     '<h3>留言内容</h3><p>'+esc(r.body)+'</p>'+(p?'<h3>原帖上下文</h3><p>'+esc(p.body)+'</p>':'')+
+     (r.status==='visible'?actions(actionBtn('隐藏留言','hide-comment',r.id)):''));
+  }
+  const policies = {
+    complete:{table:'orders',from:'SUBMITTED',to:'COMPLETED',title:'确认交接',message:'确认这笔预订已完成交接？',label:'订单'},
+    approve:{table:'members',from:'pending',to:'approved',title:'通过申请',message:'通过后，该住户可以进入小区大厅。',label:'住户'},
+    reject:{table:'members',from:'pending',to:'rejected',title:'拒绝申请',message:'请记录拒绝此次入区申请的原因。',reason:'text',label:'住户'},
+    revoke:{table:'members',from:'approved',to:'revoked',title:'撤销资格',message:'该住户将无法继续访问小区，既有订单保留。',reason:'text',label:'住户'},
+    'hide-post':{table:'posts',from:'open',to:'offline',title:'下架帖子',message:'下架后帖子退出大厅并停止接收新预订，已有订单保留。',reason:'dict',label:'帖子'},
+    'hide-comment':{table:'comments',from:'visible',to:'hidden',title:'隐藏留言',message:'住户将无法在原帖查看这条留言。',reason:'dict',label:'留言'}
+  };
+  function moderationForm(policy) {
+    if (policy.reason==='text') return '<label class="modal-field">处置原因<textarea required name="reason" maxlength="120" placeholder="填写审核原因（最多 120 字）"></textarea></label>';
+    if (policy.reason!=='dict') return '';
+    const reasons=S.dict.filter(d=>d.type==='reason'&&d.enabled).sort((a,b)=>a.sort-b.sort);
+    return '<label class="modal-field">处置原因<select name="reasonCode" required><option value="">请选择原因</option>'+
+      reasons.map(d=>'<option value="'+esc(d.code)+'">'+esc(d.label)+'</option>').join('')+'</select></label>'+
+      (reasons.length?'':'<p>当前没有启用的处置原因，请联系超级管理员维护数据字典。</p>');
+  }
+  function mutate(action,id) {
+    const policy=policies[action], item=S[policy.table].find(r=>r.id===id);
+    if (!item||item.status!==policy.from) return toast('记录状态已更新，请刷新列表');
+    const body='<p>'+esc(policy.message)+'</p>'+fields([[policy.label+'编号',item.id],['当前状态',statusLabels[item.status]]])+moderationForm(policy);
+    modal(policy.title,body,policy.title,fd=>{
+      if (!allow('operate')) {toast('当前账号无权执行此操作');return false;}
+      const r=S[policy.table].find(v=>v.id===id);
+      if (!r||r.status!==policy.from) {toast('记录状态已更新');return false;}
+      let reason='';
+      if (policy.reason==='dict') {
+        const option=S.dict.find(d=>d.type==='reason'&&d.enabled&&d.code===fd.get('reasonCode'));
+        if (!option) {toast('请选择有效的处置原因');return false;}
+        reason=option.label;r.reasonCode=option.code;
+      } else if (policy.reason==='text') {
+        reason=String(fd.get('reason')||'').trim();
+        if (!reason || reason.length>120) {toast('请填写有效原因');return false;}
+      }
+      const before=statusLabels[r.status];
+      r.status=policy.to;r.reason=reason;
+      if (policy.table==='posts') r.pinned=false;
+      if (policy.table==='orders') {
+        const at=demoStamp().slice(0,16);
+        r.history.push({status:r.status,at,by:actor().name});
+      }
+      commit(policy.title,policy.label+' '+r.id,before,statusLabels[r.status],reason);
+      toast('已记录'+policy.title);
+    });
+  }
+  function pin(id) {
+    const p=S.posts.find(r=>r.id===id && r.status==='open');
+    if (!p) return toast('当前帖子不可置顶');
+    const before=p.pinned, title=before?'取消置顶':'置顶帖子';
+    modal(title,'<p>'+esc(p.title)+'</p>',title,()=>{
+      if (!allow('operate')||p.status!=='open'||p.pinned!==before) {toast('当前操作不可用');return false;}
+      p.pinned=!before;commit(title,'帖子 '+p.id,before?'已置顶':'未置顶',p.pinned?'已置顶':'未置顶');
+      toast('置顶状态已更新');
+    });
+  }
+  function act(action,id) {
+    if (!allow('operate')) return toast('当前账号无权访问运营明细');
+    const op=action.replace(/^ops-/,'');
+    if (op==='clear' || op==='prev'||op==='next') {
+      if (!Object.hasOwn(pageLabels,id)) return;
+      if (op==='clear') filterTo(id); else selected(id).page+=op==='next'?1:-1;
+      return redraw();
+    }
+    if (op==='pin') return pin(id);
+    if (Object.hasOwn(policies,op)) return mutate(op,id);
+    const handlers={order:['orders',orderDetail],member:['members',memberDetail],post:['posts',postDetail],comment:['comments',commentDetail]};
+    if (Object.hasOwn(handlers,op)) {
+      const [group,show]=handlers[op], r=S[group].find(v=>v.id===id);
+      if (r) return show(r);
+      return toast('没有找到这条记录');
+    }
+  }
+  document.addEventListener('submit',e=>{
+    const key=e.target.dataset.opsFilter;
+    if (!Object.hasOwn(pageLabels,key)) return;
+    e.preventDefault();
+    if (!allow('operate')) return;
+    const values=Object.fromEntries(new FormData(e.target));
+    if (values.from && values.to && values.from>values.to) return toast('开始日期不能晚于结束日期');
+    values.q=(values.q||'').trim();filterTo(key,values);redraw();
+  });
+  return {seed,render,act,filterTo};
+})();
+
+const Sys = (() => {
+  const roles = {super:'超级管理员', ops:'运营管理员', viewer:'数据观察员'};
+  const types = {reason:'内容处置原因', pickup:'公共取餐点'};
+  const features = {
+    booking:['餐食预订','开放时，住户可创建草稿并确认订餐。关闭后，已提交的订单仍可查询和交接。'],
+    assistant:['智能客服','关闭后，住户可从餐食详情继续手动预订，已发布的规则保留。'],
+    comments:['邻里留言','关闭后暂停发表新留言，已有留言维持原来的可见范围。']
+  };
+  const filters = { roles:'', knowledge:'', audit:'', auditAction:'', dictType:'reason' };
+  const seeds = () => ({
+    accounts:[
+      {id:'super1',name:'林予安',role:'super',enabled:true},
+      {id:'ops1',name:'陈知夏',role:'ops',enabled:true},
+      {id:'viewer1',name:'陆一舟',role:'viewer',enabled:true},
+      {id:'ops2',name:'沈清',role:'ops',enabled:true}
+    ],
+    flags:{booking:true,assistant:true,comments:true},
+    dict:[
+      {type:'reason',code:'OFF_TOPIC',label:'与小区事务无关',sort:10,enabled:true},
+      {type:'reason',code:'PRIVATE_INFO',label:'涉及个人隐私',sort:20,enabled:true},
+      {type:'reason',code:'DUPLICATE',label:'内容重复',sort:30,enabled:true},
+      {type:'reason',code:'LEGACY',label:'其他历史原因',sort:90,enabled:false},
+      {type:'pickup',code:'NORTH_GATE',label:'北门取餐台',sort:10,enabled:true},
+      {type:'pickup',code:'COMMUNITY_HALL',label:'社区活动室',sort:20,enabled:true}
+    ],
+    knowledge:[
+      {id:'KB-101',live:2,versions:[
+        {v:1,title:'餐食预订与取消',body:'订餐前请核对取餐时段和份数。'},
+        {v:2,title:'餐食预订与取消',body:'在「我的订单」打开已提交的订单，点「取消订单」，份数会退回库存。已完成的订单无法取消。'}
+      ],draft:null},
+      {id:'KB-102',live:1,versions:[{v:1,title:'住户入区审核',body:'请提交小区群昵称和楼栋，管理员核实后可进入大厅。访客无法浏览住户帖子。'}],draft:null},
+      {id:'KB-103',live:null,versions:[],draft:{title:'公共取餐点使用说明',body:'请按订单上的餐别、时间和取餐位置交接。'}},
+      {id:'KB-104',live:null,versions:[{v:1,title:'旧取餐点安排',body:'原东门临时取餐点已经停用。'}],draft:null}
+    ],
+    audit:[{id:'AU-1001',time:'2026-12-02 08:45',actor:'林予安',action:'发布知识',object:'KB-101',before:'发布版本 v1',after:'发布版本 v2',reason:'补充取消和库存返还规则'}]
+  });
+  function safeAccount() { const a=actor(); return a && S.accounts.some(x=>x.id===a.id && x.enabled); }
+  function permitted(key) { return safeAccount() && allow(key==='knowledge'?'operate':'system'); }
+  function denied(){toast('当前账号没有此操作权限');return false;}
+  function opt(value,label,selected=false){return '<option value="'+esc(value)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';}
+  function label(title,control){return '<label class="field"><span>'+esc(title)+'</span>'+control+'</label>';}
+  function reason(){return label('变更原因','<textarea name="reason" maxlength="140" required placeholder="说明本次操作的原因"></textarea>');}
+  function fieldValue(fd,key){return String(fd.get(key)||'').trim();}
+  function status(enabled){return badge(enabled?'已启用':'已停用',enabled?'green':'gray');}
+  function actions(...items){return '<div class="row-actions">'+items.join(' ')+'</div>';}
+  function head(title,side=''){return '<div class="panel-head"><h3>'+esc(title)+'</h3>'+side+'</div>';}
+  function section(title,body,side=''){return '<section class="panel">'+head(title,side)+body+'</section>';}
+  function search(key,hint,extra=''){
+    return '<form class="toolbar" data-sys-search="'+key+'"><input type="search" name="q" aria-label="'+esc(hint)+'" placeholder="'+esc(hint)+'" value="'+esc(filters[key])+'">'+extra+'<button class="btn" type="submit">查询</button></form>';
+  }
+  function view(text,html){modal(text,html,'',null);}
+  function confirm(key,title,html,submit,change){
+    if(!permitted(key)) return denied();
+    modal(title,html,submit,fd=>{
+      if(!permitted(key))return denied();
+      return change(fd);
+    });
+  }
+  function change(action,obj,before,after,why){
+    commit(action,obj,before,after,why);
+    toast('已保存 · '+action);
+  }
+  function roleView(){
+    const list=S.accounts.filter(a=>(a.name+' '+a.id+' '+roles[a.role]).includes(filters.roles));
+    const rows=list.map(a=>[
+      '<strong>'+esc(a.name)+'</strong><br><small class="muted">'+esc(a.id)+'</small>',
+      esc(roles[a.role]),status(a.enabled),
+      a.id===actor().id?badge('当前账号','neutral'):button('调整权限','sys-role',a.id)
+    ]);
+    const matrix=[
+      ['聚合看板','可查看','可查看','可查看'],
+      ['订单、住户与社区内容','可处理','可处理','无权限'],
+      ['客服知识版本','可发布','可发布','无权限'],
+      ['账号、开关、业务字典','可配置','无权限','无权限'],
+      ['操作审计','可查看','无权限','无权限']
+    ];
+    return section('管理员账号',search('roles','搜索姓名、账号或角色')+table(['账号','预设角色','账号状态','操作'],rows,'没有匹配的账号'))+
+      section('预设角色权限',table(['权限范围','超级管理员','运营管理员','数据观察员'],matrix));
+  }
+  function roleForm(id){
+    const a=S.accounts.find(x=>x.id===id);
+    if(!a||a.id===actor().id){toast('当前登录账号受保护');return;}
+    confirm('roles','调整 '+a.name+' 的权限',
+      label('后台角色','<select name="role">'+Object.entries(roles).map(([key,title])=>opt(key,title,key===a.role)).join('')+'</select>')+
+      label('账号状态','<select name="state">'+opt('on','启用',a.enabled)+opt('off','停用',!a.enabled)+'</select>')+reason(),
+      '保存权限',fd=>{
+        const role=fieldValue(fd,'role'), on=fieldValue(fd,'state')==='on', why=fieldValue(fd,'reason');
+        if(!Object.hasOwn(roles,role)||!why)return false;
+        if(a.id===actor().id|| (a.enabled&&a.role==='super'&&(!on||role!=='super')&&S.accounts.filter(x=>x.enabled&&x.role==='super').length<2)){
+          toast('至少保留一位有效超级管理员，当前账号受保护');return false;
+        }
+        if(a.role===role&&a.enabled===on){toast('未修改角色或状态');return false;}
+        const before=roles[a.role]+' · '+(a.enabled?'启用':'停用');
+        a.role=role;a.enabled=on;
+        change('调整后台权限',a.id,before,roles[role]+' · '+(on?'启用':'停用'),why);
+      });
+  }
+  function flagsView(){
+    const rows=Object.entries(features).map(([key,[name,meaning]])=>[
+      '<strong>'+esc(name)+'</strong>',esc(meaning),status(S.flags[key]),button(S.flags[key]?'停用':'启用','sys-flag',key)
+    ]);
+    const probes=[
+      ['草稿与确认下单',S.flags.booking,'booking'],['智能客服入口',S.flags.assistant,'assistant'],
+      ['发表新留言',S.flags.comments,'comments'],['已有订单查询与交接',true,'history']
+    ];
+    return section('小区功能',table(['功能','生效范围','状态','操作'],rows))+
+      section('住户入口预览',table(['住户操作','当前可用性','验证'],probes.map(([name,on,key])=>[
+        esc(name),badge(on?'可用':'暂停',on?'green':'amber'),button('模拟访问','sys-probe',key)
+      ])));
+  }
+  function flagForm(id){
+    if(!features[id])return;
+    const target=!S.flags[id];
+    confirm('flags',(target?'启用':'停用')+features[id][0],'<p>'+esc(features[id][1])+'</p>'+reason(),'确认'+(target?'启用':'停用'),fd=>{
+      const why=fieldValue(fd,'reason');if(!why)return false;
+      if(S.flags[id]===target)return;
+      S.flags[id]=target;
+      change('修改功能开关',features[id][0],target?'停用':'启用',target?'启用':'停用',why);
+    });
+  }
+  function probe(id){
+    const messages={
+      history:'已提交的订单可以继续查看和登记交接。',
+      booking:S.flags.booking?'新草稿与确认预订入口可用。':'餐食预订已暂停。创建草稿和确认操作已被阻止，可继续查看已有订单。',
+      assistant:S.flags.assistant?'智能客服入口可用。':'智能客服入口已暂停。'+(S.flags.booking?'可以从餐食详情手动预订。':'餐食预订也已暂停。'),
+      comments:S.flags.comments?'可以在进行中的帖子下发表新留言。':'发表留言已暂停。历史留言仍按原有权限显示。'
+    };
+    if(messages[id])view('住户操作结果','<p>'+esc(messages[id])+'</p>');
+  }
+  function dictKey(item){return item.type+':'+item.code;}
+  function activeDict(type){return S.dict.filter(x=>x.type===type&&x.enabled).sort((a,b)=>a.sort-b.sort);}
+  function dictView(){
+    const type=filters.dictType;
+    const choices=Object.entries(types).map(([key,title])=>button(title,'sys-dtype',key,key===type?'btn primary':'btn')).join(' ');
+    const list=S.dict.filter(x=>x.type===type).sort((a,b)=>a.sort-b.sort||a.code.localeCompare(b.code));
+    const rows=list.map(i=>[esc(i.label),'<code>'+esc(i.code)+'</code>',String(i.sort),status(i.enabled),actions(button('编辑','sys-dedit',dictKey(i)),button(i.enabled?'停用':'启用','sys-dtoggle',dictKey(i)))]);
+    return section('业务字典','<div class="toolbar">'+choices+'</div>'+table(['显示名称','业务编码','排序','状态','操作'],rows,'此类型还没有字典项'),
+      actions(button('新表单预览','sys-dpreview'),button('新增字典项','sys-dnew','','btn primary')));
+  }
+  function dictForm(item){
+    const type=item?item.type:filters.dictType;
+    confirm('dict',item?'编辑字典项':'新增'+types[type],
+      label('业务编码','<input name="code" maxlength="40" placeholder="'+(type==='reason'?'例如 SPAM':'例如 EAST_GATE')+'" required value="'+esc(item?.code||'')+'"'+(item?' readonly':'')+'>')+
+      label('显示名称','<input name="label" maxlength="32" required value="'+esc(item?.label||'')+'">')+
+      label('排序值','<input type="number" name="sort" min="0" max="9999" step="1" required value="'+esc(item?.sort??10)+'">')+
+      reason(),'保存字典项',fd=>{
+        const code=item?item.code:fieldValue(fd,'code').toUpperCase(), name=fieldValue(fd,'label'), sort=Number(fd.get('sort')), why=fieldValue(fd,'reason');
+        if(!/^[A-Z][A-Z0-9_]{0,39}$/.test(code)){toast('编码使用大写字母、数字和下划线，并以字母开头');return false;}
+        if(!name||!why||!Number.isInteger(sort)||sort<0||sort>9999){toast('请填写有效的名称、排序与原因');return false;}
+        if(!item&&S.dict.some(x=>x.type===type&&x.code===code)){toast('同类型业务编码已存在');return false;}
+        const before=item?(item.label+' / 排序 '+item.sort):'无';
+        if(item){item.label=name;item.sort=sort;}else S.dict.push({type,code,label:name,sort,enabled:true});
+        change(item?'编辑字典项':'新增字典项',types[type]+' / '+code,before,name+' / 排序 '+sort,why);
+      });
+  }
+  function toggleDict(item){
+    if(!item)return;
+    const on=!item.enabled;
+    confirm('dict',(on?'启用':'停用')+item.label,'<p>新表单使用启用项，已保存记录继续使用原显示名称。</p>'+reason(),'确认'+(on?'启用':'停用'),fd=>{
+      const why=fieldValue(fd,'reason');if(!why)return false;
+      if(item.enabled===on)return;
+      item.enabled=on;change('调整字典状态',dictKey(item),on?'停用':'启用',on?'启用':'停用',why);
+    });
+  }
+  function published(k){return k.versions.find(v=>v.v===k.live);}
+  function current(k){return k.draft||published(k)||k.versions[k.versions.length-1];}
+  function articleState(k){return k.live?(k.draft?'已发布 · 有草稿':'已发布'):(k.draft?'待发布':'已撤回');}
+  function knowledgeView(){
+    const list=S.knowledge.filter(k=>[k.id,current(k)?.title||'',published(k)?.title||''].join(' ').includes(filters.knowledge));
+    const rows=list.map(k=>[ '<strong>'+esc(current(k)?.title)+'</strong><br><small class="muted">'+esc(k.id)+'</small>',
+      badge(articleState(k),k.live?'green':k.draft?'amber':'gray'),k.live?'v'+k.live:'—',
+      actions(button('详情','sys-kview',k.id),button('编辑草稿','sys-kedit',k.id),
+        ...(k.draft?[button('发布','sys-kpublish',k.id)]:[]),...(k.live?[button('撤回','sys-kwd',k.id)]:[])) ]);
+    return section('客服规则',search('knowledge','搜索标题或知识编号')+table(['条目','状态','当前引用版本','操作'],rows,'没有匹配的知识条目'),
+      button('新建草稿','sys-knew','','btn primary'));
+  }
+  function articlePreview(k){
+    const live=published(k);
+    const body=(k.draft?'<h4>待发布草稿</h4><p><strong>'+esc(k.draft.title)+'</strong></p><p>'+esc(k.draft.body)+'</p>':'')+
+      '<h4>客服引用预览</h4>'+(live?'<p>'+esc(live.body)+'</p><p class="muted">来源 · '+esc(live.title)+' · '+esc(k.id)+' / v'+live.v+'</p>':'<p>没有已发布来源。该条目暂不能用于回答，请联系管理员。</p>')+
+      '<h4>已发布版本记录</h4>'+table(['版本','标题','引用状态'],k.versions.slice().reverse().map(v=>['v'+v.v,esc(v.title),v.v===k.live?'当前生效':'历史快照']),'暂无历史版本');
+    view('知识详情 · '+k.id,body);
+  }
+  function articleForm(k){
+    const old=k?current(k):null;
+    confirm('knowledge',k?'编辑待发布草稿':'新建客服知识',
+      label('规则标题','<input name="title" required maxlength="64" value="'+esc(old?.title||'')+'">')+
+      label('规则正文','<textarea name="body" required maxlength="3000" rows="6">'+esc(old?.body||'')+'</textarea>'),
+      '保存草稿',fd=>{
+        const title=fieldValue(fd,'title'),body=fieldValue(fd,'body');if(!title||!body)return false;
+        const item=k||{id:'KB-'+(Math.max(100,...S.knowledge.map(x=>Number(x.id.split('-')[1])||0))+1),live:null,versions:[],draft:null};
+        const before=articleState(item);
+        item.draft={title,body};if(!k)S.knowledge.unshift(item);
+        change('保存知识草稿',item.id,k?before:'无','草稿 / '+title,'');
+      });
+  }
+  function release(k){
+    if(!k?.draft)return;
+    const v=Math.max(0,...k.versions.map(x=>x.v))+1;
+    const material=k.draft;
+    confirm('knowledge','发布知识 v'+v,
+      '<p><strong>'+esc(material.title)+'</strong></p><p>'+esc(material.body)+'</p>'+reason()+
+      '<details><summary>索引失败演练</summary><label><input type="checkbox" name="fail"> 模拟本次索引失败</label></details>','确认发布',fd=>{
+        const why=fieldValue(fd,'reason');if(!why)return false;
+        if(k.draft!==material){toast('草稿已变化，请重新打开');return false;}
+        if(fd.has('fail')){toast('索引失败，原发布版本仍生效。取消勾选后可重试。');return false;}
+        const before=k.live?'发布版本 v'+k.live:'无生效版本';
+        k.versions.push({v,title:material.title,body:material.body});k.live=v;k.draft=null;
+        change('发布知识',k.id,before,'发布版本 v'+v,why);
+      });
+  }
+  function withdraw(k){
+    if(!k?.live)return;
+    const v=k.live;
+    confirm('knowledge','撤回知识 v'+v,'<p>撤回后，新的客服答复将无法引用这条规则。版本记录保留。</p>'+reason(),'确认撤回',fd=>{
+      const why=fieldValue(fd,'reason');if(!why)return false;
+      if(k.live!==v)return false;
+      k.live=null;change('撤回知识',k.id,'发布版本 v'+v,'无生效版本',why);
+    });
+  }
+  function auditView(){
+    const match=filters.audit.toLowerCase();
+    const list=S.audit.filter(a=>(!filters.auditAction||a.action===filters.auditAction)&&[a.action,a.object,a.actor,a.id].join(' ').toLowerCase().includes(match));
+    const picker='<select name="action" aria-label="按动作筛选">'+opt('','全部动作')+[...new Set(S.audit.map(a=>a.action))].map(a=>opt(a,a,a===filters.auditAction)).join('')+'</select>';
+    return section('操作记录',search('audit','搜索对象、动作或操作人',picker)+table(['时间','操作人','动作','对象','详情'],list.map(a=>[
+      esc(a.time),esc(a.actor),esc(a.action),esc(a.object),button('查看','sys-audit',a.id)
+    ]),'没有匹配的审计记录'));
+  }
+  const category = action => action.startsWith('sys-k')?'knowledge':
+    action==='sys-role'?'roles':
+    ['sys-probe','sys-flag'].includes(action)?'flags':
+    action==='sys-audit'?'audit':'dict';
+  function act(action,id){
+    const key=category(action);
+    if(page!==key||!permitted(key))return denied();
+    if(action==='sys-role')return roleForm(id);
+    if(action==='sys-flag')return flagForm(id);
+    if(action==='sys-probe')return probe(id);
+    if(action==='sys-dtype'){if(types[id]){filters.dictType=id;redraw();}return;}
+    if(action==='sys-dnew')return dictForm();
+    const d=S.dict.find(i=>dictKey(i)===id);
+    if(action==='sys-dedit'&&d)return dictForm(d);
+    if(action==='sys-dtoggle'&&d)return toggleDict(d);
+    if(action==='sys-dpreview'){
+      const items=activeDict(filters.dictType);
+      return view('新表单可选项',items.length?label(types[filters.dictType],'<select>'+items.map(i=>opt(i.code,i.label)).join('')+'</select>'):'<p>当前没有启用项。</p>');
+    }
+    if(action==='sys-knew')return articleForm();
+    const k=S.knowledge.find(x=>x.id===id);
+    if(action==='sys-kview'&&k)return articlePreview(k);
+    if(action==='sys-kedit'&&k)return articleForm(k);
+    if(action==='sys-kpublish'&&k)return release(k);
+    if(action==='sys-kwd'&&k)return withdraw(k);
+    if(action==='sys-audit'){
+      const row=S.audit.find(a=>String(a.id)===String(id));
+      if(row)view('操作审计 · '+row.id,table(['项目','记录'],[['时间',esc(row.time)],['操作人',esc(row.actor)],['动作',esc(row.action)],['对象',esc(row.object)],['变更前',esc(row.before||'—')],['变更后',esc(row.after||'—')],['原因',esc(row.reason||'—')]]));
+    }
+  }
+  document.addEventListener('submit',e=>{
+    const key=e.target.dataset.sysSearch;
+    if(!key)return;
+    e.preventDefault();
+    if(page!==key||!permitted(key))return denied();
+    const data=new FormData(e.target);filters[key]=fieldValue(data,'q');
+    if(key==='audit')filters.auditAction=fieldValue(data,'action');
+    redraw();
+  });
+  const screens={roles:roleView,flags:flagsView,dict:dictView,knowledge:knowledgeView,audit:auditView};
+  function render(key){return screens[key]&&permitted(key)?screens[key]():'<section class="panel"><p>当前账号无法查看此页面。</p></section>';}
+  return { seed:seeds, render, act };
+})();
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const badge=(t,tone='neutral')=>'<span class="badge '+esc(tone)+'">'+esc(t)+'</span>';
+const button=(text,action,id='',cls='btn')=>'<button type="button" class="'+esc(cls)+'" data-action="'+esc(action)+'" data-id="'+esc(id)+'">'+esc(text)+'</button>';
+const table=(headers,rows,empty='暂无记录')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th scope="col">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(row=>'<tr>'+row.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+esc(empty)+'</td></tr>')+'</tbody></table></div>';
+const ico=name=>'<canvas class="ico" data-icon="'+esc(name)+'" aria-hidden="true"></canvas>';
+const paths={
+  menu:'M3 6H21 M3 12H21 M3 18H21', pin:'M19 10C19 15 12 21 12 21S5 15 5 10a7 7 0 1 1 14 0Z M14 10a2 2 0 1 1-4 0a2 2 0 0 1 4 0',
+  dash:'M3 3H10V11H3Z M14 3H21V8H14Z M14 12H21V21H14Z M3 15H10V21H3Z',
+  stats:'M3 3V21H21 M7 16V12 M12 16V7 M17 16V10', orders:'M6 3H18V21L15 19L12 21L9 19L6 21Z M9 8H15 M9 12H15',
+  members:'M15 7a3 3 0 1 1-6 0a3 3 0 0 1 6 0 M5 20v-2a7 6 0 0 1 14 0v2 M18 4a3 3 0 0 1 0 6 M20 13a5 5 0 0 1 2 5',
+  posts:'M4 4H20V20H4Z M7 8H17 M7 12H17 M7 16H13',
+  comments:'M4 4H20V16H10L5 21V16H4Z M8 9H16 M8 12H13',
+  knowledge:'M3 5Q7 3 12 6Q17 3 21 5V18Q16 16 12 19Q7 16 3 18Z M12 6V19',
+  roles:'M12 2L20 6V12Q20 17 12 22Q4 17 4 12V6Z M8.5 11.5L11 14L16 9',
+  flags:'M4 6H20 M4 12H20 M4 18H20 M8 3V9 M15 9V15 M10 15V21',
+  dict:'M5 4H19V20H5Z M9 4V20 M12 8H16 M12 12H16',
+  audit:'M4 4H17V9 M4 4V20H11 M7 8H13 M7 12H10 M19 16a4 4 0 1 1-8 0a4 4 0 0 1 8 0 M18 19L21 22',
+  units:'M3 8L12 3L21 8L12 13Z M3 8V17L12 22L21 17V8 M12 13V22',
+  funnel:'M3 4H21L14 12V19L10 21V12Z', clock:'M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0 M12 6V12L16 14',
+  answer:'M4 4H20V16H10L5 21V16H4Z M8 10L11 12L16 7'
+};
+function drawIcons(){document.querySelectorAll('canvas[data-icon]').forEach(c=>{const d=paths[c.dataset.icon];if(!d)return;const ctx=c.getContext('2d');c.width=48;c.height=48;ctx.scale(2,2);ctx.strokeStyle=getComputedStyle(c).color;ctx.lineWidth=1.6;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke(new Path2D(d));});}
+const sections=[
+ ['工作台',[['dashboard','运营概览','dash','dashboard'],['analytics','埋点分析','stats','dashboard']]],
+ ['运营管理',[['orders','订单管理','orders','operate'],['members','住户管理','members','operate'],['posts','帖子管理','posts','operate'],['comments','留言管理','comments','operate'],['knowledge','客服知识','knowledge','operate']]],
+ ['系统设置',[['roles','权限管理','roles','system'],['flags','功能管理','flags','system'],['dict','配置字典','dict','system'],['audit','操作审计','audit','system']]]
+];
+const entries=Object.fromEntries(sections.flatMap(([,items])=>items.map(x=>[x[0],x])));
+const descriptions={dashboard:'梧桐里小区的订单、转化与当前待办。',analytics:'按北京时间统计住户活跃、客服答复与业务事件。',orders:'按提交时间查单，核对取餐约定并登记交接。',members:'核实入区申请，管理本小区的住户资格。',posts:'查看三个栏目的帖子，处理置顶和下架。',comments:'查看公开署名及原帖上下文，记录留言处置原因。',knowledge:'维护客服可以引用的规则、版本与发布状态。',roles:'维护管理员账号、预设角色及账号状态。',flags:'管理小区功能开关，验证变更后住户可用的入口。',dict:'维护表单可选的内容处置原因和公共取餐点。',audit:'按操作或对象追溯变更原因及前后状态。'};
+const roles={super:'超级管理员',ops:'运营管理员',viewer:'数据观察员'};
+const STORAGE='linliji.webadmin.v11.2',SESSION='linliji.webadmin.account.v11',asOf='2026-12-02';
+function dateAt(i){return new Date(Date.UTC(2026,11,2+i)).toISOString().slice(0,10);}
+function days(n){return Array.from({length:n},(_,i)=>dateAt(i-n+1));}
+function demoStamp(){const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',timeStyle:'medium',hourCycle:'h23'}).format(new Date());return asOf+' '+clock;}
+function seedEvents(members){
+ const events=[],actors=members.filter(x=>x.status==='approved').map(x=>x.id);
+ for(const [i,day] of days(30).entries()){
+  const count=4+(i*11)%6;
+  for(let j=0;j<count;j++){const who=actors[(i+j)%actors.length];events.push({day,type:'board_view',who});if(j%2===0)events.push({day,type:'board_view',who});}
+  for(let j=0;j<3+(i*7)%8;j++)events.push({day,type:(i+j)%6?'faq_answered':'faq_unanswered'});
+ }
+ return events;
+}
+function initial(){const a=Ops.seed(),b=Sys.seed();return {...a,...b,events:seedEvents(a.members)};}
+let S,accountId='super1',page=location.hash.slice(1)||'dashboard',range=7;
+try{S=JSON.parse(localStorage.getItem(STORAGE))||initial();const saved=sessionStorage.getItem(SESSION);if(saved!==null)accountId=saved;}catch{S=initial();}
+const actor=()=>S.accounts.find(a=>a.id===accountId&&a.enabled);
+const allow=p=>Boolean(actor()&&(p==='dashboard'||p==='operate'&&['super','ops'].includes(actor().role)||p==='system'&&actor().role==='super'));
+let toastTimer,closeFocus;
+function toast(t){clearTimeout(toastTimer);$('#toasts').innerHTML='<div class="toast-msg">'+esc(t)+'</div>';toastTimer=setTimeout(()=>$('#toasts').replaceChildren(),2700);}
+function commit(action,object,before,after,reason=''){
+ S.audit.unshift({id:'A'+Date.now().toString(36)+'-'+S.audit.length,time:demoStamp(),actor:actor()?.name||'系统',action,object,before,after,reason});
+ try{localStorage.setItem(STORAGE,JSON.stringify(S));}catch{toast('已在当前页保存，本浏览器无法持久保存');}redraw();
+}
+function closeModal(){const existing=$('#dialog-root').childElementCount;$('#dialog-root').replaceChildren();if(existing){document.body.classList.remove('has-dialog');if(closeFocus?.isConnected)closeFocus.focus({preventScroll:true});}}
+function modal(title,body,submitLabel,onSubmit,wide=false){
+ const previous=document.activeElement;if(!$('#dialog-root').childElementCount)closeFocus=previous;
+ $('#dialog-root').innerHTML='<div class="dialog-shade"><section class="dialog'+(wide?' wide':'')+'" role="dialog" aria-modal="true" aria-labelledby="dt"><div class="dialog-head"><h2 id="dt">'+esc(title)+'</h2><button type="button" aria-label="关闭面板" data-action="close-dialog">×</button></div><form id="dialog-form"><div class="dialog-body">'+body+'</div><div class="dialog-foot">'+button(submitLabel?'取消':'关闭','close-dialog')+(submitLabel?'<button class="btn primary" type="submit">'+esc(submitLabel)+'</button>':'')+'</div></form></section></div>';
+ document.body.classList.add('has-dialog');
+ $('#dialog-form').onsubmit=e=>{e.preventDefault();if(!onSubmit)return closeModal();const form=e.currentTarget;const res=onSubmit(new FormData(form));if(res!==false&&form.isConnected)closeModal();};
+ const first=$('#dialog-root button');first?.focus();
+}
+function go(key){closeModal();document.body.classList.remove('menu');page=entries[key]?key:'dashboard';if(location.hash!=='#'+page)location.hash=page;redraw();window.scrollTo(0,0);}
+function accountChoice(a){return '<button class="account-choice" type="button" data-action="switch-account" data-id="'+esc(a.id)+'" '+(a.enabled?'':'disabled')+'><span class="avatar">'+esc(a.name.slice(-1))+'</span><span><b>'+esc(a.name)+'</b><small>'+esc(roles[a.role])+(a.enabled?'':' · 已停用')+'</small></span>'+(a.id===accountId?badge('当前','green'):'')+'</button>';}
+function setAccount(id){const a=S.accounts.find(x=>x.id===id&&x.enabled);if(id&&!a)return toast('该账号已停用');accountId=id;try{sessionStorage.setItem(SESSION,id);}catch{}closeModal();go('dashboard');}
+function dayRange(){const list=days(range),set=new Set(list);
+ const orders=S.orders.filter(o=>set.has(o.day)),drafts=S.drafts.filter(o=>set.has(o.day));
+ const submitted=new Set(S.orders.map(o=>o.draftId));const converted=drafts.filter(d=>submitted.has(d.id)).length;
+ const memberByName=new Map(S.members.map(m=>[m.name,m.id]));
+ const events=S.events.filter(e=>set.has(e.day));
+ for(const p of S.posts)if(set.has(p.day))events.push({day:p.day,type:'post_published',who:memberByName.get(p.author)});
+ for(const c of S.comments)if(set.has(c.day))events.push({day:c.day,type:'comment_created',who:c.activityKey||memberByName.get(c.name)});
+ for(const o of orders)events.push({day:o.day,type:'order_submitted',who:memberByName.get(o.buyer)});
+ return {list,orders,drafts,converted,series:list.map(d=>orders.filter(o=>o.day===d).length),events};}
+const fmt=n=>n.toLocaleString('zh-CN');const pct=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
+function kpi(name,value,unit,meta,icon){return '<div class="kpi"><div class="k-top">'+ico(icon)+esc(name)+'</div><b class="value">'+esc(value)+(unit?'<small>'+esc(unit)+'</small>':'')+'</b><div class="meta">'+esc(meta)+'</div></div>';}
+function heading(k){const timed=['dashboard','analytics'].includes(k);return '<div class="pagehead"><div><h1>'+esc(entries[k][1])+'</h1><p>'+esc(descriptions[k])+'</p></div>'+(timed?'<div class="period-select"><span>示例截至 2026/12/02 · 北京时间</span><div class="seg" aria-label="统计周期">'+[7,30].map(d=>'<button type="button" data-action="range" data-id="'+d+'" aria-pressed="'+(d===range)+'" class="'+(d===range?'on':'')+'">近 '+d+' 天</button>').join('')+'</div></div>':'')+'</div>';}
+function trendPanel(title,sub,label,detailAction){return '<section class="panel"><div class="panel-head"><div><h2>'+title+'</h2><p>'+sub+'</p></div><span class="chart-legend"><i class="legend-dot"></i>'+label+'</span></div><div class="line-frame"><canvas id="trend" class="trend" role="img" aria-label="'+title+'"></canvas></div><div class="chartfoot">'+button('查看逐日数据',detailAction,'','link-btn')+'</div></section>';}
+function sourcePanel(d){const agent=d.orders.filter(o=>o.source==='agent').length,n=d.orders.length;const per=n?agent*100/n:0;
+ const row=(name,count,color)=>'<div class="source-row"><span><i class="legend-dot" style="background:'+color+'"></i>'+name+'</span><b>'+fmt(count)+' 单 · '+pct(count,n)+'</b></div>';
+ return '<section class="panel"><div class="panel-head"><div><h2>订单来源</h2><p>按首次提交渠道划分</p></div></div><div class="ring-wrap"><div class="ring" style="background:'+(n?'conic-gradient(#548369 0 '+per+'%,#d7b477 '+per+'% 100%)':'#e5e9df')+'"><div><b>'+fmt(n)+'</b><small>总订单</small></div></div></div><div class="source-list">'+row('智能助手',agent,'#548369')+row('手动预订',n-agent,'#d7b477')+'</div></section>';}
+function dashboard(d){const pending=S.members.filter(m=>m.status==='pending').length,totalQty=d.orders.reduce((a,o)=>a+o.qty,0);
+ const stats='<div class="kpis">'+kpi('提交订单',fmt(d.orders.length),'单','含后续取消的订单','orders')+kpi('预订份数',fmt(totalQty),'份','按订单快照汇总','units')+kpi('草稿提交转化率',pct(d.converted,d.drafts.length),'',d.converted+' 个已提交 / '+d.drafts.length+' 个草稿','funnel')+kpi('待审核住户',fmt(pending),'人','当前待处理申请','members')+'</div>';
+ const summaries='<div class="top-grid">'+trendPanel('订单趋势','按提交日期统计每日新订单','提交订单','daily')+sourcePanel(d)+'</div>';
+ if(!allow('operate'))return stats+summaries;
+ const items=d.orders.slice(0,4).map(o=>[esc(o.title),esc(o.source==='agent'?'智能助手':'手动预订'),'<span class="num">¥'+(o.unit*o.qty/100).toFixed(2)+'</span>',badge({SUBMITTED:'已提交',COMPLETED:'已完成',CANCELLED:'已取消'}[o.status],{SUBMITTED:'warning',COMPLETED:'positive',CANCELLED:'neutral'}[o.status]),button('详情','ops-order',o.id,'link-btn')]);
+ const todo=(title,key,id,count,help)=>'<button type="button" class="todo" data-action="drill" data-id="'+key+'|'+id+'"><span><strong>'+title+'</strong><small>'+help+'</small></span><b>'+count+'　›</b></button>';
+ return stats+summaries+'<div class="bottom-grid"><section class="panel"><div class="panel-head"><h2>近期订单</h2>'+button('查看全部 ›','drill','orders|period','link-btn')+'</div>'+table(['餐食','来源','预订金额','状态',''],items)+'</section><section class="panel"><div class="panel-head"><h2>运营待办</h2></div><div class="tasklist">'+todo('待交接订单','orders','SUBMITTED',S.orders.filter(o=>o.status==='SUBMITTED').length,'核对取餐并确认完成')+todo('住户入区申请','members','pending',pending,'核实身份后通过或拒绝')+'</div></section></div>';}
+function usage(d){const grouped=d.list.map(day=>new Set(d.events.filter(e=>e.day===day&&e.who).map(e=>e.who)).size);
+ const yes=d.events.filter(e=>e.type==='faq_answered').length,no=d.events.filter(e=>e.type==='faq_unanswered').length;
+ const metrics='<div class="kpis">'+kpi('日均活跃住户',(grouped.reduce((a,b)=>a+b,0)/range).toFixed(1),'人','每天按住户去重后取均值','members')+kpi('规则咨询答复',fmt(yes+no),'次','包含知识未命中的答复','comments')+kpi('有据回答率',pct(yes,yes+no),'',yes+' 次引用 / '+(yes+no)+' 次答复','answer')+kpi('大厅浏览',fmt(d.events.filter(e=>e.type==='board_view').length),'次','重复进入分别计数','posts')+'</div>';
+ const counts=new Map();function add(k,n=1){counts.set(k,(counts.get(k)||0)+n);}d.events.forEach(e=>add(e.type));add('order_draft_created',d.drafts.length);
+ const windowDays=new Set(d.list);for(const o of S.orders)for(const h of o.history||[]){if(windowDays.has(h.at.slice(0,10))&&['COMPLETED','CANCELLED'].includes(h.status))add(h.status==='COMPLETED'?'order_completed':'order_cancelled');}
+ const labels={board_view:'大厅浏览',post_published:'首次发帖',comment_created:'首次留言',faq_answered:'规则答复有依据',faq_unanswered:'规则答复缺依据',order_draft_created:'草稿创建',order_submitted:'订单提交',order_completed:'订单完成',order_cancelled:'订单取消'};
+ const rows=[...counts].sort((a,b)=>b[1]-a[1]).map(([k,n])=>['<code>'+k+'</code>',labels[k]||'业务事件',fmt(n)]);
+ return metrics+trendPanel('活跃住户趋势','同一住户在同一天只计算一次','活跃住户','daily')+'<div class="panel"><div class="panel-head"><h2>事件汇总</h2><span class="muted">当前统计周期</span></div>'+table(['事件名','统计对象','发生次数'],rows)+'</div>';}
+function seriesFor(d){return page==='analytics'?d.list.map(day=>new Set(d.events.filter(e=>e.day===day&&e.who).map(e=>e.who)).size):d.series;}
+function drawTrend(){const c=$('#trend');if(!c)return;const d=dayRange(),vals=seriesFor(d),r=c.getBoundingClientRect(),w=Math.max(r.width,1),h=Math.max(r.height,1),scale=devicePixelRatio||1;
+ c.width=Math.round(w*scale);c.height=Math.round(h*scale);const g=c.getContext('2d');g.scale(scale,scale);
+ const left=28,right=w-13,top=10,bottom=h-24,peak=Math.max(4,Math.ceil(Math.max(...vals)/4)*4);
+ const x=i=>left+(right-left)*i/Math.max(1,vals.length-1),y=n=>bottom-(bottom-top)*n/peak;
+ g.font='11px system-ui,sans-serif';g.textBaseline='middle';for(let i=0;i<5;i++){const n=peak*i/4;g.strokeStyle='#e5eae2';g.lineWidth=1;g.setLineDash([3,4]);g.beginPath();g.moveTo(left,y(n));g.lineTo(right,y(n));g.stroke();g.fillStyle='#6b766c';g.textAlign='right';g.fillText(n,left-6,y(n));}
+ const p=new Path2D();p.moveTo(x(0),y(vals[0]));for(let i=1;i<vals.length;i++)p.lineTo(x(i),y(vals[i]));
+ const area=new Path2D(p);area.lineTo(x(vals.length-1),bottom);area.lineTo(x(0),bottom);area.closePath();const grad=g.createLinearGradient(0,top,0,bottom);grad.addColorStop(0,'#c6ddc3');grad.addColorStop(1,'rgba(217,234,211,0.10)');g.fillStyle=grad;g.fill(area);g.setLineDash([]);g.strokeStyle='#4d8061';g.lineWidth=2.5;g.lineJoin='round';g.stroke(p);
+ for(let i=0;i<vals.length;i++){if(vals.length<=7){g.fillStyle='#fff';g.strokeStyle='#4d8061';g.lineWidth=1.8;g.beginPath();g.arc(x(i),y(vals[i]),3,0,Math.PI*2);g.fill();g.stroke();}if(i===0||i===vals.length-1||(vals.length<=7?w>470||i%2===0:i%6===0)){g.fillStyle='#69776c';g.textAlign=i===0?'left':i===vals.length-1?'right':'center';g.fillText(d.list[i].slice(5).replace('-','/'),x(i),h-9);}}
+ c.setAttribute('aria-label',(page==='analytics'?'每日活跃住户':'每日提交订单')+'，'+d.list[0]+' 至 '+d.list.at(-1)+'，'+vals.join('、'));}
+function redraw(){
+ const a=actor();$('#layout').hidden=!a;$('#login').hidden=!!a;
+ if(!a){$('#login').innerHTML='<div class="login-card"><span class="brand-symbol">邻</span><h1>登录运营管理台</h1><p>选择演示账号进入梧桐里小区。</p><div class="account-list">'+S.accounts.map(accountChoice).join('')+'</div></div>';return;}
+ const key=entries[page]?page:'dashboard';const permitted=allow(entries[key][3]);$('#nav').innerHTML=sections.map(([group,items])=>{const options=items.filter(i=>allow(i[3]));return options.length?'<div class="nav-group">'+esc(group)+'</div>'+options.map(([id,n,ic])=>'<button class="nav-item'+(id===key?' active':'')+'" data-action="nav" data-id="'+id+'"'+(id===key?' aria-current="page"':'')+'>'+ico(ic)+esc(n)+'</button>').join(''):'';}).join('');
+ $('#identity').innerHTML='<span class="avatar">'+esc(a.name.slice(-1))+'</span><span>'+esc(a.name)+'</span><small>'+esc(roles[a.role])+'</small><span class="chev">⌄</span>';
+ $('#crumb-title').textContent=permitted?entries[key][1]:'访问受限';
+ if(!permitted){$('#main').innerHTML='<div class="panel panel-body"><h1>访问受限</h1><p>当前账号仅能使用已授权的页面。</p>'+button('返回运营概览','nav','dashboard')+'</div>';}
+ else{const content=key==='dashboard'?dashboard(dayRange()):key==='analytics'?usage(dayRange()):['orders','members','posts','comments'].includes(key)?Ops.render(key):Sys.render(key);$('#main').innerHTML=heading(key)+content;}
+ drawIcons();drawTrend();
+}
+document.addEventListener('click',e=>{
+ if(e.target.classList.contains('dialog-shade'))return closeModal();
+ const b=e.target.closest('[data-action]');if(!b||b.disabled)return;const k=b.dataset.action,id=b.dataset.id||'';
+ if(k==='close-dialog')return closeModal();if(k==='switch-account')return setAccount(id);
+ if(!actor())return redraw();
+ if(k==='menu-toggle')return document.body.classList.toggle('menu');if(k==='menu-close')return document.body.classList.remove('menu');
+ if(k==='account-menu')return modal('演示账号','<div class="account-list">'+S.accounts.map(accountChoice).join('')+'</div><p>'+button('退出当前账号','logout')+'</p>','',null);
+ if(k==='logout')return setAccount('');
+ if(k==='nav')return go(id);
+ if(k==='range'){if(['7','30'].includes(id))range=Number(id);return redraw();}
+ if(k==='drill'&&allow('operate')){const [dest,status]=id.split('|');Ops.filterTo(dest,status==='period'?{from:days(range)[0],to:asOf}:{status});return go(dest);}
+ if(k==='daily'){const d=dayRange(),vals=seriesFor(d);return modal('逐日统计',table(['北京时间日期',page==='analytics'?'活跃住户':'提交订单'],d.list.map((day,i)=>[day,String(vals[i])]).reverse()),'',null);}
+ if(k.startsWith('ops-')&&allow('operate'))return Ops.act(k,id);
+ if(k.startsWith('sys-'))return Sys.act(k,id);
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#dialog-root').childElementCount)closeModal();else document.body.classList.remove('menu');}
+ if(e.key==='Tab'&&$('#dialog-root').childElementCount){const focus=[...document.querySelectorAll('.dialog button:not([disabled]),.dialog input:not([disabled]),.dialog select:not([disabled]),.dialog textarea:not([disabled]),.dialog summary')];if(!focus.length)return;const first=focus[0],last=focus.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
+window.addEventListener('hashchange',()=>{const next=location.hash.slice(1)||'dashboard';if(page===next)return;page=next;closeModal();document.body.classList.remove('menu');redraw();window.scrollTo(0,0);});
+window.addEventListener('resize',drawTrend);
+window.addEventListener('storage',e=>{if(e.key===STORAGE&&e.newValue){try{S=JSON.parse(e.newValue);closeModal();redraw();}catch{}}});
+redraw();
+
+</script></body></html>

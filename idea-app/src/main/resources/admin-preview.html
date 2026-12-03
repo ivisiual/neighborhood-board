@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>邻里集 · 运营管理台</title>
+  <style>
+
+:root {
+  color-scheme: light;
+  --pine: #214d40;
+  --deep: #173e34;
+  --mint: #dce9db;
+  --gold: #dfc58a;
+  --fg: #23392d;
+  --text: #263b30;
+  --muted: #657368;
+  --line: #dce3d8;
+  --paper: #fff;
+  --bg: #f5f6f1;
+  --font: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+  font: 14px/1.55 var(--font);
+}
+* {box-sizing: border-box}
+body {margin: 0}
+[hidden] {display: none !important}
+button, input, select, textarea {font: inherit; color: inherit}
+button, summary {cursor: pointer}
+button {border: 1px solid #cbd6c9; border-radius: 7px; background: #fff; padding: 8px 13px; line-height: 1.45; font-size: 13px; font-weight: 600; transition: background-color .15s, border-color .15s}
+button:hover {background: #f0f4ed; border-color: #aebead}
+button:disabled {opacity: .5; cursor: not-allowed}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 3px solid #ba8f3b; outline-offset: 3px;
+}
+input, select, textarea {border: 1px solid #cbd5c9; border-radius: 7px; background: white; min-width: 0; max-width: 100%; padding: 8px 10px; min-height: 38px}
+textarea {resize: vertical}
+a {color: var(--pine)}
+button.primary, #login, #review, #complete, #publish, #save-account {background: var(--pine); border-color: var(--pine); color: white}
+button.primary:hover, #login:hover, #review:hover, #complete:hover, #publish:hover, #save-account:hover {background: #153c2f}
+canvas.shell-icon {width: 18px; height: 18px; display: block; flex: none}
+.sr-only {position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap}
+.ops-layout {min-height: 100vh; display: grid; grid-template-columns: 222px minmax(0,1fr)}
+.ops-sidebar {position: sticky; top: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 31px 15px 18px; overflow-y: auto; background: var(--deep); color: #f3f4e8}
+.ops-brand {display: flex; align-items: center; gap: 12px; padding: 0 9px}
+.ops-mark {width: 42px; height: 42px; flex: none; display: grid; place-items: center; background: #ead39a; color: #234338; border-radius: 13px 5px 13px 5px; font: 700 24px/1 "Songti SC","STSong",serif}
+.ops-brand strong {display: block; font: 700 24px/1.2 "Songti SC","STSong",serif; letter-spacing: .08em}
+.ops-brand small {display: block; margin-top: 3px; font-size: 11px; letter-spacing: .12em; color: #c4d3c5}
+#ops-nav {display: grid; align-content: start; gap: 23px; margin: 42px 0 28px}
+.nav-set h2 {margin: 0 12px 9px; color: #a8c0ac; font-size: 11px; font-weight: 540; letter-spacing: .1em}
+.nav-set button {color: #dae6d9; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border-radius: 7px; border: 0; background: transparent; text-align: left; font-size: 14px; font-weight: 520; margin: 2px 0}
+.nav-set button:hover {background: #295044}
+.nav-set button[aria-current="page"] {background: #dfebcf; color: #25483a; font-weight: 700}
+.ops-side-foot {margin-top: auto; padding: 16px 11px 0; border-top: 1px solid #37594b; color: #c2d2bf; font-size: 12px; display: flex; align-items: center; gap: 9px}
+.ops-side-foot::before {content: ""; display: inline-block; width: 7px; height: 7px; background: #aed49c; border-radius: 50%}
+.ops-workarea {min-width: 0}
+.ops-top {min-height: 64px; padding: 10px clamp(18px,3vw,46px); display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #fdfef9; border-bottom: 1px solid var(--line)}
+.ops-crumbs, .ops-account, .role-tag {display: flex; align-items: center}
+.ops-crumbs {gap: 10px; color: var(--muted); font-size: 12px}
+.ops-crumbs strong {color: #3c5547; font-weight: 650}
+.crumb-slash {color: #9ba79a}
+.ops-account {gap: 12px}
+.role-tag {gap: 8px; font-size: 13px; font-weight: 650}
+.role-dot {width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #e3eadb; color: #365540}
+.role-dot canvas {width: 16px; height: 16px}
+#logout {background: transparent; padding: 3px 0 3px 12px; border: 0; border-radius: 0; border-left: 1px solid var(--line); color: #59695e; font-weight: 500; font-size: 12px}
+#logout:hover {color: var(--pine); text-decoration: underline}
+#menu-toggle {display: none}
+.ops-main {max-width: 1530px; margin: 0 auto; padding: 27px clamp(18px,3vw,46px) 38px; min-width: 0}
+.ops-page:not(.view-active) {display: none}
+.ops-page {min-width: 0}
+.ops-page h1 {font-weight: 730; font-size: clamp(26px,2.5vw,36px); line-height: 1.25; letter-spacing: -.045em; margin: 0}
+.page-toolbar {display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 21px}
+.range-pick {display: inline-flex; white-space: nowrap; gap: 3px; padding: 3px; background: #e8ece3; border: 1px solid #dce2d7; border-radius: 9px}
+.range-pick button {font-size: 12px; border: 0; background: transparent; color: #60705f; padding: 6px 11px; border-radius: 6px}
+.range-pick button[aria-pressed="true"] {background: white; color: var(--pine); box-shadow: 0 1px 4px #1c3f291c}
+.ops-panel, .ops-debug {background: #fff; border: 1px solid var(--line); border-radius: 12px; min-width: 0}
+.ops-panel {padding: clamp(16px,2vw,26px); overflow-wrap: anywhere}
+.ops-panel label {display: inline-flex; flex-direction: column; vertical-align: bottom; gap: 5px; font-size: 12px; font-weight: 600; margin: 0 10px 10px 0; max-width: 100%}
+.ops-panel button {margin: 0 5px 10px 0}
+.ops-panel input, .ops-panel select, .ops-panel textarea {font-size: 13px}
+.ops-panel p {color: #516357; font-size: 13px; margin: 12px 0; overflow-wrap: anywhere}
+.ops-panel p:last-child {margin-bottom: 0}
+.ops-panel table {width: 100%; border-collapse: collapse}
+.ops-panel th, .ops-panel td {padding: 10px 12px; border-bottom: 1px solid #e6ebe2; vertical-align: top; text-align: left; font-size: 13px}
+.ops-panel th {background: #f4f7f0; font-size: 12px; color: var(--muted)}
+.ops-panel tr:last-child td {border-bottom: 0}
+.ops-debug {margin-top: 22px; background: transparent; border-style: dashed; color: var(--muted); font-size: 12px}
+.ops-debug summary {padding: 11px 15px; font-weight: 550}
+.ops-debug pre {font: 12px/1.65 ui-monospace,Menlo,monospace; overflow: auto; max-height: 220px; background: #f9faf6; margin: 0; color: #405346; white-space: pre-wrap; overflow-wrap: anywhere}
+.ops-debug .debug-body {padding: 0 15px 13px}
+.ops-debug h2 {font-size: 12px}
+.auth-view {min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; justify-items: center; padding: 32px 17px; background: #eff2e9}
+.auth-card {display: grid; width: min(100%,705px); grid-template-columns: minmax(180px,.78fr) minmax(240px,1.22fr); background: white; border-radius: 18px; overflow: hidden; box-shadow: 0 14px 54px #1638200d; border: 1px solid #d9e2d2}
+.auth-brand {position: relative; overflow: hidden; background: #1b4439; color: #fff9eb; padding: 31px 24px; display: flex; flex-direction: column; justify-content: space-between}
+.auth-brand .ops-brand {padding: 0}
+.auth-brand::after {content:""; pointer-events:none; position:absolute; bottom:-50px; left:-28px; width:200px; height:200px; border:1px solid #638575; border-radius:58px 15px 58px 15px; box-shadow:0 0 0 23px #1b4439,0 0 0 24px #4a6b5c,0 0 0 47px #1b4439,0 0 0 48px #405f51}
+.auth-form {padding: 34px clamp(22px,3vw,41px)}
+.auth-form h1 {margin: 0 0 20px; font-size: 24px; letter-spacing: -.03em}
+.auth-form label {display: grid; gap: 5px; margin: 13px 0; font-size: 12px; font-weight: 650}
+.auth-form input {width:100%; font-weight:400}
+#auth-message {font-size: 13px; color: #8f4033}
+#auth-message:empty {display:none}
+#login {width:100%; margin-top:5px}
+.auth-picks {display:flex; flex-wrap:wrap; gap:5px; margin:0 0 12px}
+.auth-picks button {font-size:12px; padding:3px 8px; border-radius:5px; color:var(--muted)}
+.auth-picks button[aria-pressed="true"] {background:#e6eddf; border-color:#bdcdb2; color:var(--pine)}
+@media (max-width: 1020px) {
+  .ops-layout {grid-template-columns: 185px minmax(0,1fr)}
+  .ops-sidebar {padding: 25px 10px 15px}
+  .ops-main {padding: 22px 19px 30px}
+  .ops-top {padding: 9px 19px}
+}
+@media (max-width: 760px) {
+  .ops-layout {display:block}
+  .ops-sidebar {display:none; height:auto; max-height:calc(100dvh - 57px); position:absolute; top:57px; left:0; right:0; z-index:3; padding:12px 16px 18px; box-shadow:0 12px 20px #173e341a}
+  .ops-layout.menu-open .ops-sidebar {display:flex}
+  .ops-sidebar .ops-brand, .ops-side-foot {display:none}
+  #ops-nav {margin:3px 0 0; gap:12px}
+  .ops-top {min-height:57px; padding:8px 14px}
+  #menu-toggle {display:grid; place-items:center; padding:7px; border:1px solid var(--line); background:transparent}
+  .ops-main {padding:20px 14px 28px}
+  .ops-crumbs {gap:7px}
+  .ops-account {gap:8px}
+  .page-toolbar {margin-bottom:16px}
+}
+@media (max-width: 500px) {
+  .ops-crumbs>.crumb-slash, #current-crumb {display:none}
+  .ops-page h1 {font-size:25px}
+  .range-pick button {padding:5px 8px}
+  .auth-card {grid-template-columns:1fr; max-width:380px}
+  .auth-brand {padding:19px 22px}
+  .auth-brand::after {display:none}
+  .auth-form {padding:22px}
+}
+@media (prefers-reduced-motion: reduce) {*, *::before, *::after {transition:none !important}}
+
+
+.record-list { margin-top: 16px; overflow-x: auto; overflow-wrap: anywhere; color: #465c50; }
+.record-list table { width: 100%; border-collapse: collapse; margin: 7px 0 15px; font-size: 13px; }
+.record-list th, .record-list td { padding: 11px 13px; text-align: left; border-bottom: 1px solid #e3e9e1; }
+.record-list th { font-size: 12px; background: #f1f5ef; white-space: nowrap; }
+#knowledge-editor { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(180px,100%),1fr)); gap: 12px; margin: 18px 0; border: 1px solid #d9e2d6; border-radius: 12px; padding: 17px; }
+#knowledge-editor legend { font-weight: 650; padding: 0 6px; }
+#knowledge-editor label { display: grid; gap: 6px; }
+#knowledge-editor .rule-body { grid-column: 1 / -1; }
+#knowledge-editor textarea { width: 100%; border: 1px solid #cbd6cc; border-radius: 8px; padding: 9px; font: inherit; resize: vertical; }
+#knowledge-editor button { justify-self: start; }
+.test-tools { margin: 12px 0; color: #596e60; }
+.test-tools summary { cursor: pointer; }
+.action-result { color: #215442; font-weight: 600; }
+.action-result.result-error { color: #8b392b; }
+
+</style>
+
+<style>
+#sec-board { --dash-ink:#244238; --dash-muted:#62746b; --dash-green:#346b57; --dash-line:#dce3db; }
+#sec-board #board, #sec-board #events { min-width:0; margin:0; }
+#sec-board .dash-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:17px 0; }
+#sec-board .dash-kpi { display:flex; flex-direction:column; gap:6px; min-width:0; min-height:128px; margin:0; padding:16px 18px; box-sizing:border-box; background:#fff; color:var(--dash-ink); border:1px solid var(--dash-line); border-radius:13px; box-shadow:0 2px 4px #24392c05; }
+#sec-board .dash-kpi:first-child { color:#fff; border-color:#234d3e; background:linear-gradient(125deg,#2d5d4e,#204536); }
+#sec-board .dash-kpi dl { margin:0; display:grid; gap:6px; }
+#sec-board .dash-kpi dt { display:flex; align-items:center; gap:8px; font-weight:600; font-size:13px; }
+#sec-board .dash-kpi dt::before { content:""; width:7px; height:7px; background:#719e84; border-radius:3px; }
+#sec-board .dash-kpi:first-child dt::before { background:#e2c484; }
+#sec-board .dash-kpi:nth-child(3) dt::before { background:#b2915b; }
+#sec-board .dash-kpi dd { min-width:0; margin:0; font-family:"DM Sans",system-ui,sans-serif; font-size:clamp(25px,3vw,41px); letter-spacing:-.045em; line-height:1.2; font-weight:640; font-variant-numeric:tabular-nums; }
+#sec-board .dash-kpi dd small { font-size:13px; font-family:inherit; font-weight:500; margin-left:4px; letter-spacing:0; }
+#sec-board .dash-kpi .dash-note { margin-top:auto; }
+#sec-board .dash-kpi:first-child .dash-note { color:#d7e3db; }
+#sec-board .dash-split { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr); gap:15px; }
+#sec-board .dash-card { min-width:0; border:1px solid var(--dash-line); border-radius:14px; background:#fff; padding:18px 20px; color:var(--dash-ink); }
+#sec-board .dash-head { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:0 0 12px; }
+#sec-board .dash-head h3 { margin:0; font-size:17px; font-weight:680; line-height:1.5; }
+#sec-board .dash-note, #sec-board .dash-period { font-size:12px; line-height:1.5; color:var(--dash-muted); }
+#sec-board .dash-period { margin:13px 0 0; color:var(--dash-muted); }
+#sec-board .dash-note strong { color:var(--dash-ink); }
+#sec-board .dash-trend { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 8px; align-items:stretch; margin:0; }
+#sec-board .dash-axis { display:flex; flex-direction:column; justify-content:space-between; text-align:right; min-width:14px; }
+#sec-board .dash-axis, #sec-board .dash-ticks { font-size:11px; color:#657669; font-variant-numeric:tabular-nums; }
+#sec-board .dash-ticks { display:flex; justify-content:space-between; grid-column:2; }
+#sec-board .dash-plot { display:flex; align-items:stretch; position:relative; height:104px; border-bottom:1px solid #cbd8cc; border-top:1px solid #e3eae2; background:linear-gradient(to bottom,transparent 49.5%,#e6ece6 50%,transparent 50.5%); }
+#sec-board .dash-column { position:relative; display:flex; flex:1 1 0; align-items:flex-end; justify-content:center; min-width:0; }
+#sec-board .dash-bar { width:62%; max-width:32px; background:var(--dash-green); border-radius:3px 3px 0 0; }
+#sec-board #events .dash-bar { background:#829b70; }
+#sec-board .dash-plot-note { position:absolute; inset:42% 0 auto; text-align:center; color:var(--dash-muted); font-size:12px; pointer-events:none; }
+#sec-board .dash-plot-note span { background:#fff; padding:0 8px; }
+#sec-board .dash-source-line { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:13px 0 5px; font-size:13px; }
+#sec-board .dash-meter { height:7px; background:#edf1ec; border-radius:4px; overflow:hidden; }
+#sec-board .dash-meter i { display:block; height:100%; background:#44745f; border-radius:4px; }
+#sec-board .dash-meter.agent i { background:#bd9b5e; }
+#sec-board .dash-detail { margin-top:12px; border-top:1px solid #e7ebe6; padding-top:7px; }
+#sec-board .dash-detail summary { cursor:pointer; color:#315b48; font-size:13px; padding-block:4px; font-weight:600; width:fit-content; }
+#sec-board .dash-table-scroll { overflow-x:auto; max-height:255px; }
+#sec-board .dash-detail table { width:100%; font-size:12px; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums; }
+#sec-board .dash-detail td, #sec-board .dash-detail th { white-space:nowrap; padding:7px 9px 7px 0; border-bottom:1px solid #e6ebe5; }
+#sec-board .dash-detail th { position:sticky; top:0; color:#52655a; background:white; }
+#sec-board #events:not(:empty) { margin-top:16px; }
+#sec-board .dash-summary { display:flex; gap:12px 28px; flex-wrap:wrap; margin:0 0 14px; font-size:13px; }
+#sec-board .dash-summary strong { font-size:16px; margin-left:5px; color:var(--dash-ink); }
+#sec-board .dash-state { display:block; padding:15px; color:var(--dash-muted); background:#fff; border:1px solid var(--dash-line); border-radius:10px; }
+#sec-board .dash-state[role=alert] { color:#945231; }
+@media (max-width:1100px) {
+  #sec-board .dash-kpis { gap:8px; }
+  #sec-board .dash-kpi { padding:14px 12px; min-height:118px; }
+}
+@media (max-width:820px) {
+  #sec-board .dash-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #sec-board .dash-split { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:470px) {
+  #sec-board .dash-kpi { padding:11px 10px; min-height:105px; }
+  #sec-board .dash-card { padding:13px; }
+}
+</style>
+
+</head>
+<body>
+
+<div id="auth-view" class="auth-view">
+  <div class="auth-card">
+    <div class="auth-brand"><div class="ops-brand"><span class="ops-mark" aria-hidden="true">邻</span><div><strong>邻里集</strong><small>社区运营管理台</small></div></div></div>
+    <form id="auth-form" class="auth-form">
+      <h1>登录管理台</h1>
+      <label for="username">开发账号<input id="username" value="demo-viewer" autocomplete="username" required></label>
+      <div class="auth-picks" aria-label="选择开发账号" role="group">
+        <button type="button" data-account="demo-viewer" aria-pressed="true">观察员</button>
+        <button type="button" data-account="demo-ops" aria-pressed="false">运营员</button>
+        <button type="button" data-account="demo-super" aria-pressed="false">超级管理员</button>
+      </div>
+      <label for="password">密码<input id="password" type="password" value="demo-local-only" autocomplete="current-password" required></label>
+      <p id="auth-message" role="status" aria-live="polite"></p>
+      <button type="submit" id="login">登录</button>
+    </form>
+  </div>
+</div>
+<div class="ops-layout" id="ops-workspace" hidden>
+  <aside class="ops-sidebar" id="ops-sidebar">
+    <div class="ops-brand"><span class="ops-mark" aria-hidden="true">邻</span><div><strong>邻里集</strong><small>社区运营管理台</small></div></div>
+    <nav id="ops-nav" aria-label="主导航"><div class="nav-set" hidden><h2>工作台</h2><button type="button" data-target="sec-board" aria-controls="sec-board" hidden><canvas class="shell-icon" data-shell-icon="dash" aria-hidden="true"></canvas>运营看板</button><button type="button" data-target="daily" aria-controls="events" hidden><canvas class="shell-icon" data-shell-icon="stats" aria-hidden="true"></canvas>每日明细</button></div><div class="nav-set" hidden><h2>社区运营</h2><button type="button" data-target="sec-orders" aria-controls="sec-orders" hidden><canvas class="shell-icon" data-shell-icon="orders" aria-hidden="true"></canvas>订单履约</button><button type="button" data-target="sec-members" aria-controls="sec-members" hidden><canvas class="shell-icon" data-shell-icon="members" aria-hidden="true"></canvas>住户审核</button><button type="button" data-target="sec-posts" aria-controls="sec-posts" hidden><canvas class="shell-icon" data-shell-icon="comments" aria-hidden="true"></canvas>帖子与留言</button><button type="button" data-target="sec-knowledge" aria-controls="sec-knowledge" hidden><canvas class="shell-icon" data-shell-icon="knowledge" aria-hidden="true"></canvas>客服知识</button></div><div class="nav-set" hidden><h2>系统管理</h2><button type="button" data-target="sec-accounts" aria-controls="sec-accounts" hidden><canvas class="shell-icon" data-shell-icon="roles" aria-hidden="true"></canvas>账号与权限</button><button type="button" data-target="sec-config" aria-controls="sec-config" hidden><canvas class="shell-icon" data-shell-icon="flags" aria-hidden="true"></canvas>字典与开关</button><button type="button" data-target="sec-audit" aria-controls="sec-audit" hidden><canvas class="shell-icon" data-shell-icon="audit" aria-hidden="true"></canvas>操作审计</button></div></nav>
+    <div class="ops-side-foot">本地开发环境</div>
+  </aside>
+  <div class="ops-workarea">
+    <header class="ops-top">
+      <div class="ops-crumbs">
+        <button id="menu-toggle" type="button" aria-label="展开导航" aria-controls="ops-sidebar" aria-expanded="false"><canvas class="shell-icon" data-shell-icon="menu" aria-hidden="true"></canvas></button>
+        <strong>运营管理台</strong><span class="crumb-slash" aria-hidden="true">/</span><span id="current-crumb">运营看板</span>
+      </div>
+      <div class="ops-account"><span class="role-tag"><span class="role-dot" aria-hidden="true"><canvas class="shell-icon" data-shell-icon="roles" aria-hidden="true"></canvas></span><span id="status" role="status">正在读取会话</span></span>
+        <button type="button" id="logout">退出</button></div>
+    </header>
+    <main id="ops-main" class="ops-main" tabindex="-1">
+<section id="sec-board" class="ops-page" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">运营看板</h1><div class="range-pick" role="group" aria-label="统计区间"><button type="button" id="week" aria-pressed="true">近 7 天</button>
+  <button type="button" id="month" aria-pressed="false">近 30 天</button></div></div>
+<div id="board">尚未读取</div>
+  <div id="events">尚未读取</div>
+</section>
+<section id="sec-orders" class="ops-page" data-perm="orders.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">订单履约</h1></div>
+<div class="ops-panel">
+  <button type="button" id="refresh-orders">刷新订单</button>
+  <label>待交接 <select id="order-pick"></select></label>
+  <button type="button" id="complete" data-perm="orders.complete">登记所选订单</button>
+  <div id="orders" class="record-list">尚未读取</div>
+</div>
+</section>
+<section id="sec-members" class="ops-page" data-perm="members.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">住户审核</h1></div>
+<div class="ops-panel">
+  <label>住户 <select id="member-pick"></select></label>
+  <label>决定
+    <select id="decision">
+      <option value="approve">通过</option>
+      <option value="reject">拒绝</option>
+      <option value="revoke">撤权</option>
+    </select>
+  </label>
+  <label>原因 <input id="review-reason" value="联调审核"></label>
+  <button type="button" id="review" data-perm="members.review">提交审核</button>
+  <div id="members" class="record-list">尚未读取</div>
+</div>
+</section>
+<section id="sec-accounts" class="ops-page" data-perm="accounts.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">账号与权限</h1></div>
+<div class="ops-panel">
+  <label>账号 <select id="account-pick"></select></label>
+  <label>角色
+    <select id="account-role">
+      <option value="viewer">观察员</option>
+      <option value="ops">运营员</option>
+      <option value="super">超级管理员</option>
+    </select>
+  </label>
+  <label>原因 <input id="account-reason" value="联调调整角色"></label>
+  <button type="button" id="save-account" data-perm="accounts.write">保存角色</button>
+  <button type="button" id="toggle-account" data-perm="accounts.write">停用或启用</button>
+  <div id="accounts" class="record-list">尚未读取</div>
+</div>
+</section>
+<section id="sec-posts" class="ops-page" data-perm="posts.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">帖子与留言</h1></div>
+<div class="ops-panel">
+  <label>帖子 <select id="post-pick"></select></label>
+  <button type="button" id="pin" data-perm="posts.moderate">置顶所选</button>
+  <button type="button" id="hide-post" data-perm="posts.moderate">下架所选</button>
+  <div id="posts" class="record-list">尚未读取</div>
+  <div data-perm="comments.read">
+    <label>留言 <select id="comment-pick"></select></label>
+    <button type="button" id="hide-comment" data-perm="comments.moderate">按原因隐藏留言</button>
+    <div id="comments" class="record-list">尚未读取</div>
+  </div>
+</div>
+</section>
+<section id="sec-config" class="ops-page" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">字典与开关</h1></div>
+<div class="ops-panel">
+  <div data-perm="dictionaries.read">
+    <label>字典 <select id="dict-pick"></select></label>
+    <button type="button" id="toggle-dict" data-perm="dictionaries.write">停用或启用所选字典</button>
+  </div>
+  <div data-perm="flags.read">
+    <label>开关 <select id="flag-pick"></select></label>
+    <button type="button" id="toggle-flag" data-perm="flags.write">切换所选开关</button>
+  </div>
+  <div id="desk" class="record-list">尚未读取</div>
+</div>
+</section>
+<section id="sec-knowledge" class="ops-page" data-perm="knowledge.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">客服知识</h1></div>
+<div class="ops-panel">
+  <label>文档 <select id="doc-pick"></select></label>
+  <fieldset id="knowledge-editor" data-perm="knowledge.write">
+    <legend>发布小区规则</legend>
+    <label>规则标题 <input id="rule-title" maxlength="160" required placeholder="例如：晚餐取餐须知"></label>
+    <label>小节名称 <input id="rule-section" maxlength="160" required placeholder="例如：取餐地点"></label>
+    <label class="rule-body">规则原文 <textarea id="rule-body" maxlength="6000" rows="3" required></textarea></label>
+    <button type="button" id="publish" data-perm="knowledge.write">发布规则</button>
+  </fieldset>
+  <button type="button" id="resume-publish" data-perm="knowledge.write">发布或重试所选草稿</button>
+  <button type="button" id="withdraw" data-perm="knowledge.write">撤回所选知识</button>
+  <details class="test-tools" data-perm="knowledge.write"><summary>开发联调工具</summary>
+    <button type="button" id="retry-index" data-perm="knowledge.write">模拟索引失败并重试</button>
+  </details>
+  <div id="knowledge" class="record-list">尚未读取</div>
+</div>
+</section>
+<section id="sec-audit" class="ops-page" data-perm="audit.read" hidden>
+<div class="page-toolbar"><h1 tabindex="-1">操作审计</h1></div>
+<div class="ops-panel">
+  <button type="button" id="refresh-audit">刷新审计</button>
+  <div id="audit" class="record-list">尚未读取</div>
+</div>
+</section>
+<details class="ops-debug" id="request-details"><summary>接口调试记录</summary><div class="debug-body"><h2>操作记录</h2><pre id="log"></pre><h2>请求记录</h2><pre id="calls"></pre></div></details>
+</main></div></div>
+<script>
+let sessionEpoch = 0;
+let csrfToken = "";
+let role = "";
+let permissions = [];
+let asOf = null;
+let orders = [];
+let members = [];
+let accounts = [];
+let posts = [];
+let comments = [];
+let dicts = [];
+let flags = [];
+let docs = [];
+
+function log(line) {
+  const box = document.getElementById("log");
+  box.textContent = (box.textContent ? box.textContent + "\n" : "") + line;
+}
+
+function can(permission) {
+  return permissions.indexOf(permission) >= 0;
+}
+
+function shanghaiDay(iso) {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Shanghai",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date(iso));
+}
+
+function shift(day, days) {
+  const parts = day.split("-").map(Number);
+  const utc = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  utc.setUTCDate(utc.getUTCDate() + days);
+  const month = String(utc.getUTCMonth() + 1).padStart(2, "0");
+  const date = String(utc.getUTCDate()).padStart(2, "0");
+  return utc.getUTCFullYear() + "-" + month + "-" + date;
+}
+
+function rangeFor(days) {
+  const today = shanghaiDay(asOf);
+  return {from: shift(today, 1 - days), to: shift(today, 1)};
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  if (!text) return null;
+  try { return JSON.parse(text); } catch (error) { return null; }
+}
+
+class StaleSession extends Error {}
+
+async function refreshCsrf() {
+  const epoch = sessionEpoch;
+  const response = await fetch("/api/v1/admin/csrf", {credentials: "same-origin", cache: "no-store"});
+  const body = await readJson(response);
+  if (epoch !== sessionEpoch) throw new StaleSession();
+  csrfToken = body && body.token ? body.token : "";
+  const box = document.getElementById("calls");
+  box.textContent = (box.textContent ? box.textContent + "\n" : "") + "GET /api/v1/admin/csrf";
+  return response.status;
+}
+
+async function api(method, path, body, extraHeaders) {
+  const epoch = sessionEpoch;
+  const headers = Object.assign({}, extraHeaders || {});
+  if (method !== "GET") headers["X-CSRF-Token"] = csrfToken;
+  if (method !== "GET" && method !== "DELETE") headers["Idempotency-Key"] = crypto.randomUUID();
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const box = document.getElementById("calls");
+  box.textContent = (box.textContent ? box.textContent + "\n" : "") + method + " " + path;
+  const response = await fetch(path, {
+    method: method,
+    credentials: "same-origin",
+    headers: headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const reply = await readJson(response);
+  if (epoch !== sessionEpoch) throw new StaleSession();
+  if (role && !path.endsWith("/session") && (method !== "GET" || !response.ok)) {
+    const sectionId = {
+      orders: "orders", members: "members", accounts: "accounts", posts: "posts", comments: "posts",
+      dictionaries: "config", "feature-flags": "config", knowledge: "knowledge", audit: "audit"
+    }[path.split("/")[4].split("?")[0]];
+    if (sectionId) {
+      const host = document.getElementById("sec-" + sectionId);
+      let note = host.querySelector(".action-result");
+      if (!note) {
+        note = document.createElement("p");
+        note.className = "action-result";
+        note.setAttribute("role", "status");
+        host.append(note);
+      }
+      note.classList.toggle("result-error", !response.ok);
+      if (!response.ok) note.textContent = (reply?.message || "请求未完成") + "（" + response.status + "）";
+      else if (reply?.indexStatus === "failed") {
+        note.textContent = "草稿已保存，索引失败。选择该文档后可重试。";
+        note.classList.add("result-error");
+      } else if (reply?.status === "published") note.textContent = "规则已发布";
+      else note.textContent = "已保存";
+    }
+  }
+  return {status: response.status, body: reply};
+}
+
+
+const recordLabels = {
+  pending: "待审核", approved: "已通过", rejected: "已拒绝", revoked: "已撤权", super: "超级管理员",
+  ops: "运营员", viewer: "观察员", open: "进行中", closed: "已结束", hidden: "已隐藏",
+  idle: "闲置转让", meal: "邻里餐食", sams: "邻里拼单", draft: "草稿", published: "已发布", withdrawn: "已撤回",
+  ready: "可检索", failed: "索引失败", booking: "餐食预订", assistant: "智能客服", comments: "留言",
+  lunch: "午餐", dinner: "晚餐", manual: "手动下单", agent: "智能下单", SUBMITTED: "待交接", COMPLETED: "已交接"
+};
+
+function recordLabel(value) {
+  return recordLabels[value] || value;
+}
+
+function recordTime(value) {
+  return value ? new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit"
+  }).format(new Date(value)) : "—";
+}
+
+function recordTable(headings, rows) {
+  const table = document.createElement("table");
+  const head = table.createTHead().insertRow();
+  for (const heading of headings) {
+    const th = document.createElement("th");
+    th.scope = "col";
+    th.textContent = heading;
+    head.append(th);
+  }
+  const body = table.createTBody();
+  for (const values of rows) {
+    const row = body.insertRow();
+    for (const value of values) row.insertCell().textContent = value ?? "—";
+  }
+  return table;
+}
+
+function displayRecords(id, result, headings, values, empty) {
+  const host = document.getElementById(id);
+  if (result.status !== 200) {
+    host.textContent = "读取失败（" + result.status + "）";
+    return;
+  }
+  if (!result.body.items.length) {
+    host.textContent = empty;
+    return;
+  }
+  host.replaceChildren(recordTable(headings, result.body.items.map(values)));
+}
+
+function fillSelect(id, items, valueOf, labelOf, keepId) {
+  const select = document.getElementById(id);
+  select.replaceChildren();
+  items.forEach(item => {
+    const option = document.createElement("option");
+    option.value = valueOf(item);
+    option.textContent = labelOf(item);
+    if (item.version !== undefined) option.dataset.version = String(item.version);
+    select.appendChild(option);
+  });
+  if (keepId && items.some(item => valueOf(item) === keepId)) select.value = keepId;
+}
+
+function current(list, selectId, idOf) {
+  const value = document.getElementById(selectId).value;
+  return list.find(item => idOf(item) === value) || null;
+}
+
+
+const shellLinks = [...document.querySelectorAll("#ops-nav [data-target]")];
+const roleLabels = {viewer: "观察员", ops: "运营员", super: "超级管理员"};
+let selectedView = "sec-board";
+const navIcons = {
+  menu: "M3 6H21 M3 12H21 M3 18H21",
+  dash: "M3 3H10V11H3Z M14 3H21V8H14Z M14 12H21V21H14Z M3 15H10V21H3Z",
+  stats: "M3 3V21H21 M7 16V12 M12 16V7 M17 16V10",
+  orders: "M6 3H18V21L15 19L12 21L9 19L6 21Z M9 8H15 M9 12H15",
+  members: "M15 7a3 3 0 1 1-6 0a3 3 0 0 1 6 0 M5 20v-2a7 6 0 0 1 14 0v2 M18 4a3 3 0 0 1 0 6 M20 13a5 5 0 0 1 2 5",
+  comments: "M4 4H20V16H10L5 21V16H4Z M8 9H16 M8 12H13",
+  knowledge: "M3 5Q7 3 12 6Q17 3 21 5V18Q16 16 12 19Q7 16 3 18Z M12 6V19",
+  roles: "M12 2L20 6V12Q20 17 12 22Q4 17 4 12V6Z M8.5 11.5L11 14L16 9",
+  flags: "M4 6H20 M4 12H20 M4 18H20 M8 3V9 M15 9V15 M10 15V21",
+  audit: "M4 4H17V9 M4 4V20H11 M7 8H13 M7 12H10 M19 16a4 4 0 1 1-8 0a4 4 0 0 1 8 0 M18 19L21 22"
+};
+
+function paintNavIcons() {
+  for (const canvas of document.querySelectorAll("[data-shell-icon]")) {
+    const size = 24;
+    canvas.width = canvas.height = size * 2;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(2, 2);
+    ctx.strokeStyle = getComputedStyle(canvas).color;
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = ctx.lineJoin = "round";
+    ctx.stroke(new Path2D(navIcons[canvas.dataset.shellIcon]));
+  }
+}
+
+function setMenu(open) {
+  document.getElementById("ops-workspace").classList.toggle("menu-open", open);
+  const button = document.getElementById("menu-toggle");
+  button.setAttribute("aria-expanded", String(open));
+  button.setAttribute("aria-label", open ? "收起导航" : "展开导航");
+}
+
+function setView(key, moveFocus = false) {
+  const link = shellLinks.find(button => button.dataset.target === key && !button.hidden);
+  if (!link) return;
+  selectedView = key;
+  const contentId = key === "daily" ? "sec-board" : key;
+  for (const section of document.querySelectorAll(".ops-page")) {
+    section.classList.toggle("view-active", section.id === contentId);
+  }
+  for (const button of shellLinks) {
+    if (button === link) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  document.getElementById("current-crumb").textContent = link.textContent;
+  setMenu(false);
+  paintNavIcons();
+  if (moveFocus) {
+    if (key === "daily") {
+      const detail = document.querySelector("#events .dash-detail");
+      if (detail) detail.open = true;
+      const destination = detail || document.getElementById("events");
+      destination.setAttribute("tabindex", "-1");
+      destination.focus({preventScroll: true});
+      destination.scrollIntoView({block: "start"});
+    } else {
+      document.getElementById(contentId).querySelector("h1").focus();
+      window.scrollTo(0, 0);
+    }
+  }
+}
+
+function syncSessionUi() {
+  const active = Boolean(role);
+  document.getElementById("auth-view").hidden = active;
+  document.getElementById("ops-workspace").hidden = !active;
+  document.getElementById("auth-message").textContent = "";
+  if (!active) {
+    selectedView = "sec-board";
+    setMenu(false);
+    document.getElementById("request-details").open = false;
+    return;
+  }
+  document.getElementById("status").textContent = roleLabels[role] || role;
+  for (const link of shellLinks) {
+    const id = link.dataset.target;
+    link.hidden = id === "daily" ? !can("events.read") : document.getElementById(id).hidden;
+  }
+  for (const group of document.querySelectorAll(".nav-set")) {
+    group.hidden = !group.querySelector("button:not([hidden])");
+  }
+  setView(shellLinks.some(button => button.dataset.target === selectedView && !button.hidden) ? selectedView : "sec-board");
+}
+
+for (const link of shellLinks) link.addEventListener("click", () => setView(link.dataset.target, true));
+document.getElementById("menu-toggle").addEventListener("click", event => {
+  setMenu(event.currentTarget.getAttribute("aria-expanded") !== "true");
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && document.getElementById("ops-workspace").classList.contains("menu-open")) {
+    setMenu(false);
+    document.getElementById("menu-toggle").focus();
+  }
+});
+const usernameField = document.getElementById("username");
+const accountChoices = [...document.querySelectorAll("[data-account]")];
+function updateAccountChoice() {
+  for (const button of accountChoices) button.setAttribute("aria-pressed", String(button.dataset.account === usernameField.value));
+}
+for (const button of accountChoices) button.addEventListener("click", () => {
+  usernameField.value = button.dataset.account;
+  updateAccountChoice();
+});
+usernameField.addEventListener("input", updateAccountChoice);
+
+function showPermitted() {
+  document.querySelectorAll("[data-perm]").forEach(el => {
+    el.hidden = !can(el.dataset.perm);
+  });
+  document.getElementById("sec-config").hidden = !(can("dictionaries.read") || can("flags.read"));
+  syncSessionUi();
+}
+
+function clearDesk() {
+  sessionEpoch++;
+  document.querySelectorAll(".action-result").forEach(el => el.remove());
+  document.querySelectorAll("#knowledge-editor input, #knowledge-editor textarea").forEach(el => { el.value = ""; });
+  dashboardRequest++;
+  role = "";
+  permissions = [];
+  asOf = null;
+  orders = [];
+  members = [];
+  accounts = [];
+  posts = [];
+  comments = [];
+  dicts = [];
+  flags = [];
+  docs = [];
+  ["board", "events", "orders", "members", "accounts", "posts", "comments", "desk", "knowledge", "audit"].forEach(id => {
+    document.getElementById(id).textContent = "尚未读取";
+  });
+  ["order-pick", "member-pick", "account-pick", "post-pick", "comment-pick", "dict-pick", "flag-pick", "doc-pick"].forEach(id => {
+    document.getElementById(id).replaceChildren();
+  });
+  document.getElementById("log").textContent = "";
+  document.getElementById("calls").textContent = "";
+  document.getElementById("sec-board").hidden = true;
+  document.getElementById("sec-config").hidden = true;
+  document.querySelectorAll("[data-perm]").forEach(el => { el.hidden = true; });
+  syncSessionUi();
+}
+
+function rateText(value) {
+  return value === null || value === undefined ? "无数据" : String(value);
+}
+
+const dashboardNumber = new Intl.NumberFormat("zh-CN");
+const dashboardRate = new Intl.NumberFormat("zh-CN", {style:"percent", maximumFractionDigits:1});
+let dashboardRequest = 0;
+
+function metricNode(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function metricRate(value) {
+  return value == null ? "无数据" : dashboardRate.format(value);
+}
+
+function dashCard(title, meta) {
+  const card = metricNode("div", "dash-card");
+  const head = metricNode("div", "dash-head");
+  head.append(metricNode("h3", "", title), metricNode("span", "dash-note", meta));
+  card.append(head);
+  return card;
+}
+
+function dashChart(rows, valueKey, unit, emptyLabel) {
+  const chart = metricNode("div", "dash-trend");
+  chart.setAttribute("aria-hidden", "true");
+  if (!rows.length) {
+    chart.append(metricNode("span", "dash-note", "暂无每日数据"));
+    return chart;
+  }
+  const max = Math.max(...rows.map(row => row[valueKey]));
+  const axis = metricNode("div", "dash-axis");
+  axis.append(metricNode("span", "", max ? dashboardNumber.format(max) + unit : ""), metricNode("span", "", "0"));
+  const plot = metricNode("div", "dash-plot");
+  rows.forEach(row => {
+    const column = metricNode("div", "dash-column");
+    column.title = row.day + " · " + row[valueKey] + unit;
+    const bar = metricNode("span", "dash-bar");
+    bar.style.height = (max ? row[valueKey] / max * 100 : 0) + "%";
+    column.append(bar);
+    plot.append(column);
+  });
+  if (max === 0) {
+    const empty = metricNode("div", "dash-plot-note");
+    empty.append(metricNode("span", "", emptyLabel));
+    plot.append(empty);
+  }
+  const ticks = metricNode("div", "dash-ticks");
+  const indices = new Set([0, Math.floor((rows.length - 1) / 2), rows.length - 1]);
+  indices.forEach(index => ticks.append(metricNode("span", "", rows[index].day.slice(5).replace("-", "/"))));
+  chart.append(axis, plot, ticks);
+  return chart;
+}
+
+function dailyTable(title, headers, rows) {
+  const details = metricNode("details", "dash-detail");
+  details.append(metricNode("summary", "", title));
+  const scroll = metricNode("div", "dash-table-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", title);
+  const table = metricNode("table");
+  table.setAttribute("aria-label", title);
+  const head = table.createTHead().insertRow();
+  headers.forEach(label => {
+    const th = metricNode("th", "", label);
+    th.scope = "col";
+    head.append(th);
+  });
+  const body = table.createTBody();
+  rows.forEach(cells => {
+    const tr = body.insertRow();
+    cells.forEach(value => tr.insertCell().textContent = value);
+  });
+  scroll.append(table);
+  details.append(scroll);
+  return details;
+}
+
+function paintBoard(item) {
+  const box = document.getElementById("board");
+  const today = shift(item.to, -1);
+  const clock = new Intl.DateTimeFormat("zh-CN", {timeZone:"Asia/Shanghai", hour:"2-digit", minute:"2-digit", hour12:false});
+  const period = metricNode("p", "dash-period", item.from + " 至 " + today + " · 北京时间 " + clock.format(new Date(item.asOf)) + " 更新");
+  const kpis = metricNode("div", "dash-kpis");
+  [
+    ["提交订单", dashboardNumber.format(item.submittedOrders), "单", "含后续取消的订单"],
+    ["预订份数", dashboardNumber.format(item.submittedQty), "份", "按提交订单汇总"],
+    ["草稿转化率", metricRate(item.draftConversion), "", item.convertedDrafts + " 个已提交 / " + item.createdDrafts + " 个草稿"],
+    ["待审核住户", dashboardNumber.format(item.pendingMembers), "人", "当前待处理申请"]
+  ].forEach(([name, number, unit, info]) => {
+    const card = metricNode("article", "dash-kpi");
+    const datum = metricNode("dl");
+    const value = metricNode("dd", "", number);
+    if (unit) value.append(metricNode("small", "", unit));
+    const label = metricNode("dt", "", name);
+    label.title = info;
+    const note = metricNode("span", "dash-note", info);
+    datum.append(label, value);
+    card.append(datum, note);
+    kpis.append(card);
+  });
+  const split = metricNode("div", "dash-split");
+  const ordersPanel = dashCard("订单趋势", "按提交日期统计");
+  ordersPanel.append(dashChart(item.daily, "submittedOrders", "单", "所选时段没有提交订单"),
+    dailyTable("订单每日明细", ["日期", "提交订单", "预订份数"],
+      item.daily.map(row => [row.day, row.submittedOrders, row.submittedQty])));
+  const sources = dashCard("订单来源", "占总提交订单比例");
+  for (const row of item.sources) {
+    const line = metricNode("div", "dash-source-line");
+    line.append(metricNode("span", "", row.source === "agent" ? "智能下单" : "手动下单"),
+      metricNode("span", "", dashboardNumber.format(row.submittedOrders) + " 单 · " + metricRate(row.share)));
+    const meter = metricNode("div", "dash-meter" + (row.source === "agent" ? " agent" : ""));
+    meter.setAttribute("aria-hidden", "true");
+    const amount = metricNode("i");
+    amount.style.width = (row.share == null ? 0 : row.share * 100) + "%";
+    meter.append(amount);
+    sources.append(line, meter);
+  }
+  split.append(ordersPanel, sources);
+  box.replaceChildren(period, kpis, split);
+}
+
+function paintEventMetrics(item) {
+  const rows = item.daily;
+  const answered = rows.reduce((sum, row) => sum + row.citedRuleAnswers, 0);
+  const total = rows.reduce((sum, row) => sum + row.ruleAnswers, 0);
+  const card = dashCard("住户活跃趋势", "每日按住户去重");
+  const summary = metricNode("div", "dash-summary");
+  [["规则咨询", total + " 次"], ["有据回答", answered + " 次"], ["规则引用率", metricRate(total ? answered / total : null)]]
+    .forEach(([name, value]) => {
+      const stat = metricNode("span", "dash-note", name);
+      stat.append(metricNode("strong", "", value));
+      summary.append(stat);
+    });
+  card.append(summary, dashChart(rows, "activeMembers", "人", "所选时段没有活跃住户"),
+    dailyTable("住户活跃与规则咨询明细", ["日期", "活跃住户", "规则咨询", "有据回答", "引用率"],
+      rows.map(row => [row.day, row.activeMembers, row.ruleAnswers, row.citedRuleAnswers, metricRate(row.citationRate)])));
+  document.getElementById("events").replaceChildren(card);
+}
+
+function metricState(id, message, error = false) {
+  const state = metricNode("div", "dash-state", message);
+  state.setAttribute("role", error ? "alert" : "status");
+  document.getElementById(id).replaceChildren(state);
+}
+
+async function loadWindow(days) {
+  const request = ++dashboardRequest;
+  const active = () => request === dashboardRequest && can("metrics.read");
+  if (!active()) return {board:null, events:null};
+  document.getElementById("week").setAttribute("aria-pressed", String(days === 7));
+  document.getElementById("month").setAttribute("aria-pressed", String(days === 30));
+  metricState("board", "正在读取看板…");
+  document.getElementById("events").replaceChildren();
+  let board = null, events = null;
+  try {
+    // The default response establishes the current Shanghai date on the server.
+    board = await api("GET", "/api/v1/admin/metrics");
+    if (!active()) return {board:null, events:null};
+    if (board.status === 200) {
+      asOf = board.body.asOf;
+      const range = rangeFor(days);
+      const query = "?from=" + range.from + "&to=" + range.to;
+      if (board.body.from !== range.from || board.body.to !== range.to) {
+        board = await api("GET", "/api/v1/admin/metrics" + query);
+        if (!active()) return {board:null, events:null};
+      }
+      if (board.status === 200) {
+        paintBoard(board.body);
+        if (can("events.read")) {
+          events = await api("GET", "/api/v1/admin/metrics/events" + query);
+          if (!active() || !can("events.read")) return {board:null, events:null};
+          if (events.status === 200) paintEventMetrics(events.body);
+          else metricState("events", "活跃数据读取失败（HTTP " + events.status + "），可重新选择时段重试。", true);
+        }
+      }
+    }
+    if (board.status !== 200) metricState("board", "看板读取失败（HTTP " + board.status + "），可重新选择时段重试。", true);
+  } catch (error) {
+    if (active()) {
+      const id = document.querySelector("#board .dash-kpis") ? "events" : "board";
+      metricState(id, "连接失败，可重新选择时段重试。", true);
+    }
+  }
+  return {board, events};
+}
+
+async function loadOrders() {
+  const result = await api("GET", "/api/v1/admin/orders?status=SUBMITTED&limit=20");
+  orders = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("order-pick").value;
+  fillSelect("order-pick", orders, item => item.orderId,
+    item => item.title + " " + item.orderId + " " + item.status + " v" + item.version, previous);
+  displayRecords("orders", result, ["菜品", "供餐日期", "餐别", "份数", "合计", "来源"],
+    item => [item.title, item.serviceDate, recordLabel(item.slot), item.qty, "¥" + (item.totalFen / 100).toFixed(2), recordLabel(item.source)], "暂无待交接订单");
+  return result;
+}
+
+async function loadMembers() {
+  const result = await api("GET", "/api/v1/admin/members?limit=20");
+  members = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("member-pick").value;
+  fillSelect("member-pick", members, item => item.memberId,
+    item => item.nickname + " · " + recordLabel(item.status), previous);
+  displayRecords("members", result, ["住户", "楼栋", "资格状态", "申请时间"],
+    item => [item.nickname, item.building, recordLabel(item.status), recordTime(item.createdAt)], "暂无住户");
+  return result;
+}
+
+async function loadAccounts() {
+  const result = await api("GET", "/api/v1/admin/accounts?limit=20");
+  accounts = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("account-pick").value;
+  const fallback = accounts.find(item => item.username !== "demo-super" && item.enabled);
+  fillSelect("account-pick", accounts, item => item.accountId,
+    item => item.username + " · " + recordLabel(item.role) + (item.enabled ? "" : "（停用）"),
+    previous || (fallback ? fallback.accountId : ""));
+  displayRecords("accounts", result, ["账号", "角色", "状态"],
+    item => [item.username, recordLabel(item.role), item.enabled ? "启用" : "停用"], "暂无管理账号");
+  return result;
+}
+
+async function loadPosts() {
+  const result = await api("GET", "/api/v1/admin/posts?limit=20");
+  posts = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("post-pick").value;
+  fillSelect("post-pick", posts, item => item.postId,
+    item => item.title + " · " + recordLabel(item.state), previous);
+  displayRecords("posts", result, ["帖子", "分类", "状态", "发布时间"],
+    item => [item.title, recordLabel(item.category), item.pinned ? "已置顶" : recordLabel(item.state), recordTime(item.createdAt)], "暂无帖子");
+  return result;
+}
+
+async function loadComments() {
+  const result = await api("GET", "/api/v1/admin/comments?limit=20");
+  comments = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("comment-pick").value;
+  fillSelect("comment-pick", comments, item => item.commentId,
+    item => (item.hidden ? "已隐藏 " : "") + item.authorLabel + " v" + item.version, previous);
+  displayRecords("comments", result, ["留言", "发布者", "状态", "发布时间"],
+    item => [item.body, item.authorLabel, item.hidden ? "已隐藏" : "可见", recordTime(item.createdAt)], "暂无留言");
+  return result;
+}
+
+async function loadDicts() {
+  const result = await api("GET", "/api/v1/admin/dictionaries/reason/items?limit=20");
+  dicts = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("dict-pick").value;
+  fillSelect("dict-pick", dicts, item => item.id,
+    item => item.code + " " + item.label + (item.enabled ? "" : " 停用") + " v" + item.version, previous);
+  return result;
+}
+
+async function loadFlags() {
+  const result = await api("GET", "/api/v1/admin/feature-flags?limit=10");
+  flags = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("flag-pick").value;
+  const booking = flags.find(item => item.code === "booking");
+  fillSelect("flag-pick", flags, item => item.code,
+    item => recordLabel(item.code) + (item.enabled ? " · 开启" : " · 关闭"), previous || (booking ? booking.code : ""));
+  return result;
+}
+
+function paintDesk() {
+  const host = document.getElementById("desk");
+  host.replaceChildren();
+  if (can("dictionaries.read") && dicts.length) {
+    host.append(recordTable(["原因代码", "字典值", "排序", "状态"],
+      dicts.map(item => [item.code, item.label, item.sortOrder, item.enabled ? "启用" : "停用"])));
+  }
+  if (can("flags.read") && flags.length) {
+    host.append(recordTable(["功能", "状态", "作用范围"],
+      flags.map(item => [recordLabel(item.code), item.enabled ? "开启" : "关闭", item.impact])));
+  }
+}
+
+async function loadKnowledge() {
+  const result = await api("GET", "/api/v1/admin/knowledge?limit=20");
+  docs = result.status === 200 ? result.body.items || [] : [];
+  const previous = document.getElementById("doc-pick").value;
+  const published = docs.find(item => item.status === "published");
+  fillSelect("doc-pick", docs, item => item.docId,
+    item => item.title + " · " + recordLabel(item.status), previous || (published ? published.docId : ""));
+  syncKnowledgeActions();
+  displayRecords("knowledge", result, ["文档标题", "发布状态", "索引状态", "更新时间"],
+    item => [item.title, recordLabel(item.status), recordLabel(item.indexStatus), recordTime(item.updatedAt)], "暂无知识文档");
+  return result;
+}
+
+async function loadAudit() {
+  const result = await api("GET", "/api/v1/admin/audit?limit=5");
+  displayRecords("audit", result, ["操作", "操作者", "对象", "原因", "时间"],
+    item => [item.action, item.actorId, item.objectType + " · " + item.objectId, item.reason, recordTime(item.occurredAt)], "暂无审计记录");
+  return result;
+}
+
+async function restore() {
+  const session = await api("GET", "/api/v1/admin/session");
+  if (session.status !== 200) {
+    clearDesk();
+    document.getElementById("status").textContent = "未登录";
+    return;
+  }
+  role = session.body.role;
+  permissions = session.body.permissions || [];
+  document.getElementById("status").textContent = role;
+  document.getElementById("sec-board").hidden = false;
+  showPermitted();
+  await refreshCsrf();
+  await loadWindow(7);
+  if (can("orders.read")) await loadOrders();
+  if (can("members.read")) await loadMembers();
+  if (can("accounts.read")) await loadAccounts();
+  if (can("posts.read")) await loadPosts();
+  if (can("comments.read")) await loadComments();
+  if (can("dictionaries.read")) await loadDicts();
+  if (can("flags.read")) await loadFlags();
+  paintDesk();
+  if (can("knowledge.read")) await loadKnowledge();
+  if (can("audit.read")) await loadAudit();
+}
+
+document.getElementById("auth-form").onsubmit = async event => {
+  event.preventDefault();
+  const loginButton = document.getElementById("login");
+  if (loginButton.disabled) return;
+  loginButton.disabled = true;
+  try {
+    const existing = await api("GET", "/api/v1/admin/session");
+    if (existing.status === 200) await api("DELETE", "/api/v1/admin/session");
+    clearDesk();
+    document.getElementById("status").textContent = "未登录";
+    await refreshCsrf();
+    const result = await api("POST", "/api/v1/admin/session", {
+      username: document.getElementById("username").value,
+      password: document.getElementById("password").value
+    });
+    log("login " + result.status + " " + (result.body && result.body.role ? result.body.role : ""));
+    if (result.status !== 200) {
+      document.getElementById("auth-message").textContent = result.status === 401 ? "账号或密码错误。" : "登录失败，请稍后重试。";
+      return;
+    }
+    await restore();
+  } catch (error) {
+    if (!(error instanceof StaleSession)) {
+      document.getElementById("auth-message").textContent = "无法连接管理服务，请稍后重试。";
+    }
+  } finally {
+    loginButton.disabled = false;
+  }
+};
+
+document.getElementById("logout").onclick = async () => {
+  const result = await api("DELETE", "/api/v1/admin/session");
+  clearDesk();
+  document.getElementById("status").textContent = "未登录";
+  log("logout " + result.status);
+  usernameField.focus();
+};
+
+function windowLog(label, result) {
+  const board = result.board && result.board.body;
+  const events = result.events && result.events.body;
+  const eventText = events && events.from ? result.events.status + " " + events.from + " " + events.to : "skipped";
+  log(label + " " + (result.board ? result.board.status : "skipped")
+    + " " + (board && board.from) + " " + (board && board.to)
+    + " events " + eventText
+    + " 转化率 " + (board ? rateText(board.draftConversion) : "skipped"));
+}
+
+document.getElementById("week").onclick = async () => {
+  if (!can("metrics.read")) { log("week skipped"); return; }
+  windowLog("week", await loadWindow(7));
+};
+document.getElementById("month").onclick = async () => {
+  if (!can("metrics.read")) { log("month skipped"); return; }
+  windowLog("month", await loadWindow(30));
+};
+document.getElementById("refresh-orders").onclick = async () => {
+  if (!can("orders.read")) { log("orders skipped"); return; }
+  log("orders " + (await loadOrders()).status);
+};
+document.getElementById("complete").onclick = async () => {
+  if (!can("orders.complete")) { log("complete forbidden"); return; }
+  const option = document.getElementById("order-pick").selectedOptions[0];
+  if (!option || !option.value) { log("complete none"); return; }
+  const orderId = option.value;
+  const version = Number(option.dataset.version);
+  const done = await api("POST", "/api/v1/admin/orders/" + orderId + "/complete", {version: version});
+  const again = await api("GET", "/api/v1/admin/orders/" + orderId);
+  log("complete " + orderId + " v" + version + " " + done.status + " " + (again.body && again.body.status));
+  await loadOrders();
+
+};
+document.getElementById("review").onclick = async () => {
+  if (!can("members.review")) { log("review forbidden"); return; }
+  const selected = current(members, "member-pick", item => item.memberId);
+  if (!selected) { log("review none"); return; }
+  const decision = document.getElementById("decision").value;
+  const reason = document.getElementById("review-reason").value;
+  const result = await api("POST", "/api/v1/admin/members/" + selected.memberId + "/review", {
+    decision: decision,
+    reason: decision === "approve" ? null : reason,
+    version: selected.version
+  });
+  log("review " + selected.memberId + " " + selected.status + " " + decision + " " + result.status + " " + (result.body && result.body.status));
+  await loadMembers();
+};
+document.getElementById("save-account").onclick = async () => {
+  if (!can("accounts.write")) { log("account forbidden"); return; }
+  const selected = current(accounts, "account-pick", item => item.accountId);
+  if (!selected) { log("account none"); return; }
+  const result = await api("PATCH", "/api/v1/admin/accounts/" + selected.accountId, {
+    role: document.getElementById("account-role").value,
+    reason: document.getElementById("account-reason").value,
+    version: selected.version
+  });
+  log("account " + selected.username + " " + result.status + " " + (result.body && result.body.role));
+  await loadAccounts();
+};
+document.getElementById("toggle-account").onclick = async () => {
+  if (!can("accounts.write")) { log("account forbidden"); return; }
+  const selected = current(accounts, "account-pick", item => item.accountId);
+  if (!selected) { log("account none"); return; }
+  if (selected.username === "demo-super" && selected.enabled) { log("account keep super"); return; }
+  const result = await api("PATCH", "/api/v1/admin/accounts/" + selected.accountId, {
+    enabled: !selected.enabled,
+    reason: selected.enabled ? "联调停用账号" : "联调启用账号",
+    version: selected.version
+  });
+  log("enabled " + selected.username + " " + result.status + " " + (result.body && result.body.enabled));
+  await loadAccounts();
+};
+document.getElementById("pin").onclick = async () => {
+  if (!can("posts.moderate")) { log("pin forbidden"); return; }
+  const selected = current(posts, "post-pick", item => item.postId);
+  if (!selected) { log("pin none"); return; }
+  const pinned = await api("POST", "/api/v1/admin/posts/" + selected.postId + "/pin", {pinned: true, version: selected.version});
+  log("pin " + selected.postId + " " + pinned.status + " " + (pinned.body && pinned.body.pinned));
+  await loadPosts();
+};
+document.getElementById("hide-post").onclick = async () => {
+  if (!can("posts.moderate")) { log("hide post forbidden"); return; }
+  const selected = current(posts, "post-pick", item => item.postId);
+  if (!selected) { log("hide post none"); return; }
+  const result = await api("POST", "/api/v1/admin/posts/" + selected.postId + "/hide", {
+    reasonCode: "PRIVATE_INFO",
+    reasonNote: "联调下架",
+    version: selected.version
+  });
+  log("hide post " + selected.postId + " " + result.status + " " + (result.body && result.body.state));
+  await loadPosts();
+};
+document.getElementById("hide-comment").onclick = async () => {
+  if (!can("comments.moderate")) { log("hide comment forbidden"); return; }
+  const selected = current(comments, "comment-pick", item => item.commentId);
+  if (!selected) { log("hide comment none"); return; }
+  const result = await api("POST", "/api/v1/admin/comments/" + selected.commentId + "/hide", {
+    reasonCode: "PRIVATE_INFO",
+    reasonNote: "联调隐藏留言",
+    version: selected.version
+  });
+  log("hide comment " + selected.commentId + " " + result.status + " " + (result.body && result.body.hidden));
+  await loadComments();
+};
+document.getElementById("toggle-dict").onclick = async () => {
+  if (!can("dictionaries.write")) { log("dict forbidden"); return; }
+  const selected = current(dicts, "dict-pick", item => item.id);
+  if (!selected) { log("dict none"); return; }
+  const result = await api("PATCH", "/api/v1/admin/dictionaries/reason/items/" + selected.id, {
+    label: selected.label,
+    sortOrder: selected.sortOrder,
+    enabled: !selected.enabled,
+    version: selected.version
+  });
+  log("dict " + selected.code + " " + result.status + " enabled " + (result.body && result.body.enabled));
+  await loadDicts();
+  paintDesk();
+};
+document.getElementById("toggle-flag").onclick = async () => {
+  if (!can("flags.write")) { log("flag forbidden"); return; }
+  const selected = current(flags, "flag-pick", item => item.code);
+  if (!selected) { log("flag none"); return; }
+  const result = await api("PATCH", "/api/v1/admin/feature-flags/" + selected.code, {
+    enabled: !selected.enabled,
+    reason: selected.enabled ? "联调关闭" + selected.code : "联调恢复" + selected.code,
+    version: selected.version
+  });
+  log("flag " + selected.code + " " + result.status + " " + (result.body && result.body.enabled));
+  await loadFlags();
+  paintDesk();
+};
+document.getElementById("publish").onclick = async () => {
+  if (!can("knowledge.write")) { log("knowledge forbidden"); return; }
+  const fields = ["rule-title", "rule-section", "rule-body"].map(id => document.getElementById(id));
+  for (const field of fields) {
+    field.value = field.value.trim();
+    if (!field.reportValidity()) return;
+  }
+  const [title, section, text] = fields.map(field => field.value);
+  const button = document.getElementById("publish");
+  button.disabled = true;
+  try {
+    const created = await api("POST", "/api/v1/admin/knowledge", {title, sections: [{section, text}]});
+    if (created.status !== 201) return;
+    fields.forEach(field => { field.value = ""; });
+    const doc = created.body;
+    const published = await api("POST", "/api/v1/admin/knowledge/" + doc.docId + "/publish", {version: doc.version});
+    log("knowledge " + doc.docId + " publish " + published.status);
+    await loadKnowledge();
+    document.getElementById("doc-pick").value = doc.docId;
+    syncKnowledgeActions();
+  } finally {
+    button.disabled = false;
+  }
+};
+document.getElementById("resume-publish").onclick = async () => {
+  if (!can("knowledge.write")) return;
+  const doc = current(docs, "doc-pick", item => item.docId);
+  if (!doc || doc.status !== "draft") return;
+  const action = doc.indexStatus === "failed" ? "retry" : "publish";
+  const button = document.getElementById("resume-publish");
+  button.disabled = true;
+  try {
+    await api("POST", "/api/v1/admin/knowledge/" + doc.docId + "/" + action, {version: doc.version});
+    await loadKnowledge();
+  } finally {
+    syncKnowledgeActions();
+  }
+};
+
+function syncKnowledgeActions() {
+  const doc = current(docs, "doc-pick", item => item.docId);
+  const resume = document.getElementById("resume-publish");
+  resume.disabled = !doc || doc.status !== "draft";
+  resume.textContent = doc?.indexStatus === "failed" ? "重试所选文档索引" : "发布所选草稿";
+  document.getElementById("withdraw").disabled = !doc || doc.status !== "published";
+}
+document.getElementById("doc-pick").addEventListener("change", syncKnowledgeActions);
+
+document.getElementById("withdraw").onclick = async () => {
+  if (!can("knowledge.write")) { log("withdraw forbidden"); return; }
+  const selected = current(docs, "doc-pick", item => item.docId);
+  if (!selected || selected.status !== "published") { log("withdraw none"); return; }
+  const result = await api("POST", "/api/v1/admin/knowledge/" + selected.docId + "/withdraw", {version: selected.version});
+  log("withdraw " + selected.docId + " " + result.status + " " + (result.body && result.body.status)
+    + " 指针 " + (result.body && result.body.publishedVersion));
+  await loadKnowledge();
+  if (can("audit.read")) await loadAudit();
+};
+document.getElementById("retry-index").onclick = async () => {
+  if (!can("knowledge.write")) { log("retry forbidden"); return; }
+  const created = await api("POST", "/api/v1/admin/knowledge", {
+    title: "联调索引失败",
+    sections: [{section: "说明", text: "开发环境模拟索引失败。"}]
+  });
+  if (created.status !== 201) { log("retry create " + created.status); return; }
+  const failed = await api("POST", "/api/v1/admin/knowledge/" + created.body.docId + "/publish",
+    {version: created.body.version}, {"X-Knowledge-Index": "fail"});
+  const retried = await api("POST", "/api/v1/admin/knowledge/" + created.body.docId + "/retry",
+    {version: failed.body ? failed.body.version : created.body.version});
+  log("retry " + created.body.docId + " publish " + failed.status + " " + (failed.body && failed.body.indexStatus)
+    + " 指针 " + (failed.body && failed.body.publishedVersion)
+    + " retry " + retried.status + " " + (retried.body && retried.body.indexStatus)
+    + " 指针 " + (retried.body && retried.body.publishedVersion));
+  await loadKnowledge();
+};
+document.getElementById("refresh-audit").onclick = async () => {
+  if (!can("audit.read")) { log("audit skipped"); return; }
+  log("audit " + (await loadAudit()).status);
+};
+function showRequestError(error) {
+  if (error instanceof StaleSession) return;
+  const message = "请求未完成，请检查本机服务后再试。";
+  const host = [...document.querySelectorAll("main section")].find(el => el.getClientRects().length);
+  const target = host || document.getElementById("auth-view");
+  let feedback = target.querySelector(".request-error");
+  if (!feedback) {
+    feedback = document.createElement("p");
+    feedback.className = "request-error action-result result-error";
+    feedback.setAttribute("role", "alert");
+    target.append(feedback);
+  }
+  feedback.textContent = message;
+}
+
+for (const button of document.querySelectorAll("button")) {
+  const handler = button.onclick;
+  if (handler && handler.constructor.name === "AsyncFunction") {
+    button.onclick = event => handler.call(button, event).catch(showRequestError);
+  }
+}
+restore().catch(showRequestError);
+</script>
+</body>
+</html>

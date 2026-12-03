@@ -6,6 +6,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from threading import Lock
+from time import sleep
 from typing import TypedDict
 
 import psycopg
@@ -59,7 +60,7 @@ class ConfirmationStore:
                 # so two local workers cannot both start or resume the same snapshot.
                 gate_path = ":memory:" if database == ":memory:" else database + ".confirmation-lock"
                 self.gate = sqlite3.connect(gate_path, timeout=10, check_same_thread=False)
-            with self._locked(hashlib.sha256(b"agent-confirmation-schema-v1").hexdigest()):
+            with self._locked(hashlib.sha256(b"agent-confirmation-schema-v1").hexdigest(), schema_setup=True):
                 if self.is_postgres:
                     self.conn.execute("CREATE SCHEMA IF NOT EXISTS agent_confirmation")
                     self.conn.execute("SET search_path TO agent_confirmation")
@@ -74,13 +75,21 @@ class ConfirmationStore:
             raise
 
     @contextmanager
-    def _locked(self, thread_id):
+    def _locked(self, thread_id, *, schema_setup=False):
         # Single connections are shared by FastAPI worker threads. The DB lock also
         # covers independent service processes between get_state and invoke.
         with self.mutex:
             if self.is_postgres:
                 key = int.from_bytes(bytes.fromhex(thread_id[:16]), signed=True, byteorder="big")
-                self.conn.execute("SELECT pg_advisory_lock(%s)", (key,))
+                if schema_setup:
+                    # CREATE INDEX CONCURRENTLY waits for old snapshots. A worker waiting
+                    # for this lock must end its statement so the migration can finish.
+                    while not self.conn.execute(
+                        "SELECT pg_try_advisory_lock(%s) AS acquired", (key,)
+                    ).fetchone()["acquired"]:
+                        sleep(0.05)
+                else:
+                    self.conn.execute("SELECT pg_advisory_lock(%s)", (key,))
                 try:
                     yield
                 finally:

@@ -4,6 +4,7 @@
     "pages/board/index",
     "pages/compose/index",
     "pages/detail/index",
+    "pages/chat/index",
     "pages/admin/index"
   ],
   "window": {

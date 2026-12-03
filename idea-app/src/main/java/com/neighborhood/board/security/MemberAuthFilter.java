@@ -1,0 +1,73 @@
+package com.neighborhood.board.security;
+
+import com.neighborhood.board.community.SessionRepository;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+public class MemberAuthFilter extends OncePerRequestFilter implements AuthenticationEntryPoint {
+
+    private final SessionRepository sessions;
+    private final TokenHasher hasher;
+    private final Clock clock;
+
+    public MemberAuthFilter(SessionRepository sessions, TokenHasher hasher, Clock clock) {
+        this.sessions = sessions;
+        this.hasher = hasher;
+        this.clock = clock;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getRequestURI();
+        return path != null && (path.equals("/internal") || path.startsWith("/internal/"));
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        if (header == null || header.isBlank()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        if (!header.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            ErrorWriter.write(response, 401, "UNAUTHENTICATED", "凭据缺失、无效、过期或账号会话失效。");
+            return;
+        }
+        String token = header.substring(7).trim();
+        if (token.isEmpty()) {
+            ErrorWriter.write(response, 401, "UNAUTHENTICATED", "凭据缺失、无效、过期或账号会话失效。");
+            return;
+        }
+        var member = sessions.authenticate(hasher.hash(token), OffsetDateTime.now(clock));
+        if (member.isEmpty()) {
+            ErrorWriter.write(response, 401, "UNAUTHENTICATED", "凭据缺失、无效、过期或账号会话失效。");
+            return;
+        }
+        var authentication = new UsernamePasswordAuthenticationToken(member.get(), null, List.of());
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Override
+    public void commence(HttpServletRequest request, HttpServletResponse response,
+                         org.springframework.security.core.AuthenticationException authException) throws IOException {
+        ErrorWriter.write(response, 401, "UNAUTHENTICATED", "凭据缺失、无效、过期或账号会话失效。");
+    }
+}

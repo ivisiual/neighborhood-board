@@ -1,3 +1,175 @@
-# IDEA 应用
+# 邻里集 Java 后端（B01、B02、B03、I01）
 
-此模块为邻里集预留，后续应用源码放在 `src/` 下。请在 IntelliJ IDEA 中打开上一级仓库目录。
+Java 21、Spring Boot 4.1.3、JDBC、Flyway、PostgreSQL 16。提供就绪探针、开发会话、本人资格、可订餐食查询、手动预订，住户客服、已发布规则原文、给 Python 的三个内部工具，以及管理台会话、运营处置、字典、功能开关、看板和审计。小程序页面、离线运营原型和 Python 代理不在本模块。`dev`/`test` 另有同源联调页 `/admin.html`，生产配置不注册该页面。
+
+## 环境
+
+| 项 | 要求 |
+| --- | --- |
+| JDK | 21。本机若没有系统 JDK，可使用 IntelliJ JBR：`/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home` |
+| 构建 | 模块内 Maven Wrapper（Maven 3.9.11）。在 `idea-app/` 执行 `./mvnw` |
+| 数据库 | PostgreSQL 16。有 Docker 时用本目录 `compose.yaml`；没有 Docker 时用下面的嵌入式 PostgreSQL 16.9 |
+| 配置 | 复制 `.env.example`。其中的口令和会话密钥只是本地占位，生产必须更换 |
+
+```sh
+export JAVA_HOME="/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
+cd idea-app
+```
+
+## 数据库
+
+有 Docker：
+
+```sh
+docker compose up -d
+```
+
+此时使用 `.env.example` 中的 `localhost:5432/neighborhood_dev`，用户 `board`，口令 `board`。
+
+没有 Docker 时，用测试依赖里的 PostgreSQL 16.9 二进制监听 `127.0.0.1:54329`，库名和用户都是 `postgres`，认证为 trust。进程保持前台，中断后关闭数据目录。
+
+```sh
+./mvnw -q -DskipTests test-compile org.codehaus.mojo:exec-maven-plugin:3.5.0:java \
+  -Dexec.classpathScope=test \
+  -Dexec.mainClass=com.neighborhood.board.support.LocalPostgres \
+  -Dexec.args=54329
+```
+
+另一个终端覆盖数据源后再启动应用：
+
+```sh
+export SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:54329/postgres
+export SPRING_DATASOURCE_USERNAME=postgres
+export SPRING_DATASOURCE_PASSWORD=postgres
+```
+
+Flyway 按文件名执行 `classpath:db/migration/V001__community.sql`、`V002__orders.sql`、`V003__administration.sql` 和 `V004__chat.sql`，历史表在 `board`。开发种子 `db/dev/seed.sql` 与 `db/dev/seed-admin.sql` 只在 `dev`/`test` 且 `app.seed.enabled=true` 时装载，不进入 Flyway 版本。管理演示口令由应用的 `PasswordEncoder` 在装载时写入，不写进种子文件。
+
+## 启动
+
+```sh
+export SPRING_PROFILES_ACTIVE=dev
+export APP_SECURITY_SESSION_KEY=dev-only-not-for-production
+# 可选。固定时钟后，种子里的「番茄牛腩饭」截单为该时刻加 2 小时。
+export APP_CLOCK=2026-12-02T12:00:00+08:00
+export APP_SEED_NOW=2026-12-02T12:00:00+08:00
+./mvnw -q spring-boot:run
+```
+
+默认端口 `8080`。`dev`/`test` 打开 Swagger 和 `POST /api/v1/dev/sessions`。`prod` 不注册演示会话，并关闭 `/swagger-ui.html`、`/v3/api-docs` 及其分组；会话密钥为空、过短或等于 `dev-only-not-for-production`、`test-only-session-key-32b`、`change-me` 时拒绝启动。不配置微信 AppSecret。固定时钟 `2026-12-02T12:00:00+08:00` 时，「番茄牛腩饭」截单为 `2026-12-02T14:00:00+08:00`，两份草稿合计 3600 分，有效期到 `2026-12-02T12:10:00+08:00`。
+
+## 查询示例
+
+健康检查：
+
+```sh
+curl -sS -D - http://127.0.0.1:8080/actuator/health/readiness
+```
+
+数据库可用时 HTTP 200，正文 `{"status":"UP"}`。
+
+匿名查询餐食，HTTP 401，正文只有 `code`、`message`、`traceId`：
+
+```sh
+curl -sS -D - http://127.0.0.1:8080/api/v1/offers
+```
+
+已审核住户。先取会话，再查询；令牌只在响应里出现，库中保存的是散列。
+
+```sh
+curl -sS -D - -H 'Content-Type: application/json' \
+  -d '{"persona":"approved"}' \
+  http://127.0.0.1:8080/api/v1/dev/sessions
+
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  http://127.0.0.1:8080/api/v1/me
+
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  http://127.0.0.1:8080/api/v1/offers
+```
+
+待审住户查询餐食返回 HTTP 403，`code` 为 `MEMBER_PENDING`，响应中没有餐食字段：
+
+```sh
+curl -sS -D - -H 'Content-Type: application/json' \
+  -d '{"persona":"pending"}' \
+  http://127.0.0.1:8080/api/v1/dev/sessions
+```
+
+手动预订。写接口都要带 `Idempotency-Key`。同一买家、同一键、同一内容返回原来的草稿或订单；换内容复用键返回 409 `IDEMPOTENCY_CONFLICT`。草稿不占库存。
+
+```sh
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: draft-tomato-2' \
+  -d '{"offerId":"00000000-0000-4000-8000-000000000301","slot":"dinner","qty":2}' \
+  http://127.0.0.1:8080/api/v1/order-drafts
+
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  -H 'Idempotency-Key: confirm-tomato-2' \
+  -X POST \
+  http://127.0.0.1:8080/api/v1/order-drafts/<draftId>/confirm
+
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  "http://127.0.0.1:8080/api/v1/orders?draftId=<draftId>"
+
+curl -sS -D - -H "Authorization: Bearer <accessToken>" \
+  -H 'Idempotency-Key: cancel-tomato-2' \
+  -X POST \
+  http://127.0.0.1:8080/api/v1/orders/<orderId>/cancel
+```
+
+供餐帖主用 `persona=seller` 的令牌完成交接：`POST /api/v1/orders/<orderId>/complete`，同样带 `Idempotency-Key`。交接清单是 `GET /api/v1/seller/orders`。待审住户建草稿返回 403 `MEMBER_PENDING`。匿名请求返回 401。
+
+Swagger UI：<http://127.0.0.1:8080/swagger-ui.html>。Authorize 只填令牌，不填 `Bearer` 前缀。公开分组 JSON：<http://127.0.0.1:8080/v3/api-docs/public-admin>。
+
+## 管理台
+
+演示账号 `demo-super`、`demo-ops`、`demo-viewer`，口令都是 `demo-local-only`，只在开发种子里存在。会话 Cookie 名 `NB_ADMIN_SESSION`，HttpOnly、SameSite=Lax。写请求再带由该 Cookie 派生的 `X-CSRF-Token`。先读 CSRF，登录后 Cookie 会轮换，要再读一次。HTTPS 部署设置 `APP_ADMIN_COOKIE_SECURE=true`；本地 HTTP 保持默认关闭。
+
+```sh
+curl -sS -c /tmp/nb-admin.txt http://127.0.0.1:8080/api/v1/admin/csrf
+curl -sS -b /tmp/nb-admin.txt -c /tmp/nb-admin.txt \
+  -H 'Content-Type: application/json' \
+  -H 'X-CSRF-Token: <token>' \
+  -d '{"username":"demo-viewer","password":"demo-local-only"}' \
+  http://127.0.0.1:8080/api/v1/admin/session
+curl -sS -b /tmp/nb-admin.txt \
+  'http://127.0.0.1:8080/api/v1/admin/metrics?from=2026-12-02&to=2026-12-03'
+```
+
+观察员可以看看板，查看订单返回 403 `FORBIDDEN`。运营员可以审住户、处置帖子和留言、登记交接。超级管理员才能改账号、功能开关、字典和审计。改角色或停用会在同一事务里作废该账号的旧会话。`booking` 关闭后不能新建草稿或首次确认，已有订单仍可查询和由管理台完成。看板的 `from` 含当天、`to` 不含结束日；统计截至 `asOf` 包含恰好等于该时刻的订单、草稿和事件。
+
+浏览器联调打开 <http://127.0.0.1:8080/admin.html>。打开和刷新只恢复当前会话，并按角色读取该角色可见的列表。退出或更换账号会清空已展示的住户、订单、账号、审计和操作记录。观察员只看看板和埋点，不显示管理按钮，也不请求订单等受限接口。近 7 天和近 30 天按服务端 `asOf` 的北京时间计算，看板和埋点使用同一次选择的区间。转化率和引用率在分母为零时显示无数据。登记交接使用页面上选中的订单和版本。撤权从已通过住户中选择。审计列出操作者、对象、原因和时间。生产配置没有这个地址。
+
+契约比对需要 PyYAML：
+
+```sh
+python3 Requirement/harness/verify-b01-openapi.py idea-app/target/b01-public-admin.json
+```
+
+集成测试会把运行中的公开分组写到 `idea-app/target/b01-public-admin.json`。
+
+## I01 智能客服
+
+`IntelligentServiceIT` 启动嵌入式 PostgreSQL 16.9、本模块和 `ai-agent/.venv` 里的 Python 3.12。Python 使用 `AGENT_MODE=java`、`LLM_PROVIDER=mock`。Java 业务时钟和种子固定在当天上海时间 12:00，委托令牌仍用系统时间。单独复跑：
+
+```sh
+export JAVA_HOME="/Applications/IntelliJ IDEA.app/Contents/jbr/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
+cd idea-app
+./mvnw -B -Dit.test=IntelligentServiceIT verify
+```
+
+2026-12-03 01:14，仓库根目录的 `sh Requirement/harness/verify-backend.sh all` 通过：小程序 29 项，Java 32 项（B01 8、B02 7、B03 8、I01 9）。本机默认 PATH 没有 Node，该次把 Node.js 22.23.4 放进 PATH 后再执行脚本。未配置已授权的真实模型，真实模型轮次记为待验。脱敏样例和追踪号在 `Requirement/协同/I01-智能客服与下单-Java联调.md`。
+
+## 测试
+
+在仓库根目录：
+
+```sh
+sh Requirement/harness/verify-backend.sh all
+```
+
+`baseline` 跑小程序既有用例。`backend` 用 Failsafe 跑 `BackendFoundationIT` 的六项：迁移、就绪探针随数据库断开与恢复、已审核餐食、未登录/待审/撤权、Swagger 契约、生产配置隐藏文档和演示令牌。同一轮还会跑 `OrderTransactionIT`、`AdminOperationsIT` 和 `IntelligentServiceIT`。订单测试覆盖两份 3600 分、同键去重、最后一份并发、取消只返库一次、改价、截单、下架和预订开关。管理测试覆盖三类角色、CSRF、看板对账、客户端事件、管理台完成与并发、住户审核、匿名留言、历史原因、旧会话失效、功能开关、知识索引失败与撤回、取餐字典和跨小区 404。测试使用嵌入式 PostgreSQL，不依赖本机 Docker。

@@ -13,6 +13,30 @@
         <text wx:if="{{post.day}}" class="meta">{{post.day}} 供应</text>
       </view>
       <view class="post-body" selectable="true">{{post.body}}</view>
+      <view wx:if="{{post.category === 'meal'}}" class="meal-help">
+        <button class="chat-entry chat-entry-detail" bindtap="askMeal">
+          <view class="chat-entry-mark">问</view>
+          <view class="chat-entry-copy">
+            <text class="chat-entry-title">问问这份餐食</text>
+            <text class="chat-entry-sub">{{sample ? '演示数据 · 带着这份餐食去问小帮手' : '带着这份餐食去问小帮手'}}</text>
+          </view>
+          <text class="chat-entry-arrow">›</text>
+        </button>
+        <view class="heading">手动预订</view>
+        <view class="meta">{{sample ? '演示数据。生成草稿不会连接服务器，确认时会写明这是演示订单。' : '直接向 Java 建草稿，不经过客服。草稿不扣库存，点确认才提交。'}}</view>
+        <view class="choice-row">
+          <button size="mini" class="chip {{bookSlot === 'lunch' ? 'selected' : ''}}" data-slot="lunch" bindtap="pickSlot">午餐</button>
+          <button size="mini" class="chip {{bookSlot === 'dinner' ? 'selected' : ''}}" data-slot="dinner" bindtap="pickSlot">晚餐</button>
+        </view>
+        <view class="between">
+          <text>份数 {{bookQty}}</text>
+          <view class="row">
+            <button size="mini" class="compact" data-delta="-1" bindtap="changeQty">－</button>
+            <button size="mini" class="compact" data-delta="1" bindtap="changeQty">＋</button>
+          </view>
+        </view>
+        <button class="primary" disabled="{{saving}}" bindtap="bookManual">生成预订草稿</button>
+      </view>
       <view wx:if="{{post.photoCount}}" class="photo-grid">
         <image wx:for="{{post.thumbnails}}" wx:key="index" class="thumb" mode="aspectFill"
           src="data:image/jpeg;base64,{{item.thumb}}" data-index="{{index}}" bindtap="openPhoto"/>

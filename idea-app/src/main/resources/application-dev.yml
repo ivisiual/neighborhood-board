@@ -1,0 +1,16 @@
+springdoc:
+  override-with-generic-response: false
+  api-docs:
+    enabled: true
+    version: openapi_3_0
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+
+app:
+  seed:
+    enabled: true
+  dev-session:
+    enabled: true
+  security:
+    session-key: ${APP_SECURITY_SESSION_KEY:dev-only-not-for-production}

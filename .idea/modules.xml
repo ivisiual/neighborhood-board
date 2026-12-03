@@ -2,9 +2,8 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/idea-app/idea-app.iml" filepath="$PROJECT_DIR$/idea-app/idea-app.iml" />
-      <module fileurl="file://$PROJECT_DIR$/wechat-miniprogram/wechat-miniprogram.iml" filepath="$PROJECT_DIR$/wechat-miniprogram/wechat-miniprogram.iml" />
       <module fileurl="file://$PROJECT_DIR$/ai-agent/ai-agent.iml" filepath="$PROJECT_DIR$/ai-agent/ai-agent.iml" />
+      <module fileurl="file://$PROJECT_DIR$/wechat-miniprogram/wechat-miniprogram.iml" filepath="$PROJECT_DIR$/wechat-miniprogram/wechat-miniprogram.iml" />
     </modules>
   </component>
 </project>

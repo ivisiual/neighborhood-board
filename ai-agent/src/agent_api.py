@@ -176,7 +176,7 @@ def secret(name):
     return value
 
 
-def create_app():
+def create_app(*, flow_for_turn=None):
     mode = os.environ.get("AGENT_MODE")
     if mode not in {"demo", "java"}:
         raise ValueError("Set AGENT_MODE explicitly to demo or java.")
@@ -204,7 +204,12 @@ def create_app():
         raise ValueError("Unknown AGENT_KNOWLEDGE_BACKEND")
     if mode == "demo":
         seed_demo(kb, "demo")
-    graph = build_flow(planner_from_env())
+    if flow_for_turn is None:
+        graph = build_flow(planner_from_env())
+
+        def flow_for_turn():
+            return graph
+
     @asynccontextmanager
     async def lifespan(app):
         try:
@@ -266,7 +271,7 @@ def create_app():
                 confirmations.observed(scope, body.draftId, bool(orders))
                 answer = reply("orders", "已查到本人订单。" if orders else "尚未查到该草稿的订单。", orders=orders)
             else:
-                result = graph.invoke({"text": body.text, "memory": memory, "context": ctx})
+                result = flow_for_turn().invoke({"text": body.text, "memory": memory, "context": ctx})
                 memory, answer = result["memory"], result["reply"]
             if answer["kind"] == "draft":
                 confirmations.wait(scope, answer["draft"]["draftId"])

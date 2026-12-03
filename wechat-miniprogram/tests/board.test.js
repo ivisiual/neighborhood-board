@@ -768,3 +768,218 @@ test('邀请仍需审核，统计覆盖历史数据和截止边界，写入埋�
   await call('admin','hide',{id});
   assert.equal((await call('admin','stats')).visiblePosts,0);
 });
+
+test('邻里小帮手从大厅和餐食详情进入，演示对话给出 36 元草稿且确认写明演示订单', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '../miniprogram');
+  const app = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
+  assert.ok(app.pages.includes('pages/chat/index'));
+  assert.match(fs.readFileSync(path.join(root, 'pages/board/index.wxml'), 'utf8'), /邻里小帮手/);
+  assert.match(fs.readFileSync(path.join(root, 'pages/detail/index.wxml'), 'utf8'), /问问这份餐食/);
+  assert.match(fs.readFileSync(path.join(root, 'pages/chat/index.wxml'), 'utf8'), /确认提交订单/);
+  const model = require('../miniprogram/chat-model');
+  const session = model.blankSession();
+  const first = model.outgoing(session, '今晚有什么饭');
+  const replay = model.outgoing(session, '今晚有什么饭');
+  assert.equal(first.messageId, replay.messageId);
+  assert.equal(first.conversationId, undefined);
+  const asked = model.demoReply(session, first.text);
+  assert.equal(model.demoReply(session, first.text), asked);
+  assert.equal(asked.offers[0].remainingQty, 7);
+  assert.equal(asked.offers[0].unitPriceFen, 1800);
+  const booked = model.outgoing(session, '番茄牛腩饭，晚餐两份');
+  assert.notEqual(booked.messageId, first.messageId);
+  const draftReply = model.demoReply(session, booked.text);
+  assert.equal(draftReply.draft.qty, 2);
+  assert.equal(draftReply.draft.totalFen, 3600);
+  assert.equal(draftReply.draft.unitPriceFen, 1800);
+  assert.equal(model.present(draftReply).draft.priceLine, '18 元 × 2');
+  assert.equal(model.present(draftReply).draft.totalLine, '合计 36 元');
+  assert.equal(model.demoReply(session, booked.text).draft.draftId, draftReply.draft.draftId);
+  const config = require('../miniprogram/config');
+  const java = require('../miniprogram/java-client');
+  const env = config.env;
+  let page, route, requests = 0;
+  global.wx = {
+    getDeviceInfo: () => ({ platform: 'devtools' }),
+    navigateTo: ({ url }) => { route = url; },
+    showToast() {},
+    setNavigationBarTitle() {},
+    pageScrollTo() {}
+  };
+  global.Page = options => {
+    page = { ...options, data: structuredClone(options.data), setData(patch) { Object.assign(this.data, patch); } };
+  };
+  const load = file => {
+    delete require.cache[require.resolve(file)];
+    require(file);
+    return page;
+  };
+  try {
+    config.env = '';
+    java.reset();
+    java.setTransport(() => { requests += 1; throw new Error('演示模式不应访问 Java'); });
+    const board = load('../miniprogram/pages/board/index');
+    board.onLoad({ sample: '1' });
+    board.openHelper();
+    assert.equal(route, '/pages/chat/index?sample=1');
+    const detail = load('../miniprogram/pages/detail/index');
+    detail.onLoad({ sample: '1', id: 'sample-meal' });
+    detail.setData({ post: { category: 'meal', title: '番茄牛腩饭', status: 'open' } });
+    detail.askMeal();
+    assert.match(route, /^\/pages\/chat\/index\?/);
+    assert.match(route, /sample=1/);
+    assert.match(decodeURIComponent(route), /番茄牛腩饭/);
+    model.consume();
+    await detail.bookManual();
+    assert.equal(requests, 0);
+    assert.match(route, /handoff=1/);
+    const chat = load('../miniprogram/pages/chat/index');
+    chat.onLoad({ sample: '1', handoff: '1' });
+    assert.equal(chat.data.mode, 'demo');
+    assert.equal(chat.data.turns[0].draft.source, 'manual');
+    assert.equal(chat.data.turns[0].draft.totalFen, 1800);
+    assert.match(chat.data.turns[0].text, /演示草稿/);
+    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
+    assert.match(chat.data.turns[0].order.demoNote, /演示订单/);
+    assert.equal(requests, 0);
+    chat.onLoad({ sample: '1' });
+    await chat.send('今晚有什么饭');
+    await chat.send('番茄牛腩饭，晚餐两份');
+    const card = chat.data.turns.find(turn => turn.draft);
+    assert.equal(card.draft.priceLine, '18 元 × 2');
+    assert.equal(card.draft.totalLine, '合计 36 元');
+    assert.equal(card.draft.stockNote, '草稿未扣库存');
+    assert.equal(chat.data.turns.some(turn => turn.order), false);
+    const index = chat.data.turns.indexOf(card);
+    await chat.submitOrder({ currentTarget: { dataset: { index: String(index) } } });
+    assert.match(chat.data.turns[index].order.demoNote, /演示订单/);
+    assert.equal(chat.data.turns[index].order.totalFen, 3600);
+    await chat.send('今晚有什么饭');
+    const again = chat.data.turns.filter(turn => turn.offers && turn.offers.length).pop();
+    assert.equal(again.offers[0].remainingQty, 7);
+    await chat.send('我的订单');
+    const listed = chat.data.turns.filter(turn => turn.orders && turn.orders.length).pop();
+    assert.equal(listed.orders.filter(order => order.orderId === chat.data.turns[index].order.orderId).length, 1);
+    await chat.send('怎么取餐');
+    const rule = chat.data.turns.filter(turn => turn.citations && turn.citations.length).pop();
+    const ruleIndex = chat.data.turns.indexOf(rule);
+    await chat.openCitation({ currentTarget: { dataset: { index: String(ruleIndex), cite: '0' } } });
+    assert.match(chat.data.turns[ruleIndex].citations[0].note, /演示原文/);
+    assert.match(chat.data.turns[ruleIndex].citations[0].body, /不要上门/);
+    chat.switchMode({ currentTarget: { dataset: { mode: 'real' } } });
+    assert.equal(chat.data.mode, 'real');
+    assert.equal(chat.data.turns.length, 0);
+  } finally {
+    config.env = env;
+    java.reset();
+    delete require.cache[require.resolve('../miniprogram/pages/board/index')];
+    delete require.cache[require.resolve('../miniprogram/pages/detail/index')];
+    delete require.cache[require.resolve('../miniprogram/pages/chat/index')];
+    delete global.Page;
+    delete global.wx;
+  }
+});
+
+test('真实服务失败保持真实模式，确认回包丢失后按原键和草稿只看到同一笔订单', async () => {
+  const model = require('../miniprogram/chat-model');
+  const java = require('../miniprogram/java-client');
+  const config = require('../miniprogram/config');
+  const env = config.env;
+  let page;
+  const calls = [];
+  const draft = model.demoDraft({ qty: 2, slot: 'dinner', draftId: '00000000-0000-4000-8000-000000000661' });
+  const order = {
+    draftId: draft.draftId, offerId: draft.offerId, title: draft.title, unitPriceFen: 1800,
+    serviceDate: draft.serviceDate, slot: 'dinner', qty: 2, totalFen: 3600, cutoffAt: draft.cutoffAt,
+    termsVersion: 1, source: 'agent', pickupNote: draft.pickupNote,
+    orderId: '00000000-0000-4000-8000-000000000662', status: 'SUBMITTED',
+    createdAt: '2026-12-03T12:00:00+08:00', version: 1
+  };
+  global.wx = { getDeviceInfo: () => ({ platform: 'devtools' }), showToast() {}, setNavigationBarTitle() {} };
+  global.Page = options => {
+    page = { ...options, data: structuredClone(options.data), setData(patch) { Object.assign(this.data, patch); } };
+  };
+  try {
+    config.env = '';
+    java.reset();
+    java.setTransport(async options => {
+      calls.push(options);
+      if (options.path === '/api/v1/dev/sessions')
+        return { body: { accessToken: 'dev-session', tokenType: 'Bearer', expiresAt: '2099-01-01T00:00:00+08:00' } };
+      if (options.path === '/api/v1/chat/messages')
+        throw Object.assign(new Error('真实服务连不上，请重试'), { code: 'NETWORK' });
+      if (options.path.endsWith('/confirm')) return { body: order };
+      if (options.path.startsWith('/api/v1/orders')) return { body: { items: [order], nextCursor: null } };
+      if (options.path === '/api/v1/order-drafts')
+        return { body: { ...draft, source: 'manual', qty: options.data.qty, slot: options.data.slot, totalFen: 1800 * options.data.qty } };
+      throw new Error('unexpected ' + options.path);
+    });
+    delete require.cache[require.resolve('../miniprogram/pages/chat/index')];
+    require('../miniprogram/pages/chat/index');
+    const chat = page;
+    chat.onLoad({});
+    assert.equal(chat.data.mode, 'real');
+    await chat.send('今晚有什么饭');
+    assert.equal(chat.data.mode, 'real');
+    assert.match(chat.data.error, /真实服务连不上/);
+    assert.equal(chat.data.turns.some(turn => turn.draft || (turn.offers && turn.offers.length)), false);
+    const messageId = chat.session.pending.messageId;
+    await chat.retry();
+    const sent = calls.filter(call => call.path === '/api/v1/chat/messages').map(call => call.data.messageId);
+    assert.deepEqual(sent, [messageId, messageId]);
+    assert.equal(chat.data.turns.filter(turn => turn.role === 'user').length, 1);
+    chat.setData({
+      dropResponse: true,
+      turns: [model.present({
+        conversationId: model.uuid(), messageId: model.uuid(), kind: 'draft', text: '请核对', citations: [], draft
+      })]
+    });
+    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
+    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
+    const keys = calls.filter(call => call.path.endsWith('/confirm')).map(call => call.header['Idempotency-Key']);
+    assert.equal(keys.length, 2);
+    assert.equal(keys[0], keys[1]);
+    assert.equal(chat.data.turns[0].order, undefined);
+    assert.match(chat.data.error, /未收到确认结果/);
+    await chat.lookupOrder({ currentTarget: { dataset: { index: '0' } } });
+    assert.equal(chat.data.turns[0].order.orderId, order.orderId);
+    assert.equal(chat.data.turns.filter(turn => turn.order).length, 1);
+    assert.equal(chat.data.turns[0].order.totalLine, '合计 36 元');
+    delete require.cache[require.resolve('../miniprogram/pages/detail/index')];
+    require('../miniprogram/pages/detail/index');
+    const detail = page;
+    detail.onLoad({ id: 'meal-1' });
+    const toasts = [];
+    global.wx.showToast = ({ title }) => { toasts.push(title); };
+    detail.setData({ sample: false, post: { category: 'meal', title: '番茄牛腩饭', status: 'open' }, bookSlot: 'dinner', bookQty: 1 });
+    let route = '';
+    global.wx.navigateTo = ({ url }) => { route = url; };
+    await detail.bookManual();
+    assert.equal(calls.filter(call => call.path === '/api/v1/order-drafts').length, 0);
+    assert.match(toasts.join('\n'), /没有供应编号/);
+    detail.setData({ post: { category: 'meal', title: '番茄牛腩饭', status: 'open', offerId: '00000000-0000-4000-8000-000000000301' } });
+    await detail.bookManual();
+    await detail.bookManual();
+    const draftKeys = calls.filter(call => call.path === '/api/v1/order-drafts').map(call => call.header['Idempotency-Key']);
+    assert.equal(draftKeys.length, 2);
+    assert.equal(draftKeys[0], draftKeys[1]);
+    assert.equal(calls.filter(call => call.path.endsWith('/confirm')).length, 2);
+    assert.match(route, /handoff=1/);
+    assert.doesNotMatch(route, /sample=1/);
+    chat.onLoad({ handoff: '1' });
+    assert.equal(chat.data.mode, 'real');
+    assert.equal(chat.data.turns[0].draft.source, 'manual');
+    assert.equal(chat.data.turns[0].draft.qty, 1);
+    assert.match(chat.data.turns[0].text, /没有扣库存/);
+    assert.equal(chat.data.turns[0].order, undefined);
+  } finally {
+    config.env = env;
+    java.reset();
+    delete require.cache[require.resolve('../miniprogram/pages/chat/index')];
+    delete require.cache[require.resolve('../miniprogram/pages/detail/index')];
+    delete global.Page;
+    delete global.wx;
+  }
+});

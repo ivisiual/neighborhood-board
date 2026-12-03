@@ -70,6 +70,7 @@ Page({
     return this.reload();
   },
   open(e) { wx.navigateTo({ url: '/pages/detail/index?id=' + e.currentTarget.dataset.id + (this.data.sample ? '&sample=1' : '') }); },
+  openHelper() { wx.navigateTo({ url: '/pages/chat/index' + (this.data.sample ? '?sample=1' : '') }); },
   compose() { wx.navigateTo({ url: '/pages/compose/index' }); },
   onShareAppMessage() {
     return { title: '邀请你加入邻里集', path: '/pages/gate/index?source=invite', imageUrl: '/assets/share.png' };

@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 from agent_api import create_app
@@ -30,6 +31,42 @@ class AgentHTTP(unittest.TestCase):
         if text is not None:
             body["text"] = text
         return self.client.post("/internal/v1/turns", headers=self.auth if headers is None else headers, json=body)
+
+    def test_local_model_file_takes_effect_on_next_turn(self):
+        from agent_cli import service_app
+
+        config = self.path / ".env"
+        file_settings = "LLM_PROVIDER=openai\nLLM_MODEL=file-model\nLLM_API_KEY="
+        config.write_text(file_settings)
+        del os.environ["LLM_PROVIDER"]  # setUp isolates os.environ from the machine.
+        calls = []
+
+        async def responses(client, url, *, headers, json):
+            calls.append((url, headers["Authorization"], json["model"], json["tool_choice"]["name"]))
+            return httpx.Response(200, request=httpx.Request("POST", url), json={"output": [{
+                "type": "function_call", "name": "classify_turn",
+                "arguments": '{"intent":"orders","qty":null,"slot":null}',
+            }]})
+
+        with patch("agent_cli.__file__", str(self.path / "src" / "agent_cli.py")), \
+                patch.object(httpx.AsyncClient, "post", responses):
+            with TestClient(service_app()) as self.client:
+                self.assertEqual(self.send("empty", "今晚有什么饭").json()["kind"], "offers")
+                config.write_text(file_settings + "fake-file-key")
+                self.assertEqual(self.send("filled", "今晚有什么饭").json()["kind"], "orders")
+                config.write_text(file_settings)
+                self.assertEqual(self.send("cleared", "今晚有什么饭").json()["kind"], "offers")
+
+            config.write_text(file_settings + "fake-file-key")
+            with patch.dict(os.environ, {"LLM_PROVIDER": "openai", "LLM_MODEL": "env-model",
+                                         "LLM_API_KEY": "fake-env-key"}), TestClient(service_app()) as self.client:
+                self.assertEqual(self.send("environment", "今晚有什么饭").json()["kind"], "orders")
+
+        endpoint = "https://api.openai.com/v1/responses"
+        self.assertEqual(calls, [
+            (endpoint, "Bearer fake-file-key", "file-model", "classify_turn"),
+            (endpoint, "Bearer fake-env-key", "env-model", "classify_turn"),
+        ])
 
     def test_restart_and_human_confirmation_boundary(self):
         self.assertEqual(self.send("m1","帮我订番茄牛腩饭").json()["kind"], "clarify")

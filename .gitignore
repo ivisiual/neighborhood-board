@@ -2,6 +2,7 @@
 /.idea/*
 !/.idea/modules.xml
 /out/
+/idea-app/target/
 node_modules/
 miniprogram_npm/
 project.private.config.json

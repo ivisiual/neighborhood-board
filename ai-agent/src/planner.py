@@ -203,9 +203,10 @@ class FunctionPlanner:
         return selection.index
 
 
-def planner_from_env():
-    provider = os.getenv("LLM_PROVIDER", "mock")
+def planner_from_env(settings=None):
+    settings = os.environ if settings is None else settings
+    provider = settings.get("LLM_PROVIDER", "mock")
     if provider == "mock":
         return MockPlanner()
-    return FunctionPlanner(provider, os.getenv("LLM_MODEL"), os.getenv("LLM_API_KEY"),
-                           float(os.getenv("LLM_TIMEOUT", "12")))
+    return FunctionPlanner(provider, settings.get("LLM_MODEL"), settings.get("LLM_API_KEY"),
+                           float(settings.get("LLM_TIMEOUT", "12")))

@@ -1,0 +1,11 @@
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+app:
+  seed:
+    enabled: false
+  dev-session:
+    enabled: false

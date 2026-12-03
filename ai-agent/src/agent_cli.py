@@ -4,6 +4,8 @@ import argparse
 import asyncio
 import os
 import secrets
+from functools import lru_cache
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
@@ -36,6 +38,35 @@ async def demo(directory):
             print()
 
 
+def service_app():
+    """The local serve command picks up saved model settings on the next text turn."""
+    from agent_api import create_app
+    from agentflow import build_flow
+    from dotenv import dotenv_values
+    from planner import planner_from_env
+
+    path = Path(__file__).resolve().parents[1] / ".env"
+    if "LLM_PROVIDER" in os.environ or not path.is_file():
+        return create_app()
+
+    @lru_cache(maxsize=1)
+    def compile_flow(provider, model, key, timeout):
+        settings = {"LLM_PROVIDER": provider, "LLM_MODEL": model, "LLM_API_KEY": key,
+                    "LLM_TIMEOUT": timeout}
+        return build_flow(planner_from_env(settings))
+
+    def current_flow():
+        settings = dotenv_values(path, interpolate=False)
+        provider = settings.get("LLM_PROVIDER") or "mock"
+        key = settings.get("LLM_API_KEY") or ""
+        if provider == "openai" and not key.strip():
+            provider = "mock"
+        return compile_flow(provider, settings.get("LLM_MODEL"), key.strip(),
+                            settings.get("LLM_TIMEOUT") or "12")
+
+    return create_app(flow_for_turn=current_flow)
+
+
 def main():
     parser = argparse.ArgumentParser(description="邻里集智能客服")
     parser.add_argument("command", nargs="?", choices=["demo", "serve"], default="demo")
@@ -43,7 +74,7 @@ def main():
     args = parser.parse_args()
     if args.command == "serve":
         import uvicorn
-        uvicorn.run("agent_api:create_app", factory=True, host="127.0.0.1", port=args.port)
+        uvicorn.run("agent_cli:service_app", factory=True, host="127.0.0.1", port=args.port)
     else:
         with TemporaryDirectory(prefix="neighborhood-agent-") as directory:
             asyncio.run(demo(directory))

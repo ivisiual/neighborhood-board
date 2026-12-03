@@ -1,5 +1,6 @@
 """LangGraph workflow for resident help, live lookups and booking drafts."""
 import re
+from collections.abc import Callable
 from time import monotonic
 from datetime import date, datetime, timedelta
 from typing import Any, TypedDict
@@ -35,14 +36,14 @@ def fallback():
     return outcome("fallback", "助手暂时无法取得依据。你可以查看规则原文、打开餐食列表或联系管理员。")
 
 
-def service_date(text, ctx):
+def service_date(text: str, ctx: Any) -> str | None:
     explicit = re.search(r"\b(\d{4}-\d{2}-\d{2})(?!\d)", text, re.ASCII)
     if explicit:
         try:
             return date.fromisoformat(explicit[1]).isoformat()
         except ValueError:
             return "invalid"
-    clock = getattr(ctx, "today", None)
+    clock: Callable[[], date] | None = getattr(ctx, "today", None)
     today = clock() if callable(clock) else datetime.now(ZoneInfo("Asia/Shanghai")).date()
     if any(word in text for word in ("明天", "明晚", "明早", "明日")):
         return (today + timedelta(days=1)).isoformat()
@@ -72,7 +73,7 @@ def selected_offer(text, rows, memory):
         return []
     # Keep a previous dish only while completing its slots. An unknown new dish
     # should produce a fresh choice rather than a draft for yesterday's selection.
-    if not re.fullmatch(r"(?:我要|就要|来|选|改成|要|那就|订)?[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共一 \-]+[吧呀。！!]?", text.strip()):
+    if not re.fullmatch(r"(?:我要|就要|来|选|改成|要|那就|订)?[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共 \-]+[吧呀。！!]?", text.strip()):
         return []
     return [row for row in rows if row["offerId"] == memory.get("offerId")]
 
@@ -88,7 +89,7 @@ def book(state):
     qty = explicit_qty if explicit_qty is not None else old.get("qty")
     slot = explicit_slot or old.get("slot")
     day = service_date(text, ctx) or old.get("date")
-    memory = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
+    memory: dict[str, Any] = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
     if qty is not None and not 1 <= qty <= 5:
         memory = {**old, **memory}
         memory.pop("qty", None)
@@ -132,7 +133,7 @@ def build_flow(planner=None):
         text = state["text"].strip()
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline")}
-        if re.search(r"(?:不要|不用|先不|不想)(?:再)?(?:预?订|下单|这)|^算了[。！!]?$|^取消(?:预订)?[。！!]?$", text):
+        if re.search(r"(?:不要|不用|先不|不想)再?(?:预?订|下单|这)|^算了[。！!]?$|^取消(?:预订)?[。！!]?$", text):
             return {"plan": Plan(intent="decline")}
         authoritative = authoritative_intent(text)
         if authoritative is not None:

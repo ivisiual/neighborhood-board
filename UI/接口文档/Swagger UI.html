@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: data:; font-src 'self' file: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>邻里集 · Swagger 接口文档</title>
+  <link rel="stylesheet" href="vendor/swagger-ui.css">
+  <style>
+    body {margin:0;background:#fafafa}
+    header {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;background:#14453e;color:#fff;padding:14px max(4vw,16px);font:16px/1.5 system-ui,sans-serif}
+    header strong {letter-spacing:.04em}header select {font:inherit;border-radius:4px;padding:4px 8px;margin-left:8px}
+    .swagger-ui .info {margin:26px 0}.swagger-ui .scheme-container {display:none}
+  </style>
+</head>
+<body>
+  <header><strong>邻里集 · 接口文档</strong><label>查看契约<select id="contract"><option value="public-admin">住户与运营后台</option><option value="internal">Java 与 Python 内部接口</option></select></label></header>
+  <main id="swagger-ui"></main>
+  <script src="vendor/swagger-ui-bundle.js"></script>
+  <script src="contracts.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

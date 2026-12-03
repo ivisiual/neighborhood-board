@@ -79,3 +79,13 @@ textarea {height:210rpx}
 .main-nav .nav-symbol {font-size:20px;line-height:1.1}
 .main-nav .nav-compose {min-height:44px;padding:8px 4px;border-radius:12px;background:#24533e;color:white;font-size:16px;font-weight:650}
 .pin-label {display:inline-block;vertical-align:middle;font-size:12px;line-height:1.5;margin-right:6px;padding:0 6px;border-radius:4px;background:#ffedc4;color:#724615}
+button.chat-entry {
+  display:flex;align-items:center;gap:10px;width:100%;margin:0 0 12px;padding:10px 12px;
+  text-align:left;background:#edf2e2;color:#1e352b;border:1px solid #cad4bc;border-radius:14px;line-height:1.4;
+}
+button.chat-entry-detail {margin-bottom:0}
+.chat-entry-mark {width:36px;height:36px;border-radius:11px;background:#275b40;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+.chat-entry-copy {flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.chat-entry-title {font-size:15px;font-weight:700;line-height:1.4}
+.chat-entry-sub {font-size:12px;line-height:1.45;color:#53644e}
+.chat-entry-arrow {font-size:22px;line-height:1;color:#47654c;flex:none}
