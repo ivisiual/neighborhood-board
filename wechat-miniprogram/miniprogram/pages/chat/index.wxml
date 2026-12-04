@@ -1,93 +1,114 @@
-<view class="chat-screen">
-  <scroll-view scroll-y class="chat-main" scroll-into-view="{{anchor}}">
-    <view class="chat-pad">
-      <view class="mode-banner {{mode}}">{{mode === 'demo' ? '演示数据' : '真实服务'}}</view>
-      <view class="meta mode-note">{{mode === 'demo' ? '这里的餐食、草稿和订单都只在本机。确认后会写明这是演示订单。' : '消息会发送到服务端。草稿不扣库存，只有点「确认提交订单」才会提交。'}}</view>
-      <view wx:if="{{canDemo}}" class="choice-row">
-        <button size="mini" class="chip {{mode === 'demo' ? 'selected' : ''}}" data-mode="demo" bindtap="switchMode">演示数据</button>
-        <button size="mini" class="chip {{mode === 'real' ? 'selected' : ''}}" data-mode="real" bindtap="switchMode">真实服务</button>
+<view class="chat-screen" style="{{keyboard ? 'padding-bottom:'+keyboard+'px' : ''}}">
+  <view class="toolbar">
+    <button wx:if="{{canDemo}}" class="session-tool" hover-class="pressed" bindtap="toggleTools" aria-expanded="{{toolsOpen}}"><text class="lamp {{mode}}"></text>{{mode==='demo'?'演示对话':'住户对话'}}<text class="chevron">{{toolsOpen?'⌃':'⌄'}}</text></button>
+    <text wx:else class="session-name"><text class="lamp real"></text>住户对话</text>
+    <view class="toolbar-actions">
+      <button wx:if="{{mode==='real'}}" class="tool" bindtap="openResident">住户服务</button>
+      <button wx:if="{{mode==='demo' || realStatus==='approved'}}" class="tool" disabled="{{sending}}" bindtap="quickOrders">我的订单</button>
+    </view>
+  </view>
+  <view wx:if="{{toolsOpen && canDemo}}" class="tools-panel">
+    <view class="switcher">
+      <button class="segment {{mode==='demo'?'active':''}}" data-mode="demo" disabled="{{saving}}" bindtap="switchMode">演示数据</button>
+      <button class="segment {{mode==='real'?'active':''}}" data-mode="real" disabled="{{saving}}" bindtap="switchMode">真实服务</button>
+    </view>
+    <view wx:if="{{mode==='real'}}" class="network-option"><text>测试确认回包丢失</text><switch checked="{{dropResponse}}" bindchange="toggleDrop" color="#275b40" /></view>
+  </view>
+
+  <scroll-view scroll-y class="chat-main" scroll-into-view="{{anchor}}" bindtouchmove="touchThread" bindscroll="scrollThread">
+    <view class="thread">
+      <view wx:if="{{mode==='real' && (realStatus!=='approved' || !canChat || !canBook)}}" class="access-state">
+        <text wx:if="{{!realStatus || realStatus==='loading'}}">正在查询住户资格…</text>
+        <text wx:elif="{{realStatus==='restricted'}}">住户审核通过后即可使用小帮手。</text>
+        <text wx:elif="{{realStatus==='error'}}">{{accessError || '暂时无法查询住户资格。'}}</text>
+        <block wx:else><text wx:if="{{!canChat}}">智能客服暂未开放。你仍可查看自己的订单。</text><text wx:if="{{!canBook}}">餐食预订已暂停。</text></block>
+        <button wx:if="{{realStatus==='error' || realStatus==='restricted'}}" class="pill-action" bindtap="refreshAccess">刷新服务状态</button>
       </view>
-      <button wx:if="{{mode === 'real'}}" size="mini" class="compact" bindtap="openResident">查看入区资格与餐食</button>
-      <block wx:if="{{mode === 'real'}}">
-        <view wx:if="{{realStatus === 'loading'}}" class="meta">正在查询住户资格…</view>
-        <view wx:if="{{realStatus === 'restricted'}}" class="meta">住户审核通过后可使用本页服务。</view>
-        <view wx:if="{{realStatus === 'approved' && !canChat}}" class="meta">智能客服暂未开放，你仍可查询自己的订单。</view>
-        <view wx:if="{{realStatus === 'approved' && !canBook}}" class="meta">餐食预订已暂停。</view>
-        <view wx:if="{{accessError}}" class="error">{{accessError}}</view>
-        <button wx:if="{{realStatus === 'error' || realStatus === 'restricted'}}" size="mini" class="compact" bindtap="refreshAccess">刷新服务状态</button>
-      </block>
-      <view wx:if="{{contextTitle}}" class="meta context-line">当前餐食 · {{contextTitle}}</view>
-      <view wx:if="{{!turns.length && (mode === 'demo' || canChat)}}" class="card">
-        <view class="heading">邻里小帮手</view>
-        <view class="muted">{{contextTitle ? '可以问问这份餐食，或直接说餐别和份数。' : '可以问小区规则，也可以找餐、预订。'}}</view>
-      </view>
-      <view wx:for="{{turns}}" wx:key="id" id="turn-{{index}}" class="turn turn-{{item.role}}">
-        <text class="speaker">{{item.role === 'user' ? '我' : '邻里小帮手'}}</text>
-        <view class="bubble">{{item.text}}</view>
-        <view wx:if="{{item.role === 'assistant'}}">
-          <view wx:for="{{item.citations}}" wx:for-item="cite" wx:for-index="citeIndex" wx:key="key" class="cite">
-            <button size="mini" class="compact" data-index="{{index}}" data-cite="{{citeIndex}}" bindtap="openCitation">{{cite.opened ? '收起原文' : '查看来源'}} · {{cite.title}}</button>
-            <view wx:if="{{cite.opened}}" class="body">{{cite.note}} {{cite.section}}：{{cite.body || cite.quote}}</view>
-          </view>
-          <view wx:for="{{item.offers}}" wx:for-item="offer" wx:key="offerId" class="chat-card">
-            <view class="chat-card-head"><text class="chat-card-title">{{offer.title}}</text><text>{{offer.unitLabel}} / 份</text></view>
-            <view class="meta">{{offer.serviceDate}} · {{offer.slotText}} · {{offer.remainText}}</view>
-            <view class="meta">{{offer.pickupNote}} · {{offer.cutoffAt}} 截单</view>
-            <button wx:if="{{mode === 'demo' || (canBook && canChat)}}" size="mini" class="compact" data-text="{{offer.bookText}}" bindtap="send">就订这个</button>
-          </view>
-          <view wx:if="{{item.draft}}" class="chat-card">
-            <view class="chat-card-head"><text class="chat-card-title">{{item.draft.title}}</text><text>{{item.draft.sourceLabel}}</text></view>
-            <view class="meta">{{item.draft.whenLabel}} · {{item.draft.slotLabel}} · {{item.draft.qty}} 份</view>
-            <view class="meta">{{item.draft.pickupNote}}</view>
-            <view class="meta">{{item.draft.priceLine}}</view>
-            <view class="chat-total"><text>合计 · 线下结算</text><text class="chat-total-strong">{{item.draft.totalLine}}</text></view>
-            <view class="meta">{{item.draft.stockNote}} · {{item.draft.expiresLabel}} 前有效</view>
-            <block wx:if="{{!item.order}}">
-              <button wx:if="{{mode === 'demo' || canBook}}" class="primary" data-index="{{index}}" disabled="{{saving}}" bindtap="submitOrder">确认提交订单</button>
-              <button size="mini" class="compact" data-index="{{index}}" bindtap="dropDraft">放弃草稿</button>
-            </block>
-            <view wx:if="{{recoverIndex === index}}" class="error">
-              {{error}}
-              <button size="mini" class="compact" data-index="{{index}}" disabled="{{saving}}" bindtap="submitOrder">重试确认</button>
-              <button size="mini" class="compact" data-index="{{index}}" disabled="{{saving}}" bindtap="lookupOrder">按草稿回查</button>
-            </view>
-          </view>
-          <view wx:if="{{item.order}}" class="chat-card">
-            <view class="chat-card-head"><text class="chat-card-title">{{item.order.title}}</text><text>{{item.order.statusLabel}}</text></view>
-            <view class="meta">{{item.order.slotLabel}} · {{item.order.priceLine}}</view>
-            <view class="chat-total"><text>订单合计</text><text class="chat-total-strong">{{item.order.totalLine}}</text></view>
-            <view class="meta">订单号 {{item.order.orderId}}</view>
-            <view wx:if="{{item.order.demoNote}}" class="demo-flag">{{item.order.demoNote}}</view>
-            <view wx:else class="real-flag">这笔订单来自真实服务。</view>
-          </view>
-          <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="orderId" class="chat-card">
-            <view class="chat-card-head"><text class="chat-card-title">{{order.title}}</text><text>{{order.statusLabel}}</text></view>
-            <view class="meta">{{order.slotLabel}} · {{order.priceLine}} · {{order.totalLine}}</view>
-            <view class="meta">订单号 {{order.orderId}}</view>
-            <view wx:if="{{order.demoNote}}" class="demo-flag">{{order.demoNote}}</view>
-          </view>
-          <view wx:if="{{item.actions.length && (mode === 'demo' || canChat)}}" class="quick">
-            <button wx:for="{{item.actions}}" wx:for-item="action" wx:key="id" size="mini" data-text="{{action.text}}" bindtap="send">{{action.label}}</button>
+      <block wx:if="{{mode==='demo' || realStatus==='approved'}}">
+      <view wx:if="{{!turns.length && (mode==='demo' || canChat)}}" class="welcome">
+        <view class="welcome-banner">
+          <image class="hero-art" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
+          <view class="hero-wash"></view>
+          <view class="welcome-copy">
+            <text class="welcome-title">{{contextTitle?'问问这份餐食':'今天想问什么？'}}</text>
+            <text class="welcome-desc">{{contextTitle || '查餐食、问小区规则，或看看自己的订单。'}}</text>
           </view>
         </view>
+        <view class="suggestions">
+          <button class="suggestion" hover-class="pressed" data-text="{{contextBook || '今晚有什么饭'}}" bindtap="send"><view class="suggestion-icon meal-icon">食</view><text>{{contextTitle?'了解这份餐食':'看看今晚有什么饭'}}</text><text class="arrow">›</text></button>
+          <button class="suggestion" hover-class="pressed" data-text="怎么取餐" bindtap="send"><view class="suggestion-icon rule-icon">问</view><text>去哪里取餐？</text><text class="arrow">›</text></button>
+        </view>
+        <view wx:if="{{mode==='demo'}}" class="local-note">演示订单仅保存在本次对话。</view>
       </view>
-      <view wx:if="{{error && recoverIndex < 0}}" class="error">{{error}}<button wx:if="{{canRetry && (mode === 'demo' || canChat)}}" size="mini" class="compact" bindtap="retry">重试</button></view>
-      <view id="thread-end" style="height:8px"></view>
+      <view wx:elif="{{contextTitle && turns.length}}" class="context">当前餐食 · {{contextTitle}}</view>
+
+      <view wx:for="{{turns}}" wx:key="id" class="turn {{item.role}}">
+        <view wx:if="{{item.role==='assistant'}}" class="byline"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>邻里小帮手</text></view>
+        <view class="bubble"><text selectable="true">{{item.text}}</text></view>
+        <block wx:if="{{item.role==='assistant'}}">
+          <view wx:for="{{item.citations}}" wx:for-item="cite" wx:for-index="ci" wx:key="key" class="citation">
+            <button class="citation-link" hover-class="pressed" data-index="{{index}}" data-cite="{{ci}}" aria-expanded="{{cite.opened}}" bindtap="openCitation">
+              <text>{{cite.loading?'正在读取':cite.problem || (cite.opened?'收起原文':'查看原文')}} · {{cite.title}}</text><text>{{cite.opened?'⌃':'⌄'}}</text>
+            </button>
+            <view wx:if="{{cite.opened}}" class="quote"><text wx:if="{{!cite.missing}}" class="caption">{{cite.note}} · 第 {{cite.version}} 版 · {{cite.section}}</text><text selectable="true">{{cite.body}}</text></view>
+          </view>
+          <view wx:for="{{item.offers}}" wx:for-index="oi" wx:for-item="offer" wx:key="offerId" class="meal-card">
+            <view class="card-top"><text class="card-title">{{offer.title}}</text><text class="price">{{offer.unitLabel}}<text class="unit"> / 份</text></text></view>
+            <view class="meal-meta">{{offer.serviceDate}} · {{offer.slotText}} · {{offer.remainText}}</view>
+            <view wx:if="{{offer.pickupNote}}" class="pickup">{{offer.pickupNote}}</view>
+            <view wx:if="{{offer.cutoffLabel}}" class="caption">{{offer.cutoffLabel}} 截单</view>
+            <block wx:if="{{mode==='demo' || (canChat && canBook)}}">
+            <view wx:if="{{booking && booking.index===index && booking.id===offer.offerId}}" class="selection">
+              <view class="field-line"><text>餐别</text><view class="slots"><button wx:for="{{offer.choices}}" wx:for-item="choice" wx:key="slot" class="slot {{booking.slot===choice.slot?'active':''}}" data-slot="{{choice.slot}}" disabled="{{saving}}" bindtap="chooseSlot">{{choice.label}}</button></view></view>
+              <view class="field-line"><text>份数</text><view class="stepper"><button aria-label="减少一份" disabled="{{saving || booking.qty<=1}}" data-delta="-1" bindtap="stepQty">−</button><text>{{booking.qty}}</text><button aria-label="增加一份" disabled="{{saving || booking.qty>=booking.max}}" data-delta="1" bindtap="stepQty">＋</button></view></view>
+              <view class="card-actions"><button class="quiet" disabled="{{saving}}" bindtap="closeBooking">收起</button><button class="cta" disabled="{{!booking.slot || sending || saving}}" bindtap="requestDraft">生成预订草稿</button></view>
+            </view>
+            <button wx:else class="offer-button" disabled="{{saving || sending || !offer.remainingQty || !offer.choices.length}}" data-index="{{index}}" data-id="{{offer.offerId}}" bindtap="startBooking">{{offer.remainingQty?'选餐别和份数':'已订完'}}</button>
+            </block>
+          </view>
+          <view wx:if="{{item.draft && !item.order}}" class="meal-card ticket">
+            <view class="ticket-state"><text class="ticket-dot"></text>{{item.recovery?'待核对确认结果':'待你确认'}} · {{item.draft.sourceLabel}}</view>
+            <view class="card-title">{{item.draft.title}}</view>
+            <view class="meal-meta">{{item.draft.whenLabel}} · {{item.draft.slotLabel}} · {{item.draft.qty}} 份</view>
+            <view class="pickup">{{item.draft.pickupNote}}</view>
+            <view class="caption">截单 {{item.draft.cutoffLabel}}</view>
+            <view class="total"><view><text class="caption">{{item.draft.priceLine}}</text><text class="caption">线下结算</text></view><text class="amount">{{item.draft.totalLine}}</text></view>
+            <view wx:if="{{!item.recovery}}" class="caption">{{item.draft.expiresLabel}} 前有效 · 草稿未扣库存</view>
+            <view wx:else class="problem" role="alert">{{item.recovery}}</view>
+            <view class="card-actions"><button wx:if="{{!item.recovery}}" class="quiet" disabled="{{saving}}" data-index="{{index}}" bindtap="dropDraft">放弃草稿</button>
+              <button wx:else class="quiet" disabled="{{saving}}" data-index="{{index}}" bindtap="lookupOrder">查确认结果</button>
+              <button wx:if="{{mode==='demo' || canBook || item.recovery}}" class="cta" data-index="{{index}}" disabled="{{saving}}" bindtap="submitOrder">{{item.recovery?'重试确认':'确认提交订单'}}</button></view>
+          </view>
+          <view wx:if="{{item.order}}" class="meal-card receipt">
+            <view class="ticket-state">✓ {{item.order.statusLabel}}{{item.order.demo?' · 演示订单':''}}</view>
+            <view class="card-top"><text class="card-title">{{item.order.title}}</text><text class="price">{{item.order.totalLine}}</text></view>
+            <view class="meal-meta">{{item.order.serviceDate}} · {{item.order.slotLabel}} · {{item.order.qty}} 份</view>
+            <view class="pickup">{{item.order.pickupNote}}</view><text selectable="true" class="caption">订单号 {{item.order.orderId}}</text>
+            <view wx:if="{{item.order.demoNote}}" class="caption">{{item.order.demoNote}}</view>
+          </view>
+          <view wx:for="{{item.orders}}" wx:for-item="order" wx:key="orderId" class="meal-card receipt">
+            <view class="ticket-state">{{order.statusLabel}}{{order.demo?' · 演示订单':''}}</view>
+            <view class="card-top"><text class="card-title">{{order.title}}</text><text class="price">{{order.totalLine}}</text></view>
+            <view class="meal-meta">{{order.serviceDate}} · {{order.slotLabel}} · {{order.qty}} 份</view><view class="pickup">{{order.pickupNote}}</view>
+            <text selectable="true" class="caption">订单号 {{order.orderId}}</text>
+          </view>
+          <view wx:if="{{item.actions.length && (mode==='demo' || canChat)}}" class="fallback-actions"><button wx:for="{{item.actions}}" wx:for-item="action" wx:key="id" class="pill-action" data-action="{{action.id}}" data-text="{{action.text}}" disabled="{{sending}}" bindtap="fallbackAction">{{action.label}}</button></view>
+        </block>
+      </view>
+      <view wx:if="{{sending}}" class="pending" role="status"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>正在回复</text><text class="dots">···</text></view>
+      <view wx:if="{{error && recoverIndex<0}}" class="problem" role="alert"><text>{{error}}</text>
+        <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" data-keep="1" bindtap="retry">重试</button><button wx:if="{{mode==='real'}}" class="pill-action" bindtap="openResident">手动预订</button></view>
+      </view>
+      </block>
+      <view id="tail-a" class="tail"></view><view id="tail-b" class="tail"></view>
     </view>
   </scroll-view>
-  <view class="composer">
-    <view class="quick">
-      <button wx:if="{{mode === 'demo' || canChat}}" size="mini" data-text="今晚有什么饭" bindtap="send">今晚有什么饭</button>
-      <button wx:if="{{mode === 'demo' || (canBook && canChat)}}" size="mini" data-text="番茄牛腩饭，晚餐两份" bindtap="send">晚餐两份</button>
-      <button wx:if="{{mode === 'demo' || canChat}}" size="mini" data-text="怎么取餐" bindtap="send">怎么取餐</button>
-      <button wx:if="{{mode === 'demo' || realStatus === 'approved'}}" size="mini" data-action="orders" bindtap="quickOrders">我的订单</button>
-      <button wx:if="{{contextBook && (mode === 'demo' || (canBook && canChat))}}" size="mini" data-text="{{contextBook}}" bindtap="send">问问这份餐食</button>
+  <view wx:if="{{mode==='demo' || canChat || (realStatus==='approved' && unseen)}}" class="dock {{keyboard?'keyboard-up':''}}">
+    <button wx:if="{{unseen}}" class="jump" bindtap="jumpLatest">↓ 最新消息</button>
+    <view wx:if="{{turns.length && !keyboard && (mode==='demo' || canChat)}}" class="shortcuts"><button class="pill-action" data-text="{{contextBook || '今晚有什么饭'}}" disabled="{{sending}}" bindtap="send">{{contextTitle?'问这份餐食':'查餐食'}}</button><button class="pill-action" data-text="怎么取餐" disabled="{{sending}}" bindtap="send">问取餐</button></view>
+    <view wx:if="{{mode==='demo' || canChat}}" class="input-shell">
+      <textarea auto-height fixed maxlength="2000" placeholder="发消息给邻里小帮手…" placeholder-class="placeholder" value="{{draft}}" show-confirm-bar="{{false}}" adjust-position="{{false}}" confirm-type="send" bindkeyboardheightchange="keyboardChange" bindinput="edit" bindconfirm="send"/>
+      <button class="send" aria-label="发送消息" hover-class="pressed" disabled="{{sending || !canSend}}" bindtap="send">↑</button>
     </view>
-    <view class="composer-row" wx:if="{{mode === 'demo' || canChat}}">
-      <input maxlength="2000" placeholder="问问邻里小帮手…" value="{{draft}}" bindinput="edit" confirm-type="send" bindconfirm="send" disabled="{{sending}}"/>
-      <button class="primary" disabled="{{sending || !draft}}" bindtap="send">发送</button>
-    </view>
-    <button wx:if="{{mode === 'real'}}" size="mini" class="compact drop-toggle" bindtap="toggleDrop">{{dropResponse ? '模拟回包丢失：开' : '模拟回包丢失：关'}}</button>
-    <view wx:if="{{mode === 'real'}}" class="meta">打开后，确认请求仍会发往 Java，页面先不展示回包。再用原确认键或按草稿回查。</view>
   </view>
 </view>

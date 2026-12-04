@@ -4,6 +4,13 @@ const { stage, yuan, slotLabel, uuid } = require('../../chat-model');
 const labels = { new: '申请加入小区', pending: '入区申请待审核', approved: '已通过住户审核',
   rejected: '请重新提交入区申请', revoked: '住户资格已撤销' };
 
+// 接口的截单时间带时区。所有住户都按北京时间核对截单，不受设备时区影响。
+function cutoffLabel(timestamp) {
+  const instant = Date.parse(timestamp);
+  if (!Number.isFinite(instant)) return '';
+  return new Date(instant + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
 Page({
   data: {
     status: 'loading', title: '正在查询住户资格', nickname: '', building: '', error: '', busy: false,
@@ -82,7 +89,10 @@ Page({
   async loadOffers(cursor) {
     const result = await this.reader.listOffers(cursor, this.data.serviceDate);
     if (this.closed) return;
-    const batch = result.items.map(item => ({ ...item, price: yuan(item.unitPriceFen), slotNames: item.slots.map(slotLabel).join('、') }));
+    const batch = result.items.map(item => ({
+      ...item, price: yuan(item.unitPriceFen), slotNames: item.slots.map(slotLabel).join('、'),
+      cutoffLabel: cutoffLabel(item.cutoffAt)
+    }));
     this.setData({ offers: cursor ? this.data.offers.concat(batch) : batch, next: result.nextCursor || '' });
   },
   async selectDate(event) {

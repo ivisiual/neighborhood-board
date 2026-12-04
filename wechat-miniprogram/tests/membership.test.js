@@ -100,7 +100,8 @@ test('登录失败保留重试入口，不使用开发身份', async t => {
 const tap = dataset => ({ currentTarget: { dataset } });
 const choose = value => ({ detail: { value } });
 const offer = (day, id) => ({ offerId: id, title: '测试餐食', unitPriceFen: 1850, remainingQty: 12,
-  serviceDate: day, slots: ['dinner'], pickupNote: '发布时的东门交接点' });
+  serviceDate: day, slots: ['dinner'], pickupNote: '发布时的东门交接点',
+  cutoffAt: day + 'T16:30:00+09:00' });
 
 test('指定未来供应日后保留过滤条件翻页，公共点改名不改已发布餐食', async t => {
   const paths = [];
@@ -114,7 +115,7 @@ test('指定未来供应日后保留过滤条件翻页，公共点改名不改�
     if (req.path.endsWith('/me')) return { body: { status: 'approved', allowedActions: actions } };
     if (req.path === root) return { body: { items: [offer('2026-12-04', 'today')], nextCursor: 'other' } };
     if (req.path === root + '?serviceDate=2026-12-11') return { body: { items: [offer('2026-12-11','a')], nextCursor: 'a+b' } };
-    if (req.path === root + '?serviceDate=2026-12-11&cursor=a%2Bb') return { body: { items: [offer('2026-12-11','b')], nextCursor: null } };
+    if (req.path === root + '?serviceDate=2026-12-11&cursor=a%2Bb') return { body: { items: [{ ...offer('2026-12-11','b'), cutoffAt:'2026-12-10T23:15:00Z' }], nextCursor: null } };
     if (req.path === pickup) return { body: { items: [{ code:'east', label:point }], nextCursor:'x/y' } };
     if (req.path === pickup + '?cursor=x%2Fy') return { body: { items:[{ code:'west', label:'西门' }], nextCursor:null } };
     assert.fail(req.path);
@@ -135,6 +136,7 @@ test('指定未来供应日后保留过滤条件翻页，公共点改名不改�
   assert.deepEqual(entry.data.offers.map(item => item.offerId), ['a','b']);
   assert.deepEqual(entry.data.offers.map(item => [item.serviceDate,item.slotNames,item.remainingQty]),
     [['2026-12-11','晚餐',12],['2026-12-11','晚餐',12]]);
+  assert.deepEqual(entry.data.offers.map(item => item.cutoffLabel), ['2026-12-11 15:30','2026-12-11 07:15']);
   entry.selectOffer(tap({id:'a'})); await entry.book(); assert.equal(entry.data.selected, null);
   entry.openChat(); entry.openOrders();
   assert.deepEqual(routes, ['/pages/chat/index', '/pages/chat/index?view=orders']);

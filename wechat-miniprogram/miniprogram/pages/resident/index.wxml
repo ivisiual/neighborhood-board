@@ -40,6 +40,7 @@
     <view wx:for="{{offers}}" wx:key="offerId" class="card">
       <view class="between"><text class="card-title">{{item.title}}</text><text class="price">{{item.price}} / 份</text></view>
       <view class="meta">{{item.serviceDate}} · {{item.slotNames}} · 余 {{item.remainingQty}} 份</view>
+      <view wx:if="{{item.cutoffLabel}}" class="meta">截单 {{item.cutoffLabel}}（北京时间）</view>
       <view class="meta">{{item.pickupNote}}</view>
       <block wx:if="{{canBook}}">
       <button wx:if="{{!selected || selected.offerId !== item.offerId}}" size="mini" class="compact" data-id="{{item.offerId}}" bindtap="selectOffer" disabled="{{busy}}">选择餐别和份数</button>
