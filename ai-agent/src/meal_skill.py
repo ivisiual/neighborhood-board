@@ -2,12 +2,14 @@
 
 import re
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import timedelta
 
 from capabilities import SKILL_ANCHORS, register_interceptor
 from dialogue import POLICY_OBJECT, REQUEST_BREAK, outcome, preserved, reply
-from menu_filters import MenuFilters, parse_menu_filters
+from menu_filters import MenuFilters, parse_menu_update
+from menu_scope import (
+    DAY_TOKEN, MORE, apply_scope, local_today, menu_detail, menu_scope_followup, service_date,
+)
 from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, Plan, authoritative_intent, meal_slot, quantity
 
 
@@ -30,13 +32,6 @@ BARE_BROWSE = re.compile(r"(?:我)?(?:(?:只(?:是)?|就)(?:想|要)?(?:先)?|�
 OTHER_BOOKING_OBJECT = r"(?:高铁票?|火车票?|车票|机票|飞机票|电影票|演出票|门票|票|航班|酒店|宾馆)"
 OBJECT_BEFORE_STOP = re.compile(OTHER_BOOKING_OBJECT + r"(?:的票)?(?:我|你|请|先|就|也|还是|这次|暂时)*$")
 OBJECT_AFTER_STOP = re.compile(r"^(?:这|那)?(?:[一二两三四五六七八九十0-9]+)?(?:趟|场|张|个|班|家)?(?:明天|今晚|今天|后天)?(?:的)?" + OTHER_BOOKING_OBJECT)
-# Longest first: 大后天 contains 后天. ISO dates and relative dates use the same day filter.
-DAY_WORDS = {
-    "前天": -2, "昨天": -1, "昨晚": -1, "今天": 0, "今日": 0, "今晚": 0, "今早": 0,
-    "明天": 1, "明日": 1, "明晚": 1, "明早": 1, "后天": 2, "大后天": 3,
-}
-DAY_TOKEN = re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|" +
-                       "|".join(sorted(DAY_WORDS, key=len, reverse=True)))
 # Allowed surrounding words for a resident replying to a menu with a named selection.
 # The actual title is matched literally against offers at execution, never stripped into keywords.
 CHOICE_PARTS = re.compile(
@@ -51,35 +46,6 @@ DISH_FILLER = re.compile(
 )
 SLOT_NAME = {"lunch": "午餐", "dinner": "晚餐"}
 ORDER_STATE = {"SUBMITTED": "已提交", "CANCELLED": "已取消", "COMPLETED": "已完成"}
-SCOPE_WORDS = re.compile(r"午餐|午饭|中午|晚餐|晚饭|晚上")
-
-
-def menu_scope_followup(text):
-    """A new meal slot/day on its own edits the current menu search."""
-    if not (DAY_TOKEN.search(text) or meal_slot(text)):
-        return False
-    rest = SCOPE_WORDS.sub("", DAY_TOKEN.sub("", text))
-    return re.fullmatch(r"(?:那|如果是|换成|改成|的话|的|呢|呀|[？?。!！\s])*", rest) is not None
-
-
-def local_today(ctx):
-    clock = getattr(ctx, "today", None)
-    return clock() if callable(clock) else datetime.now(ZoneInfo("Asia/Shanghai")).date()
-
-
-def service_date(text, ctx):
-    tokens = DAY_TOKEN.findall(text)
-    if not tokens:
-        return None
-    today = local_today(ctx)
-    try:
-        days = {today + timedelta(days=DAY_WORDS[token]) if token in DAY_WORDS else date.fromisoformat(token)
-                for token in tokens}
-    except (ValueError, OverflowError):
-        return "invalid"
-    if len(days) != 1:
-        return "invalid"
-    return days.pop().isoformat()
 
 
 def visible_offers(rows, slot, day):
@@ -245,23 +211,18 @@ def offers_turn(state, profile):
     text = state["text"]
     previous = state["memory"]
     memory = preserved(previous, profile)
-    day = service_date(text, state["context"])
-    if day == "invalid":
-        return outcome("clarify", "请指定一个有效的供餐日期。", memory)
-    requested = parse_menu_filters(text)
-    # A short date/meal-slot or budget refinement continues the last menu, including
-    # a search with zero matches. A fresh ordinary menu starts a new search.
+    update = parse_menu_update(text)
     old_filters = MenuFilters(**previous.get("menuFilters", {}))
-    detail = old_filters.active and not requested.active and (
+    more = bool(MORE.fullmatch(text) and "candidateIds" in previous)
+    referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
+    detail = referenced_detail or (old_filters.active and not update.active and (
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
-    )
-    continuing = requested.active or menu_scope_followup(text) or detail
-    scope = dict(previous.get("menuScope", {})) if continuing else {}
-    if day:
-        scope["date"] = day
-    if slot := meal_slot(text):
-        scope["slot"] = slot
-    filters = old_filters.updated(requested) if continuing else requested
+    ))
+    continuing = update.active or more or detail or menu_scope_followup(text)
+    scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
+    if scope is None:
+        return outcome("clarify", "想看哪一天、哪一餐？请告诉我一个有效的供餐日期和餐次。", previous)
+    filters = update.apply(old_filters) if continuing else MenuFilters()
     if (filters.active or old_filters.active) and not (detail and previous.get("booking")):
         # A new shortlist supersedes any unfinished choice; an existing quote
         # remains independently confirmable from its original card.
@@ -269,30 +230,46 @@ def offers_turn(state, profile):
     if scope:
         memory["menuScope"] = scope
     rows = visible_offers(state["context"].offers(), scope.get("slot"), scope.get("date"))
+    available = rows
     if filters.active:
         memory["menuFilters"] = asdict(filters)
-        available = rows
         rows = sorted((row for row in available if filters.matches(row)), key=lambda row: row["serviceDate"])
-        if detail:
-            rows = [row for row in rows if row["offerId"] in previous.get("candidateIds", ())]
-            if MENU_ORDINAL.search(text):
-                rows = selected_offer(text, rows, previous)
-        rows = rows[:10]
-        if not detail or not rows:
-            memory["candidateIds"] = [row["offerId"] for row in rows]
-            if detail and not rows:
-                return outcome("offers", "刚才的列表里找不到对应的可订菜品了，要再看看菜单吗？", memory, offers=[])
-            message = describe_recommendations(filters, rows, scope, local_today(state["context"]), available)
-            if not rows and old_filters.active and (filters.min_fen, filters.max_fen) != (old_filters.min_fen, old_filters.max_fen):
-                price = MenuFilters(min_fen=filters.min_fen, max_fen=filters.max_fen).describe()
+    if detail:
+        displayed = previous.get("candidateIds", ())
+        rows = [row for row in rows if row["offerId"] in displayed]
+        if MENU_ORDINAL.search(text) or any(title in text for title in previous.get("menuTitles", ())):
+            rows = selected_offer(text, rows, previous)
+        if not rows:
+            return outcome("offers", "刚才的列表里找不到对应的可订菜品了，要再看看菜单吗？",
+                           previous, offers=[])
+    if more:
+        # Keep stable IDs across pages even when an offer sells out or the live order changes.
+        seen = set(previous.get("menuSeen", ())) | set(previous["candidateIds"])
+        rows = [row for row in rows if row["offerId"] not in seen]
+        if not rows:
+            return outcome("offers", "符合刚才条件的菜已经看完了。想换个餐次或调整预算吗？",
+                           previous, offers=[])
+        memory["menuSeen"] = sorted(seen)
+    if filters.active and not detail:
+        shown = rows[:10]
+        memory["menuTitles"] = [row["title"] for row in shown]
+        memory["candidateIds"] = [row["offerId"] for row in shown]
+        message = describe_recommendations(filters, shown, scope, local_today(state["context"]), available)
+        if not shown and old_filters.active and (filters.min_fen, filters.max_fen) != (old_filters.min_fen, old_filters.max_fen):
+            price = MenuFilters(min_fen=filters.min_fen, max_fen=filters.max_fen).describe()
+            if price:
                 message = f"按每份{price}重新看过了。{message}"
-            return outcome("offers", message, memory, offers=rows)
+        return outcome("offers", message, memory, offers=shown)
     rows = rows[:10]
     if not rows:
         message = f"{scope['date']} 没有符合条件的可订餐食。" if scope.get("date") else "当前条件下没有可订餐食。"
         return outcome("offers", message, memory, offers=[])
+    if detail:
+        # An item inquiry does not make the other cards on the previous page unseen.
+        memory["menuSeen"] = sorted(set(previous.get("menuSeen", ())) | set(previous["candidateIds"]))
     message, shown = describe_offers(text, rows, previous)
     shown = shown[:10]
+    memory["menuTitles"] = [row["title"] for row in shown]
     memory["candidateIds"] = [row["offerId"] for row in shown]
     return outcome("offers", message, memory, offers=shown)
 

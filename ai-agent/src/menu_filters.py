@@ -13,13 +13,16 @@ _ZH = "零〇一二两三四五六七八九十百千"
 _NUMBER = rf"(?:[0-9]+(?:\.[0-9]{{1,2}})?|[{_ZH}]+(?:点{_DIGIT}{{1,2}})?)"
 # Colloquial amounts include 十五块五, 12元5角 and 12元05分.
 _AMOUNT = rf"{_NUMBER}(?:(?:块钱|块|元|圆)(?:{_DIGIT}{{1,2}}分|{_DIGIT}[角毛](?:{_DIGIT}分)?|{_DIGIT})?)?"
-_LEFT = rf"(?<![0-9.{_ZH}点])"
+_LEFT = rf"(?<![0-9.{_ZH}])(?<![{_ZH}0-9]点)"
 _RIGHT = rf"(?![0-9.{_ZH}点])"
 _RANGE = re.compile(rf"{_LEFT}(?P<low>{_AMOUNT})(?:到|至|[-~～—–])(?P<high>{_AMOUNT}){_RIGHT}")
+# Without a price subject these adjustments need a currency marker. “放宽到十八份”
+# changes a count, whereas “放宽到十八块” updates the previous menu price ceiling.
+_IMPLICIT_CEILING = ("放宽到", "放宽至", "提高到", "上调到", "调高到", "降低到", "调低到", "下调到", "降到", "提到")
 _CUES = {
-    "max": ("不要超过", "不要高于", "不能超过", "不能高于", "不超过", "不高于", "不多于", "至多", "最多", "最高", "上限", "预算", "<="),
+    "max": ("不要超过", "不要高于", "不能超过", "不能高于", "别超过", "别高于", "不超过", "不高于", "不多于", "至多", "最多", "最高", "上限", "预算", "<=", *_IMPLICIT_CEILING),
     "less": ("便宜于", "低于", "小于", "少于", "不到", "<"),
-    "min": ("不少于", "不低于", "不小于", "至少", "最低", "起步价", "下限", ">="),
+    "min": ("别低于", "不要低于", "不少于", "不低于", "不小于", "至少", "最低", "起步价", "下限", ">="),
     "more": ("超过", "高于", "多于", "大于", "贵于", ">"),
 }
 _SUFFIXES = {"max": ("以下", "以内", "封顶"), "min": ("以上", "起步", "起")}
@@ -33,7 +36,7 @@ def _alternatives(groups):
     return "|".join(re.escape(word) for word in words)
 
 
-_PREFIX = re.compile(rf"(?P<op>{_alternatives(_CUES)})(?:改成|改为|提高到|放宽到|调到|调整到|降到|为|是|在)?(?P<price>{_AMOUNT}){_RIGHT}")
+_PREFIX = re.compile(rf"(?P<op>{_alternatives(_CUES)})(?:整体改成|整体改为|重新改成|重新改为|换成|换为|调整为|改成|改为|改到|提高到|上调到|调高到|提到|放宽到|放宽至|调到|调整到|降低到|调低到|下调到|降到|为|是|在)?(?P<price>{_AMOUNT}){_RIGHT}")
 _SUFFIX = re.compile(rf"{_LEFT}(?P<price>{_AMOUNT})(?P<op>{_alternatives(_SUFFIXES)})")
 _OPERATORS = {word: key for table in (_CUES, _SUFFIXES) for key, words in table.items() for word in words}
 
@@ -72,7 +75,13 @@ def _fen(amount):
 
 
 _VEGAN = re.compile(r"纯素|全素|严格素食|不吃(?:任何)?动物(?:制品|食材)|\bvegan\b", re.I)
-_VEGETARIAN = re.compile(r"素菜|素食|吃素(?:菜|食|的|餐)?|素的|素餐|素一点|素一些|素[面饭]|(?:不吃|不要|不想吃|不能吃|别放)(?:荤(?:菜)?|肉(?:类)?)")
+# Excluding one named meat (牛肉, 肉丝, etc.) does not imply a vegetarian diet.
+_MEAT = r"(?:荤(?:菜|腥)?|肉(?:类)?(?:制品)?(?!末|沫|片|丝|馅|丸|丁|松|酱|肠|汤|骨|饼))"
+_VEGETARIAN = re.compile(
+    r"素菜|素食|吃素(?:菜|食|的|餐)?|素的|素餐|素一点|素一些|素[面饭]"
+    rf"|无{_MEAT}"
+    rf"|(?:不吃|不要|不想吃|不能吃|别放|不放|不加|不带|不含)(?:加|放|含|带)?(?:任何|一点)?{_MEAT}"
+)
 _DENIED_DIET = re.compile(r"(?:不想|不爱|不喜欢|不要|不需要|不打算|不是|不|别)(?:吃|要)?$")
 # A positive ingredient or label is necessary. Familiar but ambiguous names
 # such as 扬州炒饭、麻婆豆腐 and 三鲜饺子 do not establish the ingredients.
@@ -137,20 +146,80 @@ class MenuFilters:
         return "、".join(labels)
 
 
+@dataclass(frozen=True)
+class MenuUpdate:
+    """A resident can keep, change or explicitly remove each preference.
+
+    MenuFilters holds the effective values. This patch records what the resident
+    actually said so that an omitted limit is distinguishable from a cleared one.
+    """
+    values: MenuFilters
+    clear_price: bool = False
+    clear_diet: bool = False
+    keep: bool = False
+
+    @property
+    def active(self):
+        return self.values.active or self.clear_price or self.clear_diet or self.keep
+
+    def apply(self, previous: MenuFilters) -> MenuFilters:
+        low = None if self.clear_price else previous.min_fen
+        high = None if self.clear_price else previous.max_fen
+        diet = None if self.clear_diet else previous.diet
+        values = self.values
+        return MenuFilters(low if values.min_fen is None else values.min_fen,
+                           high if values.max_fen is None else values.max_fen,
+                           diet if values.diet is None else values.diet)
+
+
+# Only phrases with an explicit subject can erase a remembered preference.
+# A bare “都行” could concern the price, diet, meal slot or date.
+_PRICE_SUBJECT = r"(?:预算|价位|价格|价钱|金额)"
+_CLEAR_PRICE = re.compile(
+    rf"{_PRICE_SUBJECT}(?:也|就|都)?(?:不(?:限(?:制)?|设限)|随意|无所谓|随便)"
+    rf"|(?:不限制|不限|不用限制|取消|去掉){_PRICE_SUBJECT}(?:限制)?"
+    r"|(?:不用|不必|不要)限价|多少钱(?:都|也)(?:行|可以)"
+)
+_CLEAR_DIET = re.compile(
+    r"(?:荤素|荤的(?:和|、)素的)(?:都|也)?(?:行|可以|随意|不限|无所谓|随便)"
+    r"|(?:不挑|不限(?:制)?|不分)荤素|(?:荤的|肉菜|有肉)(?:也|都)(?:行|可以|能吃)"
+    r"|(?:不(?:再)?(?:要求|限制)|不用(?:限定|限于))(?:纯素|全素|素食|素菜)"
+)
+_KEEP = re.compile(
+    rf"(?:{_PRICE_SUBJECT}|荤素(?:要求)?|饮食(?:要求)?|其他(?:条件)?)(?:不变|照旧|照原来)"
+    rf"|(?:还是|按|沿用)(?:刚才|之前|原来)的?{_PRICE_SUBJECT}"
+)
+_REPLACE_PRICE = re.compile(rf"{_PRICE_SUBJECT}(?:整体|重新)?(?:改成|改为|换成|换为|调整为)")
+
 # Only a complete follow-up may use an unqualified amount as its new budget.
 # “那20元呢” is useful with an open menu. “迟到罚20元吗” is a different task.
-_SHORT_AMOUNT = re.compile(rf"(?:那(?:就)?|改成|换成|调到)?(?P<price>{_AMOUNT})(?:的|呢|吧|吗|[。.!?！？])*$")
-_FOLLOWUP_WORDS = re.compile(r"(?:[,.，。!?！？、~～]|请问|我想要|我要|想要|要|想吃|想|我|请|就|那|再|还是|换成|改成|改为|调到|看看|看一下|有没有|有哪些|有什么|还有|有|好吃|推荐|预算|可以|行|呢|吗|吧|的|和|并且)*+")
+# The condition is discourse context only when it introduces an explicit amount
+# adjustment. “不行就去买电影票” remains a different request.
+_CONDITIONAL_ADJUSTMENT = re.compile(
+    r"^(?:那)?(?:如果|要是)?(?:实在)?(?:不行|不合适|没有合适的|找不到合适的)"
+    r"(?:的话)?[,，]?(?:那就|就)?"
+    rf"(?=(?:把)?(?:{_PRICE_SUBJECT}|上限|下限)?(?:{'|'.join(_IMPLICIT_CEILING)}|改成|换成|调到){_NUMBER})"
+)
+_SHORT_AMOUNT = re.compile(rf"(?:那(?:就)?|改成|换成|调到)?(?P<price>{_AMOUNT})(?:的)?(?:也(?:可以|行|能接受))?(?:呢|吧|吗|[。.!?！？])*$")
+_FOLLOWUP_WORDS = re.compile(r"(?:[,.，。!?！？、~～]|请问|把|稍微|我想要|我要|想要|只看|要|想吃|想|我|请|就|那|再|还是|换成|改成|改为|调到|看看|看一下|有没有|有哪些|有什么|还有|有|好吃|推荐|预算|每份|也|可以|行|呢|吗|吧|了|的|和|并且)*+")
 
 
 def _parse(text):
     text = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).replace("≤", "<=").replace("≥", ">=")
-    spans = []
+    # Keep the spans for routing short follow-ups, including a constraint that
+    # was superseded in this sentence (“15元以内，算了价格不限”).
+    clear_prices = list(_CLEAR_PRICE.finditer(text))
+    clear_diets = list(_CLEAR_DIET.finditer(text))
+    keeps = list(_KEEP.finditer(text))
+    spans = [m.span() for m in (*clear_prices, *clear_diets, *keeps)]
+    price_start = clear_prices[-1].end() if clear_prices else 0
+    diet_start = clear_diets[-1].end() if clear_diets else 0
     diet = None
     for name, pattern in (("vegan", _VEGAN), ("vegetarian", _VEGETARIAN)):
         for match in pattern.finditer(text):
             if not _DENIED_DIET.search(text[:match.start()]):
-                diet = diet or name
+                if match.start() >= diet_start:
+                    diet = diet or name
                 spans.append(match.span())
 
     lower, upper, ranges = [], [], []
@@ -159,8 +228,9 @@ def _parse(text):
             continue
         if _OTHER_UNITS.match(text[match.end():]):
             continue
-        lower.append(_fen(match["low"]))
-        upper.append(_fen(match["high"]))
+        if match.start() >= price_start:
+            lower.append(_fen(match["low"]))
+            upper.append(_fen(match["high"]))
         ranges.append(match.span())
     spans.extend(ranges)
     suffixes = list(_SUFFIX.finditer(text))
@@ -169,32 +239,44 @@ def _parse(text):
             continue
         if match["op"] == "预算" and any(match.span("price") == m.span("price") for m in suffixes):
             continue
-        if not _CURRENCY.search(match["price"]) and _OTHER_UNITS.match(text[match.end():]):
+        if not _CURRENCY.search(match["price"]):
+            if match["op"] in _IMPLICIT_CEILING or _OTHER_UNITS.match(text[match.end():]):
+                continue
+        spans.append(match.span())
+        if match.start() < price_start:
             continue
         op, value = _OPERATORS[match["op"]], _fen(match["price"])
         if op in ("max", "less"):
             upper.append(value - (op == "less"))
         else:
             lower.append(value + (op == "more"))
-        spans.append(match.span())
     if not lower and not upper:
         match = _SHORT_AMOUNT.fullmatch(text)
         if match and _CURRENCY.search(match["price"]):
             upper.append(_fen(match["price"]))
             spans.append(match.span())
     filters = MenuFilters(max(lower, default=None), min(upper, default=None), diet)
-    return filters, text, spans
+    replace_budget = bool((lower or upper) and _REPLACE_PRICE.search(text))
+    return MenuUpdate(filters, bool(clear_prices) or replace_budget, bool(clear_diets), bool(keeps)), text, spans
+
+
+def parse_menu_update(text: str) -> MenuUpdate:
+    return _parse(text)[0]
 
 
 def parse_menu_filters(text: str) -> MenuFilters:
-    return _parse(text)[0]
+    """Compatibility view for a standalone query with no previous preferences."""
+    return parse_menu_update(text).values
 
 
 def is_filter_followup(text: str) -> bool:
     """Recognise an elliptical filter change only; the caller owns conversation context."""
-    filters, normalized, spans = _parse(text)
-    if not filters.active:
+    update, normalized, spans = _parse(text)
+    if not update.active:
         return False
+    condition = _CONDITIONAL_ADJUSTMENT.match(normalized)
+    if condition and (update.values.min_fen is not None or update.values.max_fen is not None):
+        spans.append(condition.span())
     remaining = list(normalized)
     for start, end in spans:
         remaining[start:end] = " " * (end - start)

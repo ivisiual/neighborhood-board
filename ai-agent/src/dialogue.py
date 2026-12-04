@@ -3,7 +3,8 @@
 import re
 
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
-from menu_filters import is_filter_followup, parse_menu_filters
+from menu_filters import is_filter_followup, parse_menu_update
+from menu_scope import MORE, menu_detail, menu_scope_followup
 from planner import QUANTITY
 
 
@@ -171,7 +172,7 @@ def service_information(text, profile):
 
 # A direct request for a menu can be served locally even without a booking workflow.
 MENU_OVERVIEW = re.compile(
-    r"(?:那|请问|帮我)?(?:今天|今日|明天|后天|今晚|明晚|午餐|晚餐)?"
+    r"(?:那|请问|帮我)?(?:今天|今日|明天|后天|今晚|明晚)?(?:午餐|晚餐|午饭|晚饭)?"
     r"(?:有(?:什么|哪些|啥)(?:好吃的|可订的)?(?:饭|菜|餐食|套餐)|(?:看一下|看看|查一下|查|看)(?:今天的|全部|所有)?菜单|全部菜单)"
 )
 # A price in a rule or a personal order is not a menu budget.
@@ -184,14 +185,17 @@ def menu_browse_request(text, memory):
         return True
     if NON_MENU_SUBJECT.search(text) or external_reply(text):
         return False
-    filters = parse_menu_filters(text)
-    if not filters.active:
-        return False
-    if filters.diet or SKILL_ANCHORS["search_offers"].search(text):
+    browsing = "candidateIds" in memory or memory.get("menuScope") or memory.get("menuFilters")
+    if browsing and (menu_detail(text, memory) or MORE.fullmatch(text)
+                     or (not memory.get("booking") and menu_scope_followup(text))):
         return True
-    # A price-only follow-up needs an established meal context and no other subject.
-    browsing = memory.get("candidateIds") or memory.get("menuScope") or memory.get("menuFilters")
-    return bool(browsing and is_filter_followup(text))
+    update = parse_menu_update(text)
+    if not update.active:
+        return False
+    if update.values.diet or SKILL_ANCHORS["search_offers"].search(text):
+        return True
+    # Price-only and preference edits inherit a menu only in a resident's existing conversation.
+    return bool(browsing and (is_filter_followup(text) or update.clear_diet or update.clear_price))
 
 
 def supported_request(text, profile, memory=None):

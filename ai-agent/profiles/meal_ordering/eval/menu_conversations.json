@@ -1,0 +1,114 @@
+{
+  "about": "以下为邻里集本地回归对话。source 指向真实研究参与者的原始对话，借用的是多轮追问结构。菜品、价格、餐期和中文测试问句按本地场景编写。原始索引从0开始。菜单和今天的日期固定，供独立复跑。",
+  "today": "2026-12-05",
+  "sources": {
+    "taskmaster_dinner": {"kind":"published human conversation","dataset":"Taskmaster-2 restaurant search","dialogue":"dlg-20925d99-3cae-43af-bab5-d6f595b1b28a","turns":[1,3,5],"url":"https://github.com/google-research-datasets/Taskmaster/blob/master/TM-2-2020/data/restaurant-search.json#L113658","pattern":"顾客先给晚餐和低价要求，再补充素食偏好，最后表示菜系不限。"},
+    "taskmaster_price": {"kind":"published human conversation","dataset":"Taskmaster-2 restaurant search","dialogue":"dlg-27e220b4-5682-43ec-ac01-f1c9f66313d3","turns":[3,5,9],"url":"https://github.com/google-research-datasets/Taskmaster/blob/master/TM-2-2020/data/restaurant-search.json#L139689","pattern":"顾客先找素食餐馆，再要求便宜，随后追问已经推荐的那家餐馆的价位。"},
+    "multiwoz_change": {"kind":"published human conversation","dataset":"MultiWOZ 2.2 test","dialogue":"SNG0456.json","turns":[0,2,4,6],"url":"https://github.com/budzianowski/multiwoz/blob/master/data/MultiWOZ_2.2/test/dialogues_001.json#L173678","pattern":"找不到指定地点的墨西哥菜时，顾客改为印度菜并沿用地点，随后只咨询信息并拒绝预订。"},
+    "multiwoz_budget": {"kind":"published human conversation","dataset":"MultiWOZ 2.2 test","dialogue":"SNG01608.json","turns":[0,2,4],"url":"https://github.com/budzianowski/multiwoz/blob/master/data/MultiWOZ_2.2/test/dialogues_001.json#L124892","pattern":"顾客允许更换菜系，但当推荐过贵时，再次强调原先的中等价位要求。"},
+    "crosswoz_reference": {"kind":"published human conversation","dataset":"CrossWOZ test.json","dialogue":"11729","turns":[0,2],"url":"https://github.com/thu-coai/CrossWOZ/blob/master/data/crosswoz/test.json.zip","pattern":"顾客给出价格区间和评分门槛，选中被推荐的店后追问其地址。"}
+  },
+  "menu": [
+    {"offerId":"noodles","title":"杏鲍菇素炒面","unitPriceFen":1450,"serviceDate":"2026-12-05","slots":["lunch"],"remainingQty":6},
+    {"offerId":"fried-rice","title":"扬州炒饭","unitPriceFen":1750,"serviceDate":"2026-12-05","slots":["lunch"],"remainingQty":8},
+    {"offerId":"chicken","title":"咖喱土豆鸡饭","unitPriceFen":1950,"serviceDate":"2026-12-05","slots":["dinner"],"remainingQty":4},
+    {"offerId":"greens","title":"素炒时蔬","unitPriceFen":2000,"serviceDate":"2026-12-05","slots":["dinner"],"remainingQty":3},
+    {"offerId":"vegan-rice","title":"全素豆腐饭","unitPriceFen":2400,"serviceDate":"2026-12-05","slots":["dinner"],"remainingQty":5},
+    {"offerId":"sold-out","title":"素炒青菜","unitPriceFen":1100,"serviceDate":"2026-12-05","slots":["dinner"],"remainingQty":0},
+    {"offerId":"dumplings","title":"香菇青菜水饺","unitPriceFen":1500,"serviceDate":"2026-12-06","slots":["dinner"],"remainingQty":7},
+    {"offerId":"beef","title":"红烧牛腩面","unitPriceFen":1700,"serviceDate":"2026-12-06","slots":["dinner"],"remainingQty":2}
+  ],
+  "conversations": [
+    {
+      "id": "resident",
+      "provenance": "前两轮是住户原话；第三轮为本地补问。",
+      "turns": [
+        {"text":"20块以内有啥好吃的","ids":["noodles","fried-rice","chicken","greens","dumplings","beef"]},
+        {"text":"不要肉，换成晚餐呢","ids":["greens","dumplings"]},
+        {"text":"只看今天的","ids":["greens"]}
+      ]
+    },
+    {
+      "id": "budget_then_diet",
+      "source": "taskmaster_dinner",
+      "turns": [
+        {"text":"今晚十五块以内能吃什么","ids":[],"empty":true},
+        {"text":"我不吃肉","ids":[],"empty":true},
+        {"text":"那就二十块以内吧","ids":["greens"]}
+      ]
+    },
+    {
+      "id": "diet_then_budget",
+      "source": "taskmaster_price",
+      "turns": [
+        {"text":"今天晚餐有素食吗","ids":["greens","vegan-rice"]},
+        {"text":"最多十五块","ids":[],"empty":true},
+        {"text":"明天晚餐呢","ids":["dumplings"]},
+        {"text":"这份多少钱？","ids":["dumplings"],"quote":"dumplings"}
+      ]
+    },
+    {
+      "id": "remove_budget",
+      "source": "multiwoz_change",
+      "turns": [
+        {"text":"今天晚餐低于20元的有什么菜","ids":["chicken"]},
+        {"text":"不用限价了，还是不要肉","ids":["greens","vegan-rice"]}
+      ]
+    },
+    {
+      "id": "remove_diet",
+      "source": "multiwoz_budget",
+      "turns": [
+        {"text":"今天二十元以内的素菜有哪些","ids":["noodles","greens"]},
+        {"text":"荤素都行，晚餐呢","ids":["chicken","greens"]}
+      ]
+    },
+    {
+      "id": "ask_about_result",
+      "source": "crosswoz_reference",
+      "turns": [
+        {"text":"今天20块以内有什么菜","ids":["noodles","fried-rice","chicken","greens"]},
+        {"text":"第二个多少钱？","previousPosition":2,"detail":"price"},
+        {"text":"还剩几份？","previousPosition":1,"detail":"stock"}
+      ]
+    },
+    {
+      "id": "switch_meal_after_empty",
+      "source": "multiwoz_change",
+      "turns": [
+        {"text":"今天晚餐有不超过15元的素菜吗","ids":[],"empty":true},
+        {"text":"那换午餐呢","ids":["noodles"]},
+        {"text":"只想知道杏鲍菇素炒面一份多少钱","ids":["noodles"],"quote":"noodles"}
+      ]
+    },
+    {
+      "id": "inclusive_limit",
+      "provenance": "本地补充边界。用同一道售价恰好20元的菜，区分严格上限和含端点的上限。",
+      "turns": [
+        {"text":"今天晚餐每份低于20元有哪些菜","ids":["chicken"]},
+        {"text":"那20元也可以","ids":["chicken","greens"]},
+        {"text":"不要肉","ids":["greens"]}
+      ]
+    },
+    {
+      "id": "budget_paraphrases",
+      "provenance": "本地盲测，借用先给价格、再补饮食偏好的多轮结构，换用不同的预算、餐别说法。",
+      "source": "taskmaster_dinner",
+      "turns": [
+        {"text":"今天二十块封顶，有哪些菜？","ids":["noodles","fried-rice","chicken","greens"]},
+        {"text":"我吃素，改看晚上那顿","ids":["greens"]},
+        {"text":"把预算提到25元","ids":["greens","vegan-rice"]}
+      ]
+    },
+    {
+      "id": "first_dish_stock",
+      "provenance": "本地盲测，从推荐名单点名第一道，再连续询问库存和单价。",
+      "source": "crosswoz_reference",
+      "turns": [
+        {"text":"今天晚餐想吃素的","ids":["greens","vegan-rice"]},
+        {"text":"推荐的第一道还有多少？","previousPosition":1,"detail":"stock"},
+        {"text":"每份多少钱？","previousPosition":1,"detail":"price"}
+      ]
+    }
+  ]
+}

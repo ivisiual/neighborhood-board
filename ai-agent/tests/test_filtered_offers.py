@@ -93,6 +93,18 @@ class FilteredMenuTest(unittest.TestCase):
                 self.assertIn(reason, revised["text"])
                 self.assertEqual(self.ids(revised), [])
 
+    def test_next_page_uses_seen_ids_when_live_menu_changes(self):
+        self.tools.menu = [offer(str(i), "素炒青菜", 1100) for i in range(13)]
+        first = self.ids(self.ask("20元以内有哪些素菜"))
+        self.assertEqual(first, [str(i) for i in range(10)])
+        self.assertEqual(self.ids(self.ask("第二道多少钱")), ["1"])
+        self.tools.menu.reverse()
+        self.tools.menu[0]["remainingQty"] = 0
+        self.tools.menu.append(offer("expensive", "素炒青菜", 2400))
+        self.assertEqual(self.ids(self.ask("还有什么别的")), ["11", "10"])
+        self.assertEqual(self.ids(self.ask("下一页")), [])
+        self.assertEqual(self.tools.calls, ["offers"] * 4)
+
     def test_ordinal_selects_displayed_id_then_requires_the_quantity(self):
         self.ask("15元以下的素菜有哪些")
         reply = self.ask("第一份")

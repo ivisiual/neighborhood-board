@@ -1,7 +1,7 @@
 import unittest
 from dataclasses import asdict
 
-from menu_filters import MenuFilters, is_filter_followup, parse_menu_filters
+from menu_filters import MenuFilters, is_filter_followup, parse_menu_filters, parse_menu_update
 
 
 def offer(title, fen):
@@ -79,3 +79,98 @@ class MenuFilterTest(unittest.TestCase):
         self.assertEqual(updated, MenuFilters(None, 2000, "vegetarian"))
         self.assertEqual(updated.updated(parse_menu_filters("全素的")), MenuFilters(None, 2000, "vegan"))
         self.assertEqual(MenuFilters(**asdict(updated)), updated)
+
+
+class IncrementalMenuUpdateTest(unittest.TestCase):
+    def test_add_compatible_constraints_in_either_order(self):
+        current = MenuFilters(max_fen=2000)
+        with_floor = parse_menu_update("也别低于十二块").apply(current)
+        self.assertEqual(with_floor, MenuFilters(min_fen=1200, max_fen=2000))
+        self.assertEqual(parse_menu_update("只看15块以内的").apply(with_floor), MenuFilters(1200, 1500))
+        full = parse_menu_update("不要肉，换成晚餐呢").apply(with_floor)
+        self.assertEqual(full, MenuFilters(1200, 2000, "vegetarian"))
+        self.assertEqual(parse_menu_update("预算提到二十五").apply(full), MenuFilters(1200, 2500, "vegetarian"))
+        self.assertEqual(parse_menu_update("预算改成30元").apply(full), MenuFilters(None, 3000, "vegetarian"))
+
+    def test_an_explicit_clear_affects_only_the_named_dimension(self):
+        old = MenuFilters(1000, 2000, "vegetarian")
+        for text in ("荤素都行，预算不变", "不挑荤素", "荤的也可以", "不要求素食了"):
+            with self.subTest(text=text):
+                edit = parse_menu_update(text)
+                self.assertTrue(edit.active and is_filter_followup(text))
+                self.assertEqual(edit.apply(old), MenuFilters(1000, 2000))
+        for text in ("价格不限，还是素的", "预算不限", "多少钱都行", "不用限价了"):
+            with self.subTest(text=text):
+                self.assertTrue(is_filter_followup(text))
+                self.assertEqual(parse_menu_update(text).apply(old), MenuFilters(diet="vegetarian"))
+        self.assertEqual(parse_menu_update("荤素不限，价格也不限").apply(old), MenuFilters())
+        self.assertEqual(parse_menu_update("不挑荤素，每份别超过十五块").apply(old), MenuFilters(1000, 1500))
+
+    def test_keep_no_instruction_and_clear_have_distinct_meanings(self):
+        old = MenuFilters(1000, 2000, "vegan")
+        for text in ("预算不变", "还是原来的预算", "荤素要求不变"):
+            with self.subTest(text=text):
+                self.assertTrue(parse_menu_update(text).active)
+                self.assertTrue(is_filter_followup(text))
+                self.assertEqual(parse_menu_update(text).apply(old), old)
+        for text in ("我想查我的订单", "不要牛肉，鸡肉可以", "电影院有什么好看的"):
+            self.assertFalse(parse_menu_update(text).active)
+        for text in ("预算不限的电影票", "别超过十五块的手机壳"):
+            self.assertFalse(is_filter_followup(text))
+        self.assertTrue(is_filter_followup("只看别超过十五块的"))
+        self.assertEqual(parse_menu_filters("推荐点二十块封顶的晚餐").max_fen, 2000)
+
+    def test_later_specific_edits_override_an_in_turn_reset(self):
+        old = MenuFilters(1000, 2000, "vegan")
+        self.assertEqual(parse_menu_update("荤素都行，还是要纯素").apply(old), old)
+        self.assertEqual(parse_menu_update("纯素也好，算了荤素都行").apply(old), MenuFilters(1000, 2000))
+        self.assertEqual(parse_menu_update("不限制预算，还是不要超过12块").apply(old),
+                         MenuFilters(None, 1200, "vegan"))
+        self.assertEqual(parse_menu_update("15块以内，算了价格不限").apply(old), MenuFilters(diet="vegan"))
+
+
+    def test_general_meat_exclusions_are_distinct_from_naming_one_ingredient(self):
+        previous = MenuFilters(max_fen=2000)
+        for text in ("换成不带肉的", "我要不含肉的晚餐", "不要加肉", "不要任何肉类", "不放荤菜", "无肉的"):
+            with self.subTest(text=text):
+                filters = parse_menu_update(text).apply(previous)
+                self.assertEqual(filters, MenuFilters(None, 2000, "vegetarian"))
+                self.assertFalse(filters.matches(offer("咖喱土豆鸡饭", 1500)))
+                self.assertTrue(filters.matches(offer("杏鲍菇素炒面", 1500)))
+        for text in ("不带牛肉的", "不要鸡肉", "不含猪肉", "不放肉丝", "无肉末", "不是不含肉的"):
+            with self.subTest(text=text):
+                self.assertIsNone(parse_menu_update(text).values.diet)
+
+    def test_elliptical_budget_revisions_honor_the_units_and_prior_constraints(self):
+        before = MenuFilters(1200, 1500, "vegetarian")
+        for text in ("放宽到十八块", "放宽到18元呢", "把预算稍微提高到十八块", "上调到十八元"):
+            with self.subTest(text=text):
+                self.assertTrue(is_filter_followup(text))
+                self.assertEqual(parse_menu_update(text).apply(before), MenuFilters(1200, 1800, "vegetarian"))
+        self.assertEqual(parse_menu_update("下限提高到十三块").apply(before), MenuFilters(1300, 1500, "vegetarian"))
+        for text in ("放宽到18份", "调高到20摄氏度", "把取餐时间推迟到18点"):
+            with self.subTest(text=text):
+                self.assertFalse(parse_menu_update(text).active)
+
+
+    def test_accepting_a_round_amount_relaxes_the_former_strict_boundary(self):
+        before = parse_menu_update("今天晚餐每份低于20元有哪些菜").apply(MenuFilters())
+        self.assertEqual(before.max_fen, 1999)
+        for text in ("那20元也可以", "20块也行", "二十元也能接受"):
+            with self.subTest(text=text):
+                self.assertTrue(is_filter_followup(text))
+                self.assertEqual(parse_menu_update(text).apply(before).max_fen, 2000)
+        for text in ("20元的电影票也可以", "20元也可以给我查张票吗"):
+            with self.subTest(text=text):
+                self.assertFalse(is_filter_followup(text))
+
+    def test_conditional_price_relaxation_belongs_to_the_last_search(self):
+        previous = MenuFilters(None, 1500, "vegetarian")
+        for text in ("不行就放宽到18块吧", "如果不行，就提高到十八元", "不合适的话就把预算提高到18块"):
+            with self.subTest(text=text):
+                self.assertTrue(is_filter_followup(text))
+                self.assertEqual(parse_menu_update(text).apply(previous), MenuFilters(None, 1800, "vegetarian"))
+        for text in ("不行就去看18块的电影", "预算不变，不行就去看电影", "不行就放宽到18份吧",
+                     "不行就放宽到18块改买一盒玩具", "不行就素菜"):
+            with self.subTest(text=text):
+                self.assertFalse(is_filter_followup(text))
