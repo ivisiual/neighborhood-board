@@ -1,0 +1,30 @@
+<view class="wrap reading-page orders-page">
+  <view wx:for="{{items}}" wx:key="orderId" class="order-card">
+    <view class="order-top">
+      <text class="order-title">{{item.title}}</text>
+      <text class="order-status {{item.status === 'SUBMITTED' ? 'submitted' : ''}}">{{item.statusLabel}}</text>
+    </view>
+    <view class="schedule">{{item.serviceDate}} · {{item.slotLabel}} · {{item.qty}} 份</view>
+    <view wx:if="{{item.pickupNote}}" class="pickup-note">取餐说明 · {{item.pickupNote}}</view>
+    <view class="order-bottom">
+      <button class="order-number" bindtap="copyOrderNumber" data-id="{{item.orderId}}" aria-label="复制完整订单号，尾号 {{item.tail}}">尾号 {{item.tail}}<text class="copy-label">复制单号</text></button>
+      <text class="total">{{item.totalLine}}</text>
+    </view>
+  </view>
+  <view wx:if="{{busy}}" class="empty" aria-role="status">正在加载订单…</view>
+  <view wx:elif="{{restricted}}" class="empty">
+    <view>通过小区住户审核后，可查看自己的订单。</view>
+    <button class="state-action" bindtap="openResident">查看申请状态</button>
+  </view>
+  <view wx:elif="{{error}}" class="order-feedback">
+    <view class="error" role="alert">{{error}}</view>
+    <button wx:if="{{next}}" class="compact" bindtap="more">重新加载更多订单</button>
+    <button wx:else class="compact" bindtap="reload">重新加载</button>
+  </view>
+  <view wx:elif="{{!items.length && !next}}" class="empty">
+    <view class="empty-title">还没有订单</view>
+    <view>确认预订后，可以在这里查看取餐信息。</view>
+    <button class="primary state-action" bindtap="openResident">去看餐食</button>
+  </view>
+  <button wx:elif="{{next}}" class="more" bindtap="more">加载更多订单</button>
+</view>

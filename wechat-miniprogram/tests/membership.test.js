@@ -6,7 +6,13 @@ const config = require('../miniprogram/config');
 function page(name) {
   let instance;
   global.Page = spec => {
-    instance = { ...spec, data: structuredClone(spec.data), setData(patch) { Object.assign(this.data, patch); } };
+    instance = { ...spec, data: structuredClone(spec.data), setData(patch) {
+      for (const [key, value] of Object.entries(patch)) {
+        const index = /^items\[(\d+)\]$/.exec(key);
+        if (index) this.data.items[Number(index[1])] = value;
+        else this.data[key] = value;
+      }
+    } };
   };
   const path = require.resolve('../miniprogram/pages/' + name + '/index');
   delete require.cache[path];
@@ -139,7 +145,7 @@ test('指定未来供应日后保留过滤条件翻页，公共点改名不改�
   assert.deepEqual(entry.data.offers.map(item => item.cutoffLabel), ['2026-12-11 15:30','2026-12-11 07:15']);
   entry.selectOffer(tap({id:'a'})); await entry.book(); assert.equal(entry.data.selected, null);
   entry.openChat(); entry.openOrders();
-  assert.deepEqual(routes, ['/pages/chat/index', '/pages/chat/index?view=orders']);
+  assert.deepEqual(routes, ['/pages/chat/index', '/pages/orders/index']);
   await entry.pickupPoints(tap({})); await entry.pickupPoints(tap({more:'1'}));
   assert.deepEqual(entry.data.pickup.map(item => item.label), ['东门甲','西门']);
   point = '东门乙';
@@ -250,6 +256,99 @@ test('客服和预订关闭时，住户直接查单，不发送聊天或提交�
   assert.equal(seen.filter(path=>path.endsWith('/orders')).length,1);
 });
 
+test('本人订单显示后端金额与状态，翻页失败可重试，撤权后清除订单', async t => {
+  let moreAttempts = 0, headAttempts = 0, deny = false;
+  const order = { orderId:'10000000-0000-4000-8000-001122334455', title:'晚餐', status:'SUBMITTED', serviceDate:'2026-12-06',
+    slot:'dinner', qty:2, unitPriceFen:1850, totalFen:3700, pickupNote:'东门' };
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    assert.equal(req.method,'GET');
+    if (req.path.endsWith('/me')) return {body:{status:'approved'}};
+    if (req.path === '/api/v1/orders') {
+      headAttempts++;
+      return {body:{items:[order],nextCursor:'a+b/c'}};
+    }
+    assert.equal(req.path,'/api/v1/orders?cursor=a%2Bb%2Fc');
+    if (deny) throw Object.assign(Error('住户资格已撤销'),{status:403});
+    if (++moreAttempts === 1) throw Error('网络中断');
+    return {body:{items:[order,{...order,orderId:'b',status:'COMPLETED'}],nextCursor:null}};
+  });
+  const orders = page('orders');
+  await orders.onShow(); let first = orders.data.items[0];
+  assert.deepEqual([first.title,first.slotLabel,first.totalLabel,first.statusLabel,first.pickupNote],
+    ['晚餐','晚餐','37 元','已提交','东门']);
+  assert.equal(first.tail,'22334455');
+  wx.setClipboardData=({data})=>assert.equal(data,order.orderId);
+  orders.copyOrderNumber(tap({id:first.orderId}));
+  await orders.more(); assert.match(orders.data.error,/网络中断/); assert.equal(orders.data.items.length,1);
+  await orders.more(); assert.deepEqual(orders.data.items.map(row=>row.orderId),[order.orderId,'b']);
+  assert.equal(orders.data.items[1].statusLabel,'已完成'); assert.equal(orders.data.next,'');
+  let stopped = false; wx.stopPullDownRefresh=()=>{stopped=true;};
+  await orders.onPullDownRefresh(); assert.equal(stopped,true); assert.equal(headAttempts,2);
+  deny=true; await orders.more(); assert.deepEqual(orders.data.items,[]); assert.equal(orders.data.restricted,true);
+});
+
+test('订单空态按资格前往住户服务，加载与错误期间不跳转', async t => {
+  let status = 'approved', offline = true, orderReads = 0;
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return { body: { accessToken: 'test' } };
+    if (req.path.endsWith('/me')) return { body: { status } };
+    assert.equal(req.path, '/api/v1/orders');
+    orderReads++;
+    if (offline) throw Error('网络中断');
+    return { body: { items: [], nextCursor: null } };
+  });
+  const orders = page('orders');
+  const stack = [orders], routes = [];
+  global.getCurrentPages = () => stack;
+  t.after(() => { delete global.getCurrentPages; });
+  wx.redirectTo = ({ url }) => routes.push(url);
+  wx.navigateBack = () => routes.push('back');
+
+  const loading = orders.onShow();
+  orders.openResident();
+  await loading;
+  assert.match(orders.data.error, /网络中断/);
+  orders.openResident();
+  assert.deepEqual(routes, []);
+
+  offline = false;
+  await orders.reload();
+  assert.equal(orders.data.restricted, false);
+  orders.openResident();
+  assert.deepEqual(routes, ['/pages/resident/index']);
+  const resident = { route: 'pages/resident/index', data: { preview: false, singleOffer: false } };
+  stack.unshift(resident);
+  orders.openResident();
+  assert.equal(routes.at(-1), 'back');
+  resident.data.singleOffer = true;
+  orders.openResident();
+  assert.equal(routes.at(-1), '/pages/resident/index');
+
+  status = 'pending';
+  await orders.reload();
+  assert.equal(orderReads, 2);
+  assert.equal(orders.data.restricted, true);
+  orders.openResident();
+  assert.equal(routes.length, 4);
+  assert.equal(routes.at(-1), '/pages/resident/index');
+});
+
+test('离开订单页后到达的旧响应不会在返回时恢复旧订单', async t => {
+  let finish, status = 'approved';
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    if (req.path.endsWith('/me')) return {body:{status}};
+    assert.equal(req.path,'/api/v1/orders');
+    return new Promise(done=>{finish=done;});
+  });
+  const orders=page('orders'); const first=orders.onShow();
+  await new Promise(done=>setImmediate(done));
+  orders.onHide(); status='pending'; await orders.onShow();
+  finish({body:{items:[{orderId:'old'}],nextCursor:'old-page'}}); await first;
+  assert.equal(orders.data.restricted,true); assert.deepEqual(orders.data.items,[]); assert.equal(orders.data.next,'');
+});
+
 test('本机开发者工具直接以 D001 测试住户查餐和聊天，切回微信时重新取证', async t => {
   const seen = [];
   let wxLogins = 0;
@@ -292,4 +391,36 @@ test('本机开发者工具直接以 D001 测试住户查餐和聊天，切回�
   await java.getMe();
   assert.equal(wxLogins, 2);
   assert.equal(seen.filter(req => req.path === '/api/v1/dev/sessions').length, 1);
+});
+
+test('菜单按分即时计算合计，限制份数并保留弱网重试的选择与幂等键', async t => {
+  const drafts=[], routes=[];
+  const dish={...offer('2026-12-06','chicken'),unitPriceFen:1685,remainingQty:2};
+  const sold={...dish,offerId:'sold',remainingQty:0};
+  environment(t,async req=>{
+    if(req.path.endsWith('/auth/wechat')) return {body:{accessToken:'r'}};
+    if(req.path.endsWith('/me')) return {body:{status:'approved',allowedActions:['drafts.create']}};
+    if(req.path.endsWith('/offers')) return {body:{items:[dish,sold,{...dish,offerId:'many',remainingQty:8}]}};
+    if(req.path.includes('serviceDate=')) return {body:{items:[]}};
+    assert.equal(req.path,'/api/v1/order-drafts');
+    drafts.push(req); if(drafts.length===1) throw Error('网络中断');
+    return {body:{draftId:'test-draft'}};
+  });
+  wx.navigateTo=({url})=>routes.push(url);
+  const entry=page('resident');entry.onLoad({});await entry.onShow();
+  entry.selectOffer(tap({id:'sold'}));assert.equal(entry.data.selected,null);
+  entry.selectOffer(tap({id:'chicken'}));assert.equal(entry.data.totalLabel,'16.85 元');
+  assert.deepEqual(entry.data.slots,['晚餐']);assert.equal(entry.data.maxQty,2);
+  entry.changeQty(tap({delta:1}));entry.changeQty(tap({delta:1}));
+  assert.equal(entry.data.qty,2);assert.equal(entry.data.totalLabel,'33.70 元');
+  assert.equal(drafts.length,0);
+  await entry.book();assert.equal(routes.length,0);assert.match(entry.data.bookingError,/网络中断/);
+  assert.equal(entry.data.totalLabel,'33.70 元');await entry.book();
+  assert.deepEqual(drafts[0].data,{offerId:'chicken',slot:'dinner',qty:2});
+  assert.equal(drafts[0].header['Idempotency-Key'],drafts[1].header['Idempotency-Key']);
+  assert.deepEqual(routes,['/pages/chat/index?handoff=1']);
+  entry.selectOffer(tap({id:'many'}));for(let i=0;i<7;i++)entry.changeQty(tap({delta:1}));
+  assert.equal(entry.data.qty,5);assert.equal(entry.data.totalLabel,'84.25 元');
+  await entry.selectDate(choose('2099-02-01'));assert.deepEqual(entry.data.offers,[]);assert.equal(entry.data.selected,null);
+  await entry.clearDate();assert.equal(entry.data.offers.length,3);
 });

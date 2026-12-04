@@ -1,1 +1,39 @@
-/* pages/resident/index.wxss */
+.reading-page .board-hero {height:94px;margin-bottom:12px;border-radius:14px}
+.reading-page .card>.heading {margin:0 0 8px}
+.menu-head,.menu-tools,.meal-top,.meal-schedule,.selection-row,.review-row,.stepper,.request-error {display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.menu-head {margin:2px 0 10px;align-items:flex-start}
+.head-copy .title {margin:0 0 2px;font-size:23px}
+.resident-menu button {box-sizing:border-box}
+.resident-menu .orders-link,.resident-menu .quiet-action {width:auto;margin:0;padding:9px 4px;font-size:13px;line-height:1.5;color:#335d42;background:transparent}
+.resident-menu .orders-link {padding:9px 12px;border-radius:10px;background:#e9eee2;font-weight:600}
+.menu-tools {justify-content:flex-start;gap:4px 9px;margin-bottom:12px}
+.menu-tools .tools-toggle {margin-left:auto}
+.day-choice {min-width:0}
+.day-label,.slot-choice {padding:8px 11px;border-radius:9px;border:1px solid #d9dfd1;background:#fffef8;font-size:13px;line-height:1.5}
+.service-actions {display:flex;flex-wrap:wrap;gap:6px}
+.service-actions button,.resident-menu .select-meal {width:auto;margin:0;padding:8px 12px;border-radius:9px;background:#e9eee3;font-size:14px;line-height:1.5}
+.pickup-list {margin-top:10px;font-size:14px;line-height:1.7}
+.resident-menu .meal-card {margin:8px 0;padding:14px}
+.resident-menu .selected-meal {border-color:#9bb499}
+.meal-top {align-items:baseline}
+.meal-top .card-title {flex:1 1 110px;min-width:0;margin:0;font-size:17px;line-height:1.45;overflow-wrap:anywhere}
+.unit-price {margin-left:auto;font-size:14px;font-weight:650}
+.meal-schedule,.pickup-note {margin:5px 0;color:#42584a;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.stock {font-weight:600}
+.resident-menu .select-meal {display:block;margin:8px 0 0 auto}
+.selection {margin-top:12px;padding-top:8px;border-top:1px solid #e1e6da}
+.selection-row {min-height:40px;font-size:14px}
+.stepper {flex-wrap:nowrap;gap:6px}
+.stepper text {min-width:32px;text-align:center}
+.stepper button {width:40px;height:40px;min-width:0;margin:0;padding:0;font-size:18px;line-height:40px}
+.stepper button[disabled] {background:#f2f3ec;color:#869085}
+.limit-note,.total-caption {color:#526457;font-size:12px}
+.limit-note {margin-top:4px;text-align:right}
+.review-row {margin-top:12px;padding-top:10px;border-top:1px solid #e1e6da}
+.total-caption,.total {display:block}
+.total {font-size:20px;line-height:1.4;font-weight:650;color:#254f37}
+.review-row .review-button {width:auto;min-height:44px;margin:0;padding:10px 16px;background:#28583e;color:white;font-size:15px;font-weight:600}
+.review-button[disabled] {opacity:.65}
+.review-note,.booking-error {margin-top:8px}
+.booking-error {margin-bottom:0;font-size:13px}
+.menu-more {width:100%}

@@ -89,3 +89,19 @@ button.chat-entry-detail {margin-bottom:0}
 .chat-entry-title {font-size:15px;font-weight:700;line-height:1.4}
 .chat-entry-sub {font-size:12px;line-height:1.45;color:#53644e}
 .chat-entry-arrow {font-size:22px;line-height:1;color:#47654c;flex:none}
+
+.form-page .title {margin:4px 0 16px}
+.reading-page .form,.reading-page .card {box-sizing:border-box;padding:14px;margin:10px 0;border-radius:13px}
+.reading-page .form .label {margin:16px 0 6px;font-size:14px}
+.reading-page .form .label:first-child {margin-top:0}
+.reading-page .form textarea {height:96px}
+.reading-page .picker,.reading-page input {min-height:42px;height:auto;padding:9px 12px;font-size:15px}
+.reading-page button.primary {box-sizing:border-box;width:100%;margin:10px 0 0;font-size:15px;padding:10px 12px}
+.reading-page .between>text {min-width:0;overflow-wrap:anywhere}
+.form-page .between {flex-wrap:wrap;gap:4px 10px}
+.form-page .board-hero {height:104px}
+.main-nav .nav-compose {min-height:42px;padding:7px 10px;font-size:15px}
+.main-nav-inner {grid-template-columns:1fr minmax(85px,114px) 1fr}
+
+.reading-page button.primary[disabled] {background:#dde4d9;color:#657264}
+.reading-page button.compact[disabled] {color:#798578;background:#edf0e8}

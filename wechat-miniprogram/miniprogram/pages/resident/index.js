@@ -15,13 +15,15 @@ Page({
   data: {
     status: 'loading', title: '正在查询住户资格', nickname: '', building: '', error: '', busy: false,
     preview: false, canPreview: false, canChat: false, canBook: false, serviceDate: '',
-    pickupOpen: false, pickup: [], pickupNext: '',
+    servicesOpen: false, pickupOpen: false, pickup: [], pickupNext: '',
+    maxQty: 0, totalLabel: '', bookingError: '', preparingDraft: false,
     offers: [], next: '', selected: null, slots: [], slotIndex: 0, qty: 1
   },
   onLoad(params) {
+    this.focusOffer = params.preview === '1' ? '' : params.offerId || '';
     this.source = params.source === 'invite' ? 'invite' : 'direct';
     this.reader = params.preview === '1' ? null : java;
-    this.setData({ canPreview: java.canPreview(), localTestResident: java.usingLocalTestResident(), preview: params.preview === '1' });
+    this.setData({ singleOffer:!!this.focusOffer, canPreview: java.canPreview(), localTestResident: java.usingLocalTestResident(), preview: params.preview === '1' });
   },
   previewResident() {
     if (java.canPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
@@ -38,9 +40,10 @@ Page({
   },
   readFailed(err) {
     if (this.closed) return;
-    if (err.status === 401 && this.data.preview) {
-      this.reader = null;
-      this.setData({ status: 'loading', title: '预览已过期，请刷新', offers: [], next: '', pickup: [], pickupOpen: false });
+    if ((err.status === 401 || err.code === 'MEMBER_REVOKED' || err.code === 'MEMBER_PENDING')) {
+      if (this.data.preview) this.reader = null;
+      this.setData({status:'loading',title:this.data.preview?'预览已过期，请刷新':'请刷新住户资格',
+        canBook:false,canChat:false,selected:null,offers:[],next:'',pickup:[],pickupOpen:false,servicesOpen:false});
     } else if (this.data.status === 'loading') {
       this.setData({ title: '查询住户资格失败' });
     }
@@ -48,13 +51,23 @@ Page({
   },
   async refresh() {
     if (this.data.busy || this.closed) return;
-    this.setData({ status: 'loading', title: '正在查询住户资格', pickupOpen: false, pickup: [], pickupNext: '', canBook: false, canChat: false, busy: true, error: '', offers: [], next: '', selected: null });
+    this.setData({ status: 'loading', title: '正在查询住户资格', pickupOpen: false, pickup: [], pickupNext: '', canBook: false, canChat: false, busy: true, error: '', bookingError:'', offers: [], next: '', selected: null });
     try {
       if (this.data.preview && !this.reader) this.reader = await java.openPreview();
       const me = await this.reader.getMe();
       if (this.closed) return;
       this.profile(me);
-      if (me.status === 'approved') await this.loadOffers('');
+      if (me.status === 'approved') {
+        if (this.focusOffer) {
+          const row = await require('../../resident-board').offer(this.focusOffer);
+          if (this.closed) return;
+          const item = this.offerView(row);
+          this.setData({offers:[item], singleOffer:true});
+          if (this.data.canBook && row.remainingQty > 0 && row.slots.length) {
+            this.startSelection(item);
+          }
+        } else await this.loadOffers('');
+      }
     } catch (err) {
       this.readFailed(err);
     } finally { if (!this.closed) this.setData({ busy: false }); }
@@ -89,12 +102,22 @@ Page({
   async loadOffers(cursor) {
     const result = await this.reader.listOffers(cursor, this.data.serviceDate);
     if (this.closed) return;
-    const batch = result.items.map(item => ({
-      ...item, price: yuan(item.unitPriceFen), slotNames: item.slots.map(slotLabel).join('、'),
-      cutoffLabel: cutoffLabel(item.cutoffAt)
-    }));
+    const batch = result.items.map(item => this.offerView(item));
     this.setData({ offers: cursor ? this.data.offers.concat(batch) : batch, next: result.nextCursor || '' });
   },
+  offerView(item) {
+    return {...item, price:yuan(item.unitPriceFen), slotNames:item.slots.map(slotLabel).join('、'), cutoffLabel:cutoffLabel(item.cutoffAt)};
+  },
+  toggleServices() {
+    if (this.data.busy || this.data.status !== 'approved') return;
+    this.setData({servicesOpen:!this.data.servicesOpen, pickupOpen:false, pickup:[], pickupNext:''});
+  },
+  openBoard() {
+    const pages = getCurrentPages();
+    if (pages[pages.length - 2]?.route === 'pages/board/index') wx.navigateBack();
+    else wx.redirectTo({url:'/pages/board/index'});
+  },
+  showMenu() { this.focusOffer = ''; this.setData({singleOffer:false}); return this.refresh(); },
   async selectDate(event) {
     const day = event.detail.value || '';
     if (day === this.data.serviceDate || this.data.busy || this.data.status !== 'approved') return;
@@ -132,19 +155,28 @@ Page({
     if (this.data.canChat) wx.navigateTo({ url: '/pages/chat/index' });
   },
   openOrders() {
-    if (!this.data.preview && this.data.status === 'approved') wx.navigateTo({ url: '/pages/chat/index?view=orders' });
+    if (!this.data.preview && this.data.status === 'approved') wx.navigateTo({ url: '/pages/orders/index' });
   },
   selectOffer(e) {
     if (this.data.busy || !this.data.canBook) return;
     const selected = this.data.offers.find(item => item.offerId === e.currentTarget.dataset.id);
-    if (!selected || !selected.slots.length) return;
-    this.setData({ selected, slots: selected.slots.map(slotLabel), slotIndex: 0, qty: 1, error: '' });
+    if (!selected || !selected.slots.length || selected.remainingQty < 1) return;
+    this.startSelection(selected);
   },
-  chooseSlot(e) { this.setData({ slotIndex: Number(e.detail.value) }); },
+  startSelection(selected) {
+    this.setData({selected, slots:selected.slots.map(slotLabel), slotIndex:0, qty:1,
+      maxQty:Math.min(5,selected.remainingQty), totalLabel:yuan(selected.unitPriceFen), bookingError:'', error:''});
+  },
+  chooseSlot(e) {
+    const index = Number(e.detail.value);
+    if (!this.data.busy && this.data.selected?.slots[index]) this.setData({slotIndex:index, bookingError:''});
+  },
   changeQty(e) {
-    if (!this.data.selected) return;
-    const max = Math.min(5, this.data.selected.remainingQty);
-    this.setData({ qty: Math.max(1, Math.min(max, this.data.qty + Number(e.currentTarget.dataset.delta))) });
+    const {selected, maxQty, busy} = this.data;
+    const delta = Number(e.currentTarget.dataset.delta);
+    if (!selected || busy || ![-1,1].includes(delta)) return;
+    const qty = Math.max(1, Math.min(maxQty, this.data.qty + delta));
+    this.setData({qty, totalLabel:yuan(selected.unitPriceFen * qty), bookingError:''});
   },
   async book() {
     const { selected, slotIndex, qty, status, busy } = this.data;
@@ -152,19 +184,29 @@ Page({
     const body = { offerId: selected.offerId, slot: selected.slots[slotIndex], qty };
     const payload = JSON.stringify(body);
     if (!this.attempt || this.attempt.payload !== payload) this.attempt = { payload, key: uuid() };
-    this.setData({ busy: true, error: '' });
+    this.setData({ busy: true, preparingDraft:true, error: '', bookingError:'' });
     try {
       const draft = await java.createDraft(body, this.attempt.key);
       if (this.closed) return;
       stage({ mode:'real', draft });
-      this.attempt = null;
-      wx.navigateTo({ url: '/pages/chat/index?handoff=1' });
+      const attempt = this.attempt;
+      wx.navigateTo({
+        url:'/pages/chat/index?handoff=1',
+        success:() => { if (this.attempt === attempt) this.attempt = null; },
+        fail:() => { if (!this.closed) this.setData({bookingError:'暂时无法打开预订核对页，请重试。'}); }
+      });
     } catch (err) {
       if (this.closed) return;
       if (err.code === 'FEATURE_DISABLED') {
-        this.setData({ canBook: false, selected: null });
+        this.setData({ canBook:false, selected:null, error:err.message });
+      } else if (err.status === 401 || err.code === 'MEMBER_REVOKED' || err.code === 'MEMBER_PENDING') {
+        this.readFailed(err);
+      } else if (['OUT_OF_STOCK','TERMS_CHANGED','OFFER_UNAVAILABLE','OFFER_CLOSED'].includes(err.code)) {
+        this.attempt = null;
+        this.setData({selected:null, error:err.message || '餐食信息已更新，请刷新菜单。'});
+      } else {
+        this.setData({bookingError:err.message || '暂时无法读取预订草稿，请重试。'});
       }
-      this.setData({ error: err.message });
-    } finally { if (!this.closed) this.setData({ busy: false }); }
+    } finally { if (!this.closed) this.setData({ busy:false, preparingDraft:false }); }
   }
 });

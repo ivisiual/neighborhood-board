@@ -1,0 +1,16 @@
+.order-card {padding:15px 14px;margin-bottom:10px;border:1px solid #dce1d3;border-radius:14px;background:#fffefa}
+.order-top,.order-bottom {display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px}
+.order-title {min-width:0;overflow-wrap:anywhere;font-size:17px;line-height:1.45;font-weight:650}
+.order-status {flex:none;padding:3px 8px;border-radius:8px;background:#eef0e9;color:#556158;font-size:12px;line-height:1.5}
+.order-status.submitted {background:#e4efdf;color:#2a583d}
+.schedule {margin-top:6px;color:#42594a;font-size:14px;line-height:1.5}
+.pickup-note {margin-top:5px;overflow-wrap:anywhere;color:#536256;font-size:13px;line-height:1.55}
+.order-bottom {align-items:center;flex-wrap:wrap;margin-top:12px;border-top:1px solid #e5e8de}
+.orders-page button.order-number {width:auto;min-height:40px;margin:0;padding:8px 0;background:transparent;color:#59675d;font-size:12px;font-weight:400;text-align:left}
+.copy-label {margin-left:8px;color:#28573c;text-decoration:underline}
+.total {margin-left:auto;font-size:14px;font-weight:650}
+.orders-page .empty {padding:48px 12px;font-size:14px;line-height:1.6}
+.empty-title {margin-bottom:4px;color:#314438;font-size:17px;font-weight:650}
+.order-feedback {text-align:center;overflow-wrap:anywhere}
+.orders-page button {width:100%;min-height:42px}
+.orders-page button.state-action {width:auto;max-width:100%;min-height:44px;margin:16px auto 0;padding:8px 22px}

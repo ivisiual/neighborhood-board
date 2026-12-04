@@ -75,16 +75,25 @@ function http(options, base) {
       reject(fail('当前环境不能连接真实服务', { code: 'UNSUPPORTED' }));
       return;
     }
-    wx.request({
+    const config = {
       url: base + options.path,
-      method: options.method,
-      data: options.data,
       header: options.header,
       timeout: 20000,
       success(res) {
+        if (options.filePath && typeof res.data === 'string') {
+          try { res.data = JSON.parse(res.data); } catch (_) { res.data = {}; }
+        }
         if (res.statusCode >= 200 && res.statusCode < 300) {
+          let body = options.method === 'OPTIONS' ? headerValue(res.header, 'Allow') : res.data;
+          if (options.responseType === 'arraybuffer') {
+            const type = String(headerValue(res.header, 'Content-Type')).split(';')[0].toLowerCase();
+            if (!['image/jpeg','image/png','image/webp'].includes(type)) {
+              reject(fail('图片格式不可用', {code:'MEDIA'})); return;
+            }
+            body = 'data:' + type + ';base64,' + wx.arrayBufferToBase64(body);
+          }
           resolve({
-            body: res.data,
+            body,
             status: res.statusCode,
             traceId: headerValue(res.header, 'X-Trace-Id')
           });
@@ -96,7 +105,14 @@ function http(options, base) {
         const detail = error && error.errMsg ? '（' + error.errMsg + '）' : '';
         reject(fail('真实服务连不上，请重试' + detail, { code: 'NETWORK' }));
       }
-    });
+    };
+    if (options.filePath) {
+      const header = {...options.header};
+      delete header['Content-Type'];
+      wx.uploadFile({...config, header, name:'file', filePath:options.filePath});
+    } else {
+      wx.request({...config, method:options.method, data:options.data, responseType:options.responseType || 'text'});
+    }
   });
 }
 
@@ -145,19 +161,19 @@ async function ensureSession(service = residentService()) {
   try { return await exchange; } finally { if (loginInFlight === exchange) loginInFlight = null; }
 }
 
-async function request(method, path, data, key, refreshSession = false) {
+async function request(method, path, data, key, refreshSession = false, media = {}) {
   const service = residentService();
   const token = await ensureSession(service);
   checkService(service.scope);
   try {
-    const result = await http({ method, path, data, header: auth(token, key) }, service.base);
+    const result = await http({ method, path, data, header: auth(token, key), ...media }, service.base);
     checkService(service.scope);
     return result.body;
   } catch (error) {
     if (error.status === 401) {
       checkService(service.scope);
       if (cachedToken === token) cachedToken = '';
-      if (refreshSession) return request(method, path, data, key);
+      if (refreshSession) return request(method, path, data, key, false, media);
     }
     throw error;
   }
@@ -216,8 +232,10 @@ function sendMessage(body) { return request('POST', '/api/v1/chat/messages', bod
 function confirmDraft(draftId, key) {
   return request('POST', '/api/v1/order-drafts/' + encodeURIComponent(draftId) + '/confirm', undefined, key);
 }
-function listOrders(draftId) {
-  return request('GET', draftId ? '/api/v1/orders?draftId=' + encodeURIComponent(draftId) : '/api/v1/orders');
+function listOrders(draftId, cursor) {
+  const path = collectionPath('/api/v1/orders', cursor);
+  const filter = draftId ? (cursor ? '&' : '?') + 'draftId=' + encodeURIComponent(draftId) : '';
+  return request('GET', path + filter);
 }
 function createDraft(body, key) { return request('POST', '/api/v1/order-drafts', body, key); }
 function knowledge(docId, revision) {
@@ -225,5 +243,5 @@ function knowledge(docId, revision) {
 }
 
 module.exports = {
-  reset, setTransport, ensureSession, getMe, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, createDraft, knowledge
+  request, reset, setTransport, ensureSession, getMe, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, createDraft, knowledge
 };
