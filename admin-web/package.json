@@ -1,0 +1,32 @@
+{
+  "name": "admin-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "vue-tsc --noEmit",
+    "test": "vitest run",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "accept": "node scripts/accept.mjs",
+    "accept:membership": "node scripts/accept-membership.mjs",
+    "accept:admin": "node scripts/accept-admin.mjs",
+    "accept:operations": "node scripts/accept-operations.mjs"
+  },
+  "dependencies": {
+    "vue": "^3.5.13",
+    "vue-router": "^4.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.1",
+    "puppeteer-core": "^24.2.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^3.0.0",
+    "vue-tsc": "^2.2.0"
+  }
+}

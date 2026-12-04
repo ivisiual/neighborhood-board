@@ -329,7 +329,10 @@ class IntelligentServiceIT {
                 401, "DELEGATION_REQUIRED", "凭据缺失、无效、过期或账号会话失效。");
 
         String valid = tokens().issue(BUYER, COMMUNITY, conversationId);
-        String broken = valid.substring(0, valid.length() - 1) + (valid.endsWith("a") ? "b" : "a");
+        int signatureStart = valid.lastIndexOf('.') + 1;
+        byte[] invalidSignature = Base64.getUrlDecoder().decode(valid.substring(signatureStart));
+        invalidSignature[0] ^= 1;
+        String broken = valid.substring(0, signatureStart) + encode(invalidSignature);
         assertError(tool("GET", "/internal/tools/offers", null, null, broken),
                 401, "INVALID_DELEGATION", "凭据缺失、无效、过期或账号会话失效。");
         assertError(tool("GET", "/internal/tools/offers", null, null, sign(claims("actor.turn offers.read", List.of(AGENT_AUDIENCE), 90))),

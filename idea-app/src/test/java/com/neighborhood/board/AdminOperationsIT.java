@@ -337,6 +337,13 @@ class AdminOperationsIT {
         HttpResult concealed = call("POST", "/api/v1/admin/comments/" + anonymous + "/hide",
                 "{\"reasonCode\":\"PRIVATE_INFO\",\"version\":1}", opsDesk, key(), null);
         assertEquals(200, concealed.status, concealed.body);
+        String longNote = "查".repeat(239) + "验";
+        UUID noted = comment(postId, "public", "待核对", null, null);
+        String notePayload = JSON.writeValueAsString(Map.of("reasonCode", "PRIVATE_INFO", "reasonNote", longNote, "version", 1));
+        String hideKey = key();
+        String hideUrl = "/api/v1/admin/comments/" + noted + "/hide";
+        assertEquals(200, call("POST", hideUrl, notePayload, opsDesk, hideKey, null).status);
+        assertEquals(200, call("POST", hideUrl, notePayload, opsDesk, hideKey, null).status);
         String auditId = jdbc().queryForObject(
                 "SELECT id::text FROM board.admin_audit WHERE action = 'comment.hide' AND object_id = ?",
                 String.class, anonymous.toString());
@@ -349,6 +356,9 @@ class AdminOperationsIT {
                 superDesk, key(), null);
         assertEquals(200, renamed.status, renamed.body);
         assertFalse(renamed.json.path("enabled").asBoolean());
+        assertModerationAudit("post.hide", postId, "涉及个人隐私", "门牌");
+        assertModerationAudit("comment.hide", noted, "涉及个人隐私", longNote);
+        assertModerationAudit("comment.hide", anonymous, "涉及个人隐私", "涉及个人隐私");
         String afterLabel = jdbc().queryForObject("SELECT after_summary::text FROM board.admin_audit WHERE id = ?::uuid", String.class, auditId);
         assertEquals(beforeLabel, afterLabel);
         assertEquals("涉及个人隐私", jdbc().queryForObject("SELECT hide_reason FROM board.comment WHERE id = ?", String.class, anonymous));
@@ -385,7 +395,7 @@ class AdminOperationsIT {
                 "{\"role\":\"super\",\"reason\":\"增补超级管理员\",\"version\":" + rewritten.json.path("version").asInt() + "}",
                 superDesk, key(), null);
         assertEquals("super", promoted.json.path("role").asText());
-        Desk promotedSession = login("demo-ops");
+        Desk promotedSession = login("demo-ops", opsSession);
         assertEquals(200, call("GET", "/api/v1/admin/accounts?limit=1", null, promotedSession, null, null).status);
         HttpResult restored = call("PATCH", "/api/v1/admin/accounts/" + ops.path("accountId").asText(),
                 "{\"role\":\"ops\",\"reason\":\"恢复运营员\",\"version\":" + promoted.json.path("version").asInt() + "}",
@@ -542,6 +552,16 @@ class AdminOperationsIT {
                 spec.json.path("components").path("responses").path("E401").path("description").asText());
         assertFalse(spec.json.path("paths").has("/admin.html"));
         assertFalse(found.contains("enableExistingMealOffer"));
+    }
+
+    private static void assertModerationAudit(String action, UUID objectId, String label, String reason) throws Exception {
+        HttpResult audit = call("GET", "/api/v1/admin/audit?action=" + action + "&objectId=" + objectId,
+                null, superDesk, null, null);
+        assertEquals(200, audit.status, audit.body);
+        JsonNode items = audit.json.path("items");
+        assertEquals(1, items.size(), audit.body);
+        assertEquals(label, items.get(0).path("afterSummary").path("reasonLabel").asText());
+        assertEquals(reason, items.get(0).path("reason").asText());
     }
 
     private static JsonNode operation(JsonNode document, String operationId) {
@@ -711,6 +731,64 @@ class AdminOperationsIT {
         return memberId;
     }
 
+    @Test
+    @Order(9)
+    void residentCommentsRespectVisibilityIdempotencyAndClosedGate() throws Exception {
+        UUID post = jdbc().queryForObject("""
+                INSERT INTO board.post (community_id, owner_id, category, title, body, state, request_key)
+                 VALUES (?, ?, 'idle','留言测试','消息','open',?) RETURNING id
+                """, UUID.class, COMMUNITY, id(102), key());
+        String path = "/api/v1/posts/" + post + "/comments";
+        String requestKey = key();
+        String payload = """
+                {"visibility":"anonymous","body":"隔离留言","building":"验收栋","room":"验收房"}
+                """;
+        HttpResult created = member("POST", path, payload, buyer, requestKey);
+        assertEquals(201, created.status, created.body);
+        assertEquals("匿名住户", created.json.path("authorLabel").asText());
+        assertFalse(created.body.contains("验收房"));
+        UUID commentId = UUID.fromString(created.json.path("commentId").asText());
+        assertEquals(created.json, member("POST", path, payload, buyer, requestKey).json);
+        assertEquals(1, jdbc().queryForObject("""
+                SELECT count(*) FROM board.business_event WHERE name='comment_created' AND business_key=?
+                """, Integer.class, commentId));
+        assertError(member("POST", path, payload.replace("验收栋", "另一栋"), buyer, requestKey),
+                409, "IDEMPOTENCY_CONFLICT", "同一键已用于其他请求");
+        UUID privateId = comment(post, "legacy_private", "历史私密", null, null);
+        UUID strangerId = pendingMember("同区邻居", "二栋");
+        String stranger = sessionFor(strangerId);
+        assertEquals(403, member("GET", path, null, stranger, null).status);
+        jdbc().update("UPDATE board.member SET status='approved' WHERE id=?", strangerId);
+        assertFalse(member("GET", path, null, stranger, null).body.contains(privateId.toString()));
+        assertTrue(member("GET", path, null, buyer, null).body.contains(privateId.toString()));
+        assertTrue(member("GET", path, null, seller, null).body.contains(privateId.toString()));
+        assertEquals(404, member("GET", path, null, persona("other"), null).status);
+        assertEquals(403, member("GET", path, null, persona("revoked"), null).status);
+        HttpResult first = member("GET", path + "?limit=1", null, seller, null);
+        String cursor = first.json.path("nextCursor").asText();
+        HttpResult second = member("GET", path + "?limit=1&cursor=" + cursor, null, seller, null);
+        assertFalse(first.json.path("items").equals(second.json.path("items")));
+        assertTrue(second.json.path("nextCursor").isNull());
+        assertEquals(400, member("GET", path + "?cursor=" + cursor, null, buyer, null).status);
+        assertEquals(400, member("GET", path + "?limit=101", null, buyer, null).status);
+        jdbc().update("UPDATE board.feature_flag SET enabled=false WHERE community_id=? AND code='comments'", COMMUNITY);
+        try {
+            assertError(member("POST", path, payload, buyer, key()), 403, "FEATURE_DISABLED", "该功能目前关闭");
+            assertEquals(200, member("GET", path, null, buyer, null).status);
+            assertEquals(created.json, member("POST", path, payload, buyer, requestKey).json);
+        } finally {
+            jdbc().update("UPDATE board.feature_flag SET enabled=true WHERE community_id=? AND code='comments'", COMMUNITY);
+        }
+        jdbc().update("UPDATE board.comment SET hidden_at=now() WHERE id=?", commentId);
+        assertEquals(404, member("POST", path, payload, buyer, requestKey).status);
+        assertFalse(member("GET", path, null, buyer, null).body.contains(commentId.toString()));
+        jdbc().update("UPDATE board.post SET state='closed' WHERE id=?", post);
+        assertEquals(422, member("POST", path, payload, buyer, key()).status);
+        jdbc().update("UPDATE board.post SET state='hidden' WHERE id=?", post);
+        assertEquals(404, member("GET", path, null, buyer, null).status);
+        assertEquals(404, member("POST", path, payload, buyer, key()).status);
+    }
+
     private static UUID comment(UUID postId, String visibility, String body, String building, String room) {
         UUID commentId = UUID.randomUUID();
         assertEquals(1, jdbc().update("""
@@ -764,7 +842,10 @@ class AdminOperationsIT {
     }
 
     private static Desk login(String username) throws Exception {
-        Desk desk = new Desk();
+        return login(username, new Desk());
+    }
+
+    private static Desk login(String username, Desk desk) throws Exception {
         HttpResult csrf = call("GET", "/api/v1/admin/csrf", null, desk, null, null);
         assertEquals(200, csrf.status, csrf.body);
         desk.csrf = csrf.json.path("token").asText();
