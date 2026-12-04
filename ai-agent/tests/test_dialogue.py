@@ -135,6 +135,30 @@ class DialogueScriptTest(unittest.TestCase):
                 result, = play("meal_ordering", [expected])
                 assert_turn(self, expected, result)
 
+    def test_pickup_visibility_and_unpublished_charge_in_one_conversation(self):
+        questions = ["到了取餐点找不到人怎么办？", "没勾匿名，邻居能看到我的名字吗？", "迟到一小时扣多少钱？"]
+        pickup, name, charge = play("meal_ordering", [{"text": q} for q in questions])
+        self.assertEqual(pickup["body"]["citations"][0]["section"], "到场后找不到帖主")
+        self.assertEqual(name["body"]["citations"][0]["section"], "匿名留言谁能看到")
+        self.assertIn("正文和群昵称", name["body"]["text"])
+        self.assertEqual(charge["tools"], ["search_rules"])
+        self.assertEqual(charge["body"]["event"], "faq_unanswered")
+        self.assertEqual(charge["body"]["kind"], "fallback")
+        self.assertIn("收费标准", charge["body"]["text"])
+        self.assertEqual(charge["body"]["citations"], [])
+
+    def test_published_late_charge_answers_with_the_amount_in_the_source(self):
+        # Synthetic acceptance fixture. Never publish this rate to a real community.
+        profile = load_profile("meal_ordering")
+        rule = "取餐迟到满一小时，每笔收取 2 元。"
+        profile.documents.append({"id": "test_rate", "title": "测试专用取餐约定", "version": 1,
+                                  "sections": [{"section": "超时收费", "text": rule}]})
+        results = play(profile, [{"text": "迟到一小时扣多少钱？"}, {"text": "赶不上约好的取饭时间怎么办？"}])
+        charge, late = [row["body"] for row in results]
+        self.assertEqual(charge["text"], rule)
+        self.assertEqual(charge["citations"][0]["docId"], "test_rate")
+        self.assertEqual(late["citations"][0]["section"], "迟到或无法赴约")
+
     def test_general_lateness_guidance_cannot_supply_a_waiting_time(self):
         expected = {"text": "迟到的人，大家要等多久才算爽约？", "kind": "fallback",
                     "tools": ["search_rules"], "event": "faq_unanswered"}

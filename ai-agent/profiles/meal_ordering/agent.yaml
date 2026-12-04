@@ -6,6 +6,8 @@ model_instructions: >-
 knowledge:
   documents: knowledge.yaml
 lexicon: builtin:meal
+missing_evidence:
+  late_charge: "本小区已发布的资料中没有找到迟到取餐的收费标准，无法确认会不会扣费或具体金额。可以联系本小区管理员核实。"
 signals: builtin
 storage: legacy
 skills: [answer_policy, search_offers, get_my_orders, create_draft]

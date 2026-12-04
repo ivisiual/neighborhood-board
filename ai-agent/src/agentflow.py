@@ -49,6 +49,10 @@ def build_flow(planner=None, profile=None):
                 current = state["context"].search_rules(state["text"])
                 if any(all(hit.get(k) == v for k, v in chosen.items()) for hit in current):
                     return outcome("sources", chosen["quote"], memory, citations=[chosen], event="faq_answered")
+        topics = profile.lexicon.topic_features(state["text"])
+        for topic, message in profile.missing_evidence.items():
+            if topic in topics:
+                return no_rule(memory, message)
         return no_rule(memory)
 
     def decide(text, memory):

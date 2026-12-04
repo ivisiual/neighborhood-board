@@ -186,6 +186,13 @@ def load_profile(name=None):
         signal_terms = tuple(signals)
     else:
         raise ProfileError("signals 需要是 builtin 或词表")
+    lexicon = _lexicon(data.get("lexicon"), directory)
+    missing = data.get("missing_evidence", {})
+    if not isinstance(missing, dict) or any(
+        topic not in lexicon.topics or not isinstance(reply, str) or not reply.strip()
+        for topic, reply in missing.items()
+    ):
+        raise ProfileError("missing_evidence 需要用已配置的主题名对应非空提示")
     title = str(data.get("title") or identifier)
     demo = tuple(str(item) for item in data.get("demo") or ())
     return Profile(
@@ -195,7 +202,7 @@ def load_profile(name=None):
         thanks=str(data.get("thanks") or "不客气。"),
         fallback=str(data.get("fallback") or "我只能根据已发布的资料回答。"),
         scope=str(data.get("scope") or title)[:80],
-        skills=skills, workflows=workflows, lexicon=_lexicon(data.get("lexicon"), directory),
+        skills=skills, workflows=workflows, lexicon=lexicon, missing_evidence=missing,
         signal_terms=signal_terms, pack=pack, documents=documents, storage=storage,
         fallback_actions=actions, limits=_limits(data.get("limits")), demo=demo,
     )

@@ -94,8 +94,8 @@ def model_fallback(memory=None):
     return outcome("fallback", MODEL_FALLBACK, memory)
 
 
-def no_rule(memory=None):
-    return outcome("fallback", NO_RULE, memory, event="faq_unanswered")
+def no_rule(memory=None, message=NO_RULE):
+    return outcome("fallback", message, memory, event="faq_unanswered")
 
 
 def preserved(memory, profile):
