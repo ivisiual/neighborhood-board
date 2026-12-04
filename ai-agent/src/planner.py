@@ -22,6 +22,7 @@ class ModelUnavailable(Exception):
 
 NUMBERS = dict(zip("零一二三四五六七八九十", range(11)))
 NUMBERS["两"] = 2
+MENU_ORDINAL = re.compile(r"第([一二两三四五六七八九十0-9]+)[个份项种道款]")
 QUANTITY = re.compile(r"([+-]?\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*[份碗]")
 THIRD_PARTY = re.compile(r"别人|他人|其他人|其他住户|别的住户|全小区|所有住户|隔壁住户|"
                          r"另一个买家|邻居的|他家的|她家的|对方的")
@@ -53,6 +54,8 @@ RULE = re.compile(r"怎么|如何|规定|规则|流程|须知|可以吗|为什�
 
 
 def quantity(text):
+    # “第二份，来三份” identifies the second card and requests three servings.
+    text = MENU_ORDINAL.sub("", text)
     matches = list(QUANTITY.finditer(text))
     if not matches:
         return None
@@ -133,7 +136,7 @@ def booking_followup(text, memory):
         return True
     # A date, quantity or meal slot is a follow-up only when the rest of the reply fits
     # a selection. “今天会堵车吗” supplies no booking information.
-    remainder = QUANTITY.sub("", text)
+    remainder = QUANTITY.sub("", MENU_ORDINAL.sub("", text))
     has_selection = bool(QUANTITY.search(text) or meal_slot(text) or re.search(
         r"第.+[个份项种道款]|\d{4}-\d{2}-\d{2}|[前昨今明后][天日早晚]", text
     ))

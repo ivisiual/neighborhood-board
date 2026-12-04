@@ -5,12 +5,14 @@ from typing import Any, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from dialogue import (
-    local_turn, model_fallback, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
+    local_turn, menu_browse_request, model_fallback, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
 )
 from rule_catalog import catalog_turn
-from meal_skill import book_turn, confirm_turn, guard_omitted_booking, offers_turn, orders_turn
+from meal_skill import (
+    ABANDON, book_turn, confirm_turn, guard_omitted_booking, menu_scope_followup, offers_turn, orders_turn,
+)
 from planner import (
-    BOOKING, CONFIRM, ModelUnavailable, MockPlanner, Plan, authoritative_intent, booking_followup,
+    BOOKING, CONFIRM, MENU_ORDINAL, ModelUnavailable, MockPlanner, Plan, authoritative_intent, booking_followup,
     gate_intent, is_private_request,
 )
 from agent_profile import load_profile
@@ -57,6 +59,14 @@ def build_flow(planner=None, profile=None):
         return no_rule(memory)
 
     def decide(text, memory):
+        browsing = memory.get("candidateIds") or memory.get("menuScope") or memory.get("menuFilters")
+        if "search_offers" in profile.skills and not ABANDON.search(text):
+            if menu_browse_request(text, memory) or (browsing and not memory.get("booking")
+                                                     and menu_scope_followup(text)):
+                return {"plan": Plan(intent="offers")}
+        if ("meal_booking" in profile.workflows and MENU_ORDINAL.search(text)
+                and booking_followup(text, memory)):
+            return {"plan": Plan(intent="book")}
         local = local_turn(text, memory, profile)
         if local is not None:
             if local.get("plan") and local["plan"].intent == "rule":
@@ -88,7 +98,7 @@ def build_flow(planner=None, profile=None):
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline"), "memory": memory}
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.
-        question, notice, omitted = supported_request(text, profile)
+        question, notice, omitted = supported_request(text, profile, memory)
         decision = None
         if omitted and "meal_booking" in profile.workflows:
             decision = guard_omitted_booking(omitted)

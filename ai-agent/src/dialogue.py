@@ -3,6 +3,7 @@
 import re
 
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
+from menu_filters import is_filter_followup, parse_menu_filters
 from planner import QUANTITY
 
 
@@ -168,7 +169,32 @@ def service_information(text, profile):
     return None
 
 
-def supported_request(text, profile):
+# A direct request for a menu can be served locally even without a booking workflow.
+MENU_OVERVIEW = re.compile(
+    r"(?:那|请问|帮我)?(?:今天|今日|明天|后天|今晚|明晚|午餐|晚餐)?"
+    r"(?:有(?:什么|哪些|啥)(?:好吃的|可订的)?(?:饭|菜|餐食|套餐)|(?:看一下|看看|查一下|查|看)(?:今天的|全部|所有)?菜单|全部菜单)"
+)
+# A price in a rule or a personal order is not a menu budget.
+NON_MENU_SUBJECT = re.compile(r"订单|罚款|违约|迟到|退款|退订|扣费|配送费|规则|规定|政策|公约|投诉")
+
+
+def menu_browse_request(text, memory):
+    question = text.strip().rstrip("？?。！!呢呀啊吧 ")
+    if MENU_OVERVIEW.fullmatch(question):
+        return True
+    if NON_MENU_SUBJECT.search(text) or external_reply(text):
+        return False
+    filters = parse_menu_filters(text)
+    if not filters.active:
+        return False
+    if filters.diet or SKILL_ANCHORS["search_offers"].search(text):
+        return True
+    # A price-only follow-up needs an established meal context and no other subject.
+    browsing = memory.get("candidateIds") or memory.get("menuScope") or memory.get("menuFilters")
+    return bool(browsing and is_filter_followup(text))
+
+
+def supported_request(text, profile, memory=None):
     """Keep the supported question intact for retrieval or tools, and reply to independent limits."""
     questions, notices, omitted = [], [], []
     for part in REQUEST_BREAK.split(text):
@@ -176,7 +202,8 @@ def supported_request(text, profile):
         if not part:
             continue
         notice = service_information(part, profile) or limit_reply(part, profile)
-        if not notice and not mentions_business(part, profile):
+        if (not notice and not mentions_business(part, profile)
+                and not ("search_offers" in profile.skills and menu_browse_request(part, memory or {}))):
             notice = external_reply(part)
             if not notice and "search_offers" in profile.skills and PRICE_QUERY.search(part):
                 subject = QUANTITY.sub("", PRICE_QUERY.sub("", part))

@@ -22,7 +22,7 @@ SKILLS = {
 WORKFLOWS = {
     "meal_booking": {
         "requires": ("search_offers", "create_draft"),
-        "memory": ("booking", "offerId", "slot", "qty", "date", "candidateIds", "draftId"),
+        "memory": ("booking", "offerId", "slot", "qty", "date", "candidateIds", "draftId", "menuFilters", "menuScope"),
     },
 }
 
