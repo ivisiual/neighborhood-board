@@ -7,6 +7,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -22,6 +24,16 @@ public class ApiExceptionHandler {
             response.header(HttpHeaders.RETRY_AFTER, Integer.toString(ex.retryAfterSeconds()));
         }
         return response.body(body(ex.status() == 0 ? "" : ex.code(), ex.getMessage()));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<ErrorBody> uploadTooLarge(MaxUploadSizeExceededException ex) {
+        return error(413, "PHOTO_TOO_LARGE", "图片超过上传上限。");
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    ResponseEntity<ErrorBody> unsupportedMedia(HttpMediaTypeNotSupportedException ex) {
+        return error(415, "UNSUPPORTED_MEDIA_TYPE", "文件格式不支持。");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

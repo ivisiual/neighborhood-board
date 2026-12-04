@@ -39,7 +39,7 @@ public class OfferService {
     public OfferResponse get(UUID memberId, UUID offerId) {
         MemberRow member = members.findById(memberId).orElseThrow(ApiException::notFound);
         requireApproved(member.status());
-        return offers.find(member.communityId(), offerId).orElseThrow(ApiException::notFound);
+        return offers.findVisible(member.communityId(), offerId).orElseThrow(ApiException::notFound);
     }
 
     public OfferResponse edit(UUID memberId, UUID offerId, EditTermsRequest request) {
@@ -85,7 +85,7 @@ public class OfferService {
         return request;
     }
 
-    private static String slotsSql(List<String> slots) {
+    static String slotsSql(List<String> slots) {
         if (slots == null || slots.isEmpty() || slots.size() > 2 || new HashSet<>(slots).size() != slots.size()) {
             throw ApiException.validation();
         }
@@ -128,7 +128,7 @@ public class OfferService {
         return new OfferPageResponse(List.copyOf(rows), next);
     }
 
-    private static void requireApproved(String status) {
+    static void requireApproved(String status) {
         switch (status) {
             case "approved" -> {
             }

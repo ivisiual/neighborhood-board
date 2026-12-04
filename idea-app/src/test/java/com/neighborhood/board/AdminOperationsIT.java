@@ -551,7 +551,11 @@ class AdminOperationsIT {
         assertEquals("凭据缺失、无效、过期或账号会话失效。",
                 spec.json.path("components").path("responses").path("E401").path("description").asText());
         assertFalse(spec.json.path("paths").has("/admin.html"));
-        assertFalse(found.contains("enableExistingMealOffer"));
+        JsonNode enableOffer = operation(spec.json, "enableExistingMealOffer");
+        assertTrue(enableOffer.path("security").get(0).has("MemberBearer"));
+        for (String code : List.of("201", "400", "401", "403", "404", "409", "422")) {
+            assertTrue(enableOffer.path("responses").has(code), code);
+        }
     }
 
     private static void assertModerationAudit(String action, UUID objectId, String label, String reason) throws Exception {

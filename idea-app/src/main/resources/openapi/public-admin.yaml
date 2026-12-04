@@ -315,6 +315,7 @@ paths:
       - 社区
       x-stage: WX
       x-owner: java
+      description: 大厅与本人帖子支持相同筛选。条件叠加，游标仅可在相同小区、范围和筛选组合内使用。非法日期、反向价格区间或不适用的细类和餐别返回 400。
       security:
       - MemberBearer: []
       parameters:
@@ -327,6 +328,41 @@ paths:
           - idle
           - meal
           - sams
+      - name: minPriceFen
+        in: query
+        description: 展示价下限，单位为分，包含边界。设置任一价格边界时排除面议帖（displayPriceFen 为 null）。
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+      - name: maxPriceFen
+        in: query
+        description: 展示价上限，单位为分，包含边界。与下限同传时须大于或等于下限。
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 2147483647
+      - name: date
+        in: query
+        description: 北京时间自然日（YYYY-MM-DD）。闲置按发布日期，餐食按供应日，拼单按截单日。省略 category 时按各帖所属类别应用。
+        schema:
+          type: string
+          format: date
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      - name: slot
+        in: query
+        description: 筛选供应本餐别的餐食，须同时指定 category=meal。
+        schema:
+          type: string
+          enum: [lunch, dinner]
+      - name: subtype
+        in: query
+        description: 须同时指定 category。idle 可选 furniture/digital/kids/books/daily/other，sams 可选 food/daily/other。两者均可用 unclassified 筛选尚未标记细类的帖子。
+        schema:
+          type: string
+          enum: [furniture, digital, kids, books, daily, food, other, unclassified]
       - name: mine
         in: query
         required: false
@@ -3912,6 +3948,7 @@ components:
     OfferTerms:
       type: object
       additionalProperties: false
+      description: 启用报价时餐帖展示价取 unitPriceFen。取餐点按编码解析为当前名称，保存在报价、草稿和订单中。字典改名或停用只影响后续发布。
       properties:
         enabled:
           type: boolean
@@ -3939,7 +3976,14 @@ components:
           type: integer
           format: int32
           minimum: 0
+        pickupCode:
+          type: string
+          pattern: ^[A-Z][A-Z0-9_]{0,63}$
+          minLength: 1
+          maxLength: 64
+          description: 取自当前小区 GET /api/v1/form-options/pickup 的 code。发布时不可用返回 422 PICKUP_UNAVAILABLE，请重新选择。
         pickupNote:
+          description: 历史客户端的取餐说明。提交 pickupCode 时按字典名称保存。
           type: string
           minLength: 1
           maxLength: 240
@@ -3950,7 +3994,9 @@ components:
       - cutoffAt
       - unitPriceFen
       - remainingQty
-      - pickupNote
+      anyOf:
+      - required: [pickupCode]
+      - required: [pickupNote]
     Order:
       type: object
       additionalProperties: false
@@ -4185,6 +4231,11 @@ components:
       required:
       - pinned
       - version
+    PostSubtype:
+      type: string
+      nullable: true
+      enum: [furniture, digital, kids, books, daily, food, other, null]
+      description: 闲置可用 furniture、digital、kids、books、daily、other，拼单可用 food、daily、other。餐食和未标记细类的帖子返回 null。
     Post:
       type: object
       additionalProperties: false
@@ -4206,6 +4257,8 @@ components:
           - idle
           - meal
           - sams
+        subtype:
+          $ref: '#/components/schemas/PostSubtype'
         state:
           type: string
           enum:
@@ -4253,6 +4306,7 @@ components:
       - title
       - body
       - category
+      - subtype
       - state
       - displayPriceFen
       - serviceDate
@@ -4283,6 +4337,8 @@ components:
           - idle
           - meal
           - sams
+        subtype:
+          $ref: '#/components/schemas/PostSubtype'
         state:
           type: string
           enum:
@@ -4338,6 +4394,7 @@ components:
       - title
       - body
       - category
+      - subtype
       - state
       - displayPriceFen
       - serviceDate
@@ -4377,6 +4434,8 @@ components:
           - idle
           - meal
           - sams
+        subtype:
+          $ref: '#/components/schemas/PostSubtype'
         title:
           type: string
           minLength: 1
@@ -4417,6 +4476,19 @@ components:
           $ref: '#/components/schemas/OfferTerms'
         reminderEnabled:
           type: boolean
+      oneOf:
+      - type: object
+        properties:
+          category: {type: string, enum: [idle]}
+          subtype: {type: string, nullable: true, pattern: '^(furniture|digital|kids|books|daily|other)$'}
+      - type: object
+        properties:
+          category: {type: string, enum: [sams]}
+          subtype: {type: string, nullable: true, pattern: '^(food|daily|other)$'}
+      - type: object
+        properties:
+          category: {type: string, enum: [meal]}
+          subtype: {type: string, nullable: true, enum: [null]}
       required:
       - category
       - title

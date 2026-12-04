@@ -33,6 +33,7 @@ public class OpenApiConfig {
                 .pathsToExclude("/admin.html")
                 .packagesToScan("com.neighborhood.board.api.member", "com.neighborhood.board.api.admin")
                 .addOpenApiCustomizer(new B01ContractCustomizer())
+                .addOpenApiCustomizer(new B03ContractCustomizer("B02"))
                 .addOpenApiCustomizer(new B03ContractCustomizer())
                 .addOpenApiCustomizer(new B03ContractCustomizer("I01"))
                 .addOpenApiCustomizer(new B03ContractCustomizer("WX"))

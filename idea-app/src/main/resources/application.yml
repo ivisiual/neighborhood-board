@@ -10,6 +10,10 @@ spring:
       validation-timeout: 2000
       maximum-pool-size: 8
       minimum-idle: 0
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -53,6 +57,8 @@ springdoc:
     enabled: false
 
 app:
+  photos:
+    root: ${PHOTO_STORAGE_ROOT:${user.home}/.neighborhood-board/private-photos}
   clock: ${APP_CLOCK:}
   seed:
     enabled: false

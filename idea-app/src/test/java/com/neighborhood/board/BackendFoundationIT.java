@@ -101,6 +101,8 @@ class BackendFoundationIT {
                 "SELECT count(*) FROM board.flyway_schema_history WHERE success AND version = '003'", Integer.class));
         assertEquals("V003__administration.sql", jdbc.queryForObject(
                 "SELECT script FROM board.flyway_schema_history WHERE version = '003'", String.class));
+        assertEquals("V005__post_subtypes.sql", jdbc.queryForObject(
+                "SELECT script FROM board.flyway_schema_history WHERE success AND version = '005'", String.class));
         for (String relation : List.of(
                 "board.community", "board.wx_identity", "board.member", "board.member_session",
                 "board.post", "board.post_photo", "board.comment", "board.meal_offer",
@@ -477,7 +479,8 @@ class BackendFoundationIT {
         try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
             List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
             assertEquals(List.of(
-                    "V001__community.sql", "V002__orders.sql", "V003__administration.sql", "V004__chat.sql"), names);
+                    "V001__community.sql", "V002__orders.sql", "V003__administration.sql", "V004__chat.sql",
+                    "V005__post_subtypes.sql"), names);
         }
         assertEquals(
                 Files.readString(Path.of("../Requirement/database/migrations/V001__community.sql")),
@@ -491,6 +494,9 @@ class BackendFoundationIT {
         assertEquals(
                 Files.readString(Path.of("../Requirement/database/migrations/V004__chat.sql")),
                 Files.readString(Path.of("src/main/resources/db/migration/V004__chat.sql")));
+        assertEquals(
+                Files.readString(Path.of("../Requirement/database/migrations/V005__post_subtypes.sql")),
+                Files.readString(Path.of("src/main/resources/db/migration/V005__post_subtypes.sql")));
         assertEquals(
                 Files.readString(Path.of("../Requirement/database/dev/seed.sql")),
                 Files.readString(Path.of("src/main/resources/db/dev/seed.sql")));

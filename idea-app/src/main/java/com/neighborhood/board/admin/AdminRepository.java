@@ -901,7 +901,7 @@ public class AdminRepository {
 
     private static String postSelect() {
         return """
-                SELECT p.id, p.owner_id, m.nickname, p.title, p.body, p.category, p.state, p.display_price_fen,
+                SELECT p.id, p.owner_id, m.nickname, p.title, p.body, p.category, p.subtype, p.state, p.display_price_fen,
                        p.service_date, p.slots, p.cutoff_at, p.pinned_at, p.created_at, p.version
                   FROM board.post p
                   JOIN board.member m ON m.community_id = p.community_id AND m.id = p.owner_id
@@ -952,7 +952,7 @@ public class AdminRepository {
                 rs.getObject("cutoff_at") == null ? null : shanghai(rs.getObject("cutoff_at", OffsetDateTime.class)),
                 rs.getObject("pinned_at") != null,
                 shanghai(rs.getObject("created_at", OffsetDateTime.class)),
-                rs.getLong("version"));
+                rs.getLong("version"), rs.getString("subtype"));
     }
 
     private static CommentView comment(ResultSet rs) throws SQLException {
@@ -1015,7 +1015,7 @@ public class AdminRepository {
 
     public record PostView(UUID postId, UUID ownerId, String authorLabel, String title, String body, String category,
                            String state, Integer displayPriceFen, LocalDate serviceDate, List<String> slots,
-                           OffsetDateTime cutoffAt, boolean pinned, OffsetDateTime createdAt, long version) {
+                           OffsetDateTime cutoffAt, boolean pinned, OffsetDateTime createdAt, long version, String subtype) {
     }
 
     public record OfferView(UUID offerId, String title, int unitPriceFen, int remainingQty, LocalDate serviceDate,

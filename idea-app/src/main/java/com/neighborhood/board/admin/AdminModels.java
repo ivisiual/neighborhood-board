@@ -1,5 +1,6 @@
 package com.neighborhood.board.admin;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.neighborhood.board.api.OfferResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -57,13 +58,27 @@ public final class AdminModels {
 
     public record PostView(UUID postId, String title, String body, String category, String state,
                            Integer displayPriceFen, LocalDate serviceDate, List<String> slots, OffsetDateTime cutoffAt,
-                           List<Photo> photos, boolean pinned, OffsetDateTime createdAt, long version) {
+                           List<Photo> photos, boolean pinned, OffsetDateTime createdAt, long version, String subtype) {
+        public PostView(UUID postId, String title, String body, String category, String state,
+                        Integer displayPriceFen, LocalDate serviceDate, List<String> slots, OffsetDateTime cutoffAt,
+                        List<Photo> photos, boolean pinned, OffsetDateTime createdAt, long version) {
+            this(postId, title, body, category, state, displayPriceFen, serviceDate, slots, cutoffAt,
+                    photos, pinned, createdAt, version, null);
+        }
     }
 
     public record PostDetail(UUID postId, String title, String body, String category, String state,
                              Integer displayPriceFen, LocalDate serviceDate, List<String> slots, OffsetDateTime cutoffAt,
                              List<Photo> photos, boolean pinned, OffsetDateTime createdAt, long version,
-                             OfferResponse offer, String authorLabel, boolean mine) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) OfferResponse offer, String authorLabel, boolean mine,
+                             String subtype) {
+        public PostDetail(UUID postId, String title, String body, String category, String state,
+                          Integer displayPriceFen, LocalDate serviceDate, List<String> slots, OffsetDateTime cutoffAt,
+                          List<Photo> photos, boolean pinned, OffsetDateTime createdAt, long version,
+                          OfferResponse offer, String authorLabel, boolean mine) {
+            this(postId, title, body, category, state, displayPriceFen, serviceDate, slots, cutoffAt,
+                    photos, pinned, createdAt, version, offer, authorLabel, mine, null);
+        }
     }
 
     public record PinRequest(@NotNull Boolean pinned, @NotNull @Min(1) Long version) {
@@ -81,7 +96,8 @@ public final class AdminModels {
     }
 
     public record CommentDetail(UUID commentId, UUID postId, String body, String authorLabel, String visibility,
-                                boolean hidden, OffsetDateTime createdAt, long version, PrivateAuthor privateAuthor) {
+                                boolean hidden, OffsetDateTime createdAt, long version,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) PrivateAuthor privateAuthor) {
     }
 
     public record FeatureFlag(String code, boolean enabled, String impact, long version) {

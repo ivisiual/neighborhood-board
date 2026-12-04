@@ -4,14 +4,21 @@ import com.neighborhood.board.api.EditTermsRequest;
 import com.neighborhood.board.api.OfferPageResponse;
 import com.neighborhood.board.api.OfferResponse;
 import com.neighborhood.board.offer.OfferService;
+import com.neighborhood.board.offer.MealOfferWriter;
+import com.neighborhood.board.post.PostWrite.OfferTerms;
+import jakarta.validation.Valid;
 import com.neighborhood.board.security.ApiException;
 import com.neighborhood.board.security.MemberPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,8 +30,19 @@ public class OfferController {
 
     private final OfferService offers;
 
-    public OfferController(OfferService offers) {
+    private final MealOfferWriter writer;
+
+    public OfferController(OfferService offers, MealOfferWriter writer) {
         this.offers = offers;
+        this.writer = writer;
+    }
+
+    @Operation(operationId = "enableExistingMealOffer")
+    @PostMapping(value = "/api/v1/posts/{id}/offer", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public OfferResponse open(@PathVariable UUID id, @RequestHeader("Idempotency-Key") String key,
+                              @Valid @RequestBody OfferTerms terms, @AuthenticationPrincipal MemberPrincipal principal) {
+        return writer.open(principal, id, terms, key);
     }
 
     @GetMapping(value = "/api/v1/offers", produces = MediaType.APPLICATION_JSON_VALUE)

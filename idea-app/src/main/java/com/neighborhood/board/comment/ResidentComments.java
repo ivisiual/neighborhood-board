@@ -1,6 +1,9 @@
 package com.neighborhood.board.comment;
 
 import com.neighborhood.board.admin.AdminModels.CommentView;
+import com.neighborhood.board.admin.AdminModels.CommentDetail;
+import com.neighborhood.board.admin.AdminModels.PrivateAuthor;
+import com.neighborhood.board.community.ResidentAccess;
 import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.feature.FeatureGate;
 import com.neighborhood.board.order.OrderCursor;
@@ -83,6 +86,30 @@ public class ResidentComments {
         return new ItemPage<>(rows.subList(0, limit), next);
     }
 
+    public CommentDetail detail(MemberPrincipal actor, UUID id) {
+        var params = ResidentAccess.approved(jdbc, actor).addValue("id", id);
+        return jdbc.query("""
+                SELECT c.id,c.post_id,c.body,c.visibility,c.created_at,c.version,
+                       CASE c.visibility WHEN 'anonymous' THEN '匿名住户'
+                            WHEN 'legacy_private' THEN '住户' ELSE m.nickname END AS author_label,
+                       CASE WHEN c.author_id=:member OR p.owner_id=:member THEN m.nickname END AS private_nickname,
+                       CASE WHEN c.author_id=:member OR p.owner_id=:member THEN c.building END AS private_building,
+                       CASE WHEN c.author_id=:member OR p.owner_id=:member THEN c.room END AS private_room
+                FROM board.comment c
+                JOIN board.post p ON p.community_id=c.community_id AND p.id=c.post_id AND p.state <> 'hidden'
+                JOIN board.member m ON m.community_id=c.community_id AND m.id=c.author_id
+                WHERE c.community_id=:community AND c.id=:id AND c.hidden_at IS NULL
+                  AND (c.visibility <> 'legacy_private' OR c.author_id=:member OR p.owner_id=:member)
+                """, params, (rs, i) -> {
+            CommentView c = comment(rs, i);
+            String nickname = rs.getString("private_nickname");
+            PrivateAuthor author = nickname == null ? null : new PrivateAuthor(nickname,
+                    rs.getString("private_building"), rs.getString("private_room"));
+            return new CommentDetail(c.commentId(), c.postId(), c.body(), c.authorLabel(), c.visibility(),
+                    c.hidden(), c.createdAt(), c.version(), author);
+        }).stream().findFirst().orElseThrow(ApiException::notFound);
+    }
+
     public CommentView create(MemberPrincipal actor, UUID postId, Input input, String key) {
         if (key == null || key.isBlank() || key.length() > 128) throw ApiException.badRequest("请求格式、筛选区间或游标无效。");
         var params = scope(actor, postId);
@@ -123,18 +150,7 @@ public class ResidentComments {
     }
 
     private MapSqlParameterSource scope(MemberPrincipal actor, UUID postId) {
-        if (actor == null) throw ApiException.unauthorized();
-        var params = new MapSqlParameterSource().addValue("community", actor.communityId()).addValue("member", actor.memberId())
-                .addValue("post", postId);
-        // Keep review/revocation and a resident write ordered within the transaction.
-        var status = jdbc.queryForList("SELECT status FROM board.member WHERE community_id=:community AND id=:member FOR SHARE",
-                params, String.class).stream().findFirst().orElseThrow(ApiException::notFound);
-        switch (status) {
-            case "approved" -> { return params; }
-            case "pending" -> throw ApiException.forbidden("MEMBER_PENDING", "住宅申请待审核");
-            case "revoked" -> throw ApiException.forbidden("MEMBER_REVOKED", "当前成员资格已撤销");
-            default -> throw ApiException.forbidden("FORBIDDEN", "缺少所需权限");
-        }
+        return ResidentAccess.approved(jdbc, actor).addValue("post", postId);
     }
 
     private Post visiblePost(MapSqlParameterSource params) {

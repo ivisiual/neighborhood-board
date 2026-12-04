@@ -1204,7 +1204,7 @@ public class AdminService {
 
     private PostView post(UUID communityId, AdminRepository.PostView row) {
         return new PostView(row.postId(), row.title(), row.body(), row.category(), row.state(), row.displayPriceFen(),
-                row.serviceDate(), row.slots(), row.cutoffAt(), photos(row.postId()), row.pinned(), row.createdAt(), row.version());
+                row.serviceDate(), row.slots(), row.cutoffAt(), photos(row.postId()), row.pinned(), row.createdAt(), row.version(), row.subtype());
     }
 
     private PostDetail postDetail(AdminPrincipal actor, AdminRepository.PostView row) {
@@ -1213,7 +1213,7 @@ public class AdminService {
                 row.serviceDate(), row.slots(), row.cutoffAt(), photos(row.postId()), row.pinned(), row.createdAt(),
                 row.version(), offer == null ? null : new OfferResponse(offer.offerId(), offer.title(), offer.unitPriceFen(),
                 offer.remainingQty(), offer.serviceDate(), offer.slots(), offer.cutoffAt(), offer.termsVersion(), offer.pickupNote()),
-                row.authorLabel(), actor.memberId().equals(row.ownerId()));
+                row.authorLabel(), actor.memberId().equals(row.ownerId()), row.subtype());
     }
 
     private List<Photo> photos(UUID postId) {

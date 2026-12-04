@@ -73,18 +73,28 @@ public class OfferRepository {
         return jdbc.query(sql.toString(), params, (rs, row) -> map(rs));
     }
 
+    public Optional<OfferResponse> findVisible(UUID communityId, UUID offerId) {
+        return find(communityId, offerId, true);
+    }
+
     public Optional<OfferResponse> find(UUID communityId, UUID offerId) {
+        return find(communityId, offerId, false);
+    }
+
+    private Optional<OfferResponse> find(UUID communityId, UUID offerId, boolean visibleOnly) {
         var params = new MapSqlParameterSource()
                 .addValue("communityId", communityId, Types.OTHER)
                 .addValue("offerId", offerId, Types.OTHER);
-        var rows = jdbc.query("""
+        String sql = """
                 SELECT o.id AS offer_id, p.title, o.unit_price_fen, o.remaining_qty, o.service_date,
                        o.slots, o.cutoff_at, o.terms_version, o.pickup_note
                   FROM board.meal_offer o
                   JOIN board.post p
                     ON p.community_id = o.community_id AND p.id = o.post_id
                  WHERE o.community_id = :communityId AND o.id = :offerId
-                """, params, (rs, row) -> map(rs));
+                """;
+        if (visibleOnly) sql += " AND p.state <> 'hidden'";
+        var rows = jdbc.query(sql, params, (rs, row) -> map(rs));
         return rows.stream().findFirst();
     }
 
@@ -127,7 +137,18 @@ public class OfferRepository {
                  WHERE community_id = :communityId AND id = :offerId
                    AND seller_id = :sellerId AND terms_version = :termsVersion
                 """.formatted(slotsSql), params);
+        if (updated == 1 && enabled) syncPostPrice(communityId, offerId);
         return updated == 1;
+    }
+
+    void syncPostPrice(UUID communityId, UUID offerId) {
+        jdbc.update("""
+                UPDATE board.post p SET display_price_fen=o.unit_price_fen, version=p.version+1
+                  FROM board.meal_offer o
+                 WHERE o.community_id=:community AND o.id=:offer
+                   AND p.community_id=o.community_id AND p.id=o.post_id
+                   AND p.display_price_fen IS DISTINCT FROM o.unit_price_fen
+                """, new MapSqlParameterSource("community", communityId).addValue("offer", offerId));
     }
 
     public record OfferHead(UUID sellerId, long termsVersion) {
