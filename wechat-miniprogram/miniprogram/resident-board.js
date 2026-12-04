@@ -13,7 +13,7 @@ function photo(photoId, variant) {
 async function thumb(ref) {
   try { return await photo(ref.photoId, 'thumbnail'); }
   catch (err) {
-    if (err.status === 401 || err.status === 403) throw err;
+    if (err.status === 401 || err.status === 403 || err.code === 'SESSION') throw err;
     return '';
   }
 }

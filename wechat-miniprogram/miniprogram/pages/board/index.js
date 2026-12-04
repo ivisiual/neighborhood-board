@@ -4,11 +4,17 @@ const java = require('../../java-client');
 const { yuan, slotLabel } = require('../../chat-model');
 const filtersUI = require('../../post-filters');
 const config = require('../../config');
+const pageRequest = { redirectOnMembership: false };
 Page({
   data: { filterOpen:false, keyboardInset:0, quickDates:[], filterSummary:'', filterError:'', form:filtersUI.emptyFilters(), tabs: [{ id: '', name: '全部' }, ...categories], category: '', mine: false, items: [], next: '', busy: false, admin: false, admitted: false, error: '', sample: false },
   onLoad(params) { this.source = params.source === 'invite' ? 'invite' : 'direct'; this.setData({ mine: params.tab === 'mine', sample: params.sample === '1' && samples.available() }); },
   onShow() { return this.reload(); },
-  onHide() { this.closeFilters(); this.version++; this.setData({ items: [], admin: false, admitted: false, next: '' }); },
+  onHide() {
+    this.version++;
+    this.closeFilters();
+    this.setData({ items: [], admin: false, admitted: false, next: '', error: '', menuOnly: false, serviceNote: '' });
+  },
+  onUnload() { this.version++; },
   async reload() {
     const v = this.version = (this.version || 0) + 1;
     this.setData({ items: [], next: '', busy: true, menuOnly: false, serviceNote: '', error: '' });
@@ -20,7 +26,7 @@ Page({
         await this.fetchPage(v, '');
         return;
       }
-      const profile = await api('session');
+      const profile = await api('session', {}, pageRequest);
       if (v !== this.version)
         return;
       if (profile.status !== 'approved') {
@@ -31,11 +37,21 @@ Page({
       this.setData({ admin: !!profile.admin, admitted: true });
       await this.fetchPage(v, '');
     } catch (e) {
-      if (v === this.version)
-        this.setData({ error: message(e) });
+      this.handleLoadError(v, e);
     } finally {
       if (v === this.version)
         this.setData({ busy: false });
+    }
+  },
+  handleLoadError(v, err) {
+    if (v !== this.version) return;
+    const error = message(err);
+    if (err.status === 401 || err.status === 403 || err.code === 'SESSION' || err.code === 'MEMBERSHIP') {
+      this.closeFilters();
+      this.setData({ error, items: [], next: '', admin: false, admitted: false, menuOnly: false, serviceNote: '' });
+      if (err.code === 'MEMBERSHIP' && config.env) wx.reLaunch({ url: '/pages/gate/index' });
+    } else {
+      this.setData({ error });
     }
   },
   async fetchPage(v, cursor, skipped = new Set()) {
@@ -44,10 +60,10 @@ Page({
     let menuOnly = !!(cursor && this.data.menuOnly);
     if (!menuOnly) {
       try {
-        r = this.data.sample ? samples.feed(filters) : await api('feed', filters);
+        r = this.data.sample ? samples.feed(filters) : await api('feed', filters, pageRequest);
       } catch (err) {
         if (v !== this.version) return;
-        if (this.data.sample || config.env || ![404,405,501].includes(err.status)) throw err;
+        if (cursor || this.data.sample || config.env || ![404,405,501].includes(err.status)) throw err;
         const showMenu = !filters.mine && (!filters.category || filters.category === 'meal');
         this.setData({ serviceNote: showMenu ? '帖子服务暂未开放，可先查看小区餐食。' : '帖子服务暂未开放，请稍后刷新。' });
         if (!showMenu) return;
@@ -67,28 +83,33 @@ Page({
     } else {
       batch = r.items.filter(post => filtersUI.matches(post, filters)).map(decorate);
     }
-    if (!batch.length && r.next && this.data.filterSummary) {
+    const seen = new Set(this.data.items.map(item => item.id));
+    const fresh = [];
+    for (const item of batch) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      fresh.push(item);
+    }
+    if (!fresh.length && r.next && this.data.filterSummary) {
       if (skipped.has(r.next) || r.next === cursor) throw new Error('列表已更新，请刷新后重试。');
       skipped.add(r.next);
       return this.fetchPage(v, r.next, skipped);
     }
-    if (!cursor || !this.data.items.length) { this.setData({ items: batch, next: r.next }); return; }
-    const patch = { next: r.next };
+    if (!this.data.items.length) { this.setData({ items: fresh, next: r.next, error: '' }); return; }
+    const patch = { next: r.next, error: '' };
     const start = this.data.items.length;
-    const seen = new Set(this.data.items.map(item => item.id));
-    batch.filter(item => !seen.has(item.id)).forEach((item, index) => { patch['items[' + (start + index) + ']'] = item; });
+    fresh.forEach((item, index) => { patch['items[' + (start + index) + ']'] = item; });
     this.setData(patch);
   },
   async more() {
     if (this.data.busy || !this.data.next)
       return;
     const v = this.version;
-    this.setData({ busy: true, error: '' });
+    this.setData({ busy: true });
     try {
       await this.fetchPage(v, this.data.next);
     } catch (e) {
-      if (v === this.version)
-        this.setData({ error: message(e) });
+      this.handleLoadError(v, e);
     } finally {
       if (v === this.version)
         this.setData({ busy: false });

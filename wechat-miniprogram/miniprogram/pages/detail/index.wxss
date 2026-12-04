@@ -13,3 +13,5 @@
 .reading-page .post-sheet {margin-top:0}
 .reading-page .post-actions {gap:6px;flex-wrap:wrap}
 .reading-page .privacy-choice {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.detail-feedback {margin:12px 0;text-align:center;overflow-wrap:anywhere}
+.reading-page button.detail-retry {box-sizing:border-box;width:100%;min-height:44px;padding:10px 14px;font-size:15px}

@@ -23,11 +23,11 @@
     <view class="row">
       <text wx:if="{{sample}}" class="meta">本地演示</text>
       <button wx:if="{{admitted && !sample && !mine}}" size="mini" class="plain-action" open-type="share">邀请邻居</button>
-      <button wx:if="{{admin || sample}}" size="mini" class="plain-action" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
+      <button wx:if="{{admitted && (admin || sample)}}" size="mini" class="plain-action" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
     </view>
   </view>
   <view wx:if="{{filterSummary}}" class="filter-summary"><text>{{filterSummary}}</text><button wx:if="{{items.length || busy || error || serviceNote}}" class="plain-action" bindtap="clearFilters">清除</button></view>
-  <view wx:if="{{serviceNote}}" class="service-note"><text>{{serviceNote}}</text><button disabled="{{busy}}" class="plain-action" bindtap="reload">刷新</button></view>
+  <view wx:if="{{serviceNote}}" class="service-note"><text>{{serviceNote}}</text><button wx:if="{{!error}}" disabled="{{busy}}" class="plain-action" bindtap="reload">刷新</button></view>
   <view wx:for="{{items}}" wx:key="id" class="feed-card" data-id="{{item.id}}" bindtap="open" hover-class="feed-pressed">
     <view wx:if="{{item.coverSrc || item.cover}}" class="feed-cover"><image mode="aspectFill" src="{{item.coverSrc || 'data:image/jpeg;base64,'+item.cover}}"/><text>{{item.photoCount}} 张</text></view>
     <view class="feed-copy">
@@ -37,12 +37,15 @@
       <view class="feed-line meta"><text>{{menuOnly?item.pickupNote:(item.author?item.author+' · ':'')+item.statusLabel}}</text><text>{{item.timeLabel}}</text></view>
     </view>
   </view>
-  <view wx:if="{{error}}" class="error">{{error}}<button class="compact" bindtap="reload">重新加载</button></view>
-  <view wx:elif="{{busy}}" class="empty">正在加载…</view>
+  <view wx:if="{{next}}">
+    <view wx:if="{{error}}" class="error" aria-role="alert">{{error}}</view>
+    <button disabled="{{busy}}" class="more-button" bindtap="more">{{busy?'正在加载…':error?'重新加载下一页':'加载更多'}}</button>
+  </view>
+  <view wx:elif="{{error}}" class="error">{{error}}<button disabled="{{busy}}" class="more-button" bindtap="reload">重新加载</button></view>
+  <view wx:elif="{{busy && !items.length}}" class="empty">正在加载…</view>
   <view wx:elif="{{!items.length && (!serviceNote || menuOnly)}}" class="empty">{{filterSummary?'没有符合筛选条件的帖子':menuOnly?'当前没有可订餐食':mine?'这个栏目还没有你的帖子':'这个栏目暂时没有帖子'}}
     <button wx:if="{{filterSummary}}" class="clear-empty" bindtap="clearFilters">清除筛选</button>
   </view>
-  <button wx:if="{{next}}" disabled="{{busy}}" class="more-button" bindtap="more">加载更多</button>
 </view>
 <template wx:if="{{admitted}}" is="main-nav" data="{{active:mine?'mine':'home'}}"/>
 

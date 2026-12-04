@@ -4,7 +4,7 @@ const categories = [
   { id: 'meal', name: '邻里餐食', unit: '份' },
   { id: 'sams', name: '邻里拼单', unit: '' }
 ];
-async function api(action, data = {}) {
+async function api(action, data = {}, { redirectOnMembership = true } = {}) {
   if (!env) {
     const board = require('./resident-board');
     switch (action) {
@@ -23,7 +23,7 @@ async function api(action, data = {}) {
     throw new Error('请更新微信后再试');
   const { result } = await wx.cloud.callFunction({ name: 'board', data: { action, data } });
   if (!result || !result.ok) {
-    if (result && result.code === 'MEMBERSHIP')
+    if (redirectOnMembership && result && result.code === 'MEMBERSHIP')
       wx.reLaunch({ url: '/pages/gate/index' });
     const error = new Error(result?.message || '云服务不可用');
     error.code = result?.code;

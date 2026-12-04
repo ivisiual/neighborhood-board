@@ -1,5 +1,5 @@
 <view class="wrap reading-page">
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="refresh">重新加载</button></view>
+  <view wx:if="{{error}}" class="detail-feedback"><view class="error">{{error}}</view><button class="detail-retry" bindtap="refresh">重新加载</button></view>
   <block wx:if="{{post}}">
     <view class="card post-sheet">
       <view class="between">
@@ -81,8 +81,11 @@
       </view>
       <button size="mini" wx:if="{{admin}}" class="compact danger" bindtap="moderate" data-action="removeComment" data-cid="{{item.id}}" disabled="{{saving}}">移除留言</button>
     </view>
-    <view wx:if="{{!items.length}}" class="empty">暂无留言</view>
-    <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">查看更早留言</button>
+    <view wx:if="{{!items.length && !next}}" class="empty">暂无留言</view>
+    <view wx:if="{{next}}" class="detail-feedback">
+      <view wx:if="{{moreError}}" class="error" aria-role="alert">{{moreError}}</view>
+      <button class="detail-retry" disabled="{{busy}}" bindtap="more">{{busy ? '正在加载…' : moreError ? '重新加载更早留言' : '查看更早留言'}}</button>
+    </view>
   </block>
   <view wx:elif="{{busy}}" class="empty">正在加载…</view>
   <view wx:if="{{gallery}}" class="photo-viewer">

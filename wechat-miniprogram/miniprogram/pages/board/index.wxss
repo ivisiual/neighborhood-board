@@ -30,7 +30,7 @@
 .feed-line {align-items:baseline}
 .feed-line .price {margin-left:auto;overflow-wrap:anywhere}
 .feed-line.meta {margin-top:3px;color:#536357}
-.more-button {width:100%;font-size:14px}
+.board .more-button {box-sizing:border-box;width:100%;min-height:44px;font-size:14px;white-space:normal;overflow-wrap:anywhere}
 .filter-heading,.filter-summary,.sheet-head,.filter-actions,.price-inputs,.price-field,.sheet-dates {display:flex;align-items:center;gap:8px}
 .board .filter-trigger {display:flex;align-items:center;gap:7px;width:auto;margin:0;padding:8px 12px;border-radius:18px;background:#ecf0e7;color:#36563f;line-height:1.45;font-size:13px}
 .board .filter-trigger.applied {background:#2c563e;color:#fff}

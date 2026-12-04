@@ -2,8 +2,29 @@ const { api, decorate, displayTime, message, toast, key, confirm, requestReminde
 const samples = require('../../samples');
 const java = require('../../java-client');
 const { demoDraft, offerIdFor, stage, uuid } = require('../../chat-model');
+
+function detailApi(action, data) {
+  // 仅当前访问可以在清理私密资料后跳到资格页。
+  return api(action, data, { redirectOnMembership: false });
+}
+
+function accessLost(error) {
+  return ['GONE', 'MEMBERSHIP', 'SESSION'].includes(error.code) || [401, 403].includes(error.status);
+}
+
+function mergeComments(previous, incoming) {
+  const items = previous.slice();
+  const seen = new Set(previous.map(comment => comment.id));
+  for (const comment of incoming) {
+    if (seen.has(comment.id)) continue;
+    seen.add(comment.id);
+    items.push({ ...comment, time: displayTime(comment.createdAt) });
+  }
+  return items;
+}
+
 Page({
-  data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1 },
+  data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1 },
   onLoad(params) {
     this.id = params.id || '';
     this.javaMode = !require('../../config').env && !(params.sample === '1' && samples.available());
@@ -12,23 +33,41 @@ Page({
     if (this.data.sample && wx.hideShareMenu) wx.hideShareMenu();
   },
   onShow() {
+    this.inactive = false;
     if (this.javaMode && /^(sample-|local-)/.test(this.id)) {
       wx.redirectTo({url:'/pages/board/index'}); return;
     }
     return this.load(false);
   },
-  onHide() { this.closeGallery(); this.version++; this.setData({ post: null, admin: false, items: [], next: '' }); },
+  onHide() { this.inactive = true; this.clearDetail(); },
+  onUnload() { this.onHide(); },
+  clearDetail(error = '') {
+    this.version = (this.version || 0) + 1;
+    this.visit = (this.visit || 0) + 1;
+    this.closeGallery();
+    this.setData({ post: null, admin: false, items: [], next: '', busy: false, saving: false, moreError: '', error });
+  },
+  denyAccess(error) {
+    this.clearDetail(message(error));
+    this.commentKey = null;
+    this.lastDraft = null;
+    this.manualKey = null;
+    this.manualPayload = null;
+    this.setData({ draft: '', building: '', room: '', anonymous: false });
+    if (error.code === 'MEMBERSHIP') wx.reLaunch({ url: '/pages/gate/index' });
+  },
   async load(append) {
+    if (this.inactive || (append && (this.data.busy || !this.data.next))) return;
     const v = this.version = (this.version || 0) + 1;
-    this.setData({ busy: true, error: '' });
+    this.setData({ busy: true, error: '', moreError: '' });
     try {
       const cursor = append ? this.data.next : '';
       const r = this.data.sample
         ? samples.detail(this.id, cursor)
-        : await api('detail', { id: this.id, cursor });
+        : await detailApi('detail', { id: this.id, cursor });
       if (v !== this.version)
         return;
-      const rows = r.items.map(c => ({ ...c, time: displayTime(c.createdAt) }));
+      const items = mergeComments(append ? this.data.items : [], r.items);
       const post = decorate(r.post);
       post.thumbnails = (post.thumbnails || []).map((thumb,index) => ({index, src:this.javaMode ? thumb : 'data:image/jpeg;base64,' + thumb}));
       if (post.offer && Number.isFinite(post.offer.unitPriceFen)) post.priceLabel = '¥' + (post.offer.unitPriceFen / 100) + ' / 份';
@@ -37,10 +76,12 @@ Page({
       const bookSlot = slots.includes(this.data.bookSlot) ? this.data.bookSlot : slots[0] || '';
       const bookMax = post.offer ? Math.min(5,post.offer.remainingQty) : 5;
       this.setData({bookSlots:slots.map(id=>({id,label:id==='lunch'?'午餐':'晚餐'})),bookSlot,bookMax,bookQty:Math.max(1,Math.min(bookMax,this.data.bookQty))});
-      this.setData({ post, admin: r.admin, items: (append ? this.data.items : []).concat(rows), next: r.next });
+      this.setData({ post, admin: r.admin, items, next: r.next });
     } catch (e) {
-      if (v === this.version)
-        this.setData({ post: null, items: [], next: '', error: message(e) });
+      if (v !== this.version) return;
+      if (accessLost(e) || [404, 410].includes(e.status)) this.denyAccess(e);
+      else if (append) this.setData({ moreError: message(e) });
+      else this.clearDetail(message(e));
     } finally {
       if (v === this.version)
         this.setData({ busy: false });
@@ -48,8 +89,7 @@ Page({
   },
   refresh() { return this.load(false); },
   onPullDownRefresh() { this.refresh().finally(() => wx.stopPullDownRefresh()); },
-  more() { if (!this.data.busy && this.data.next)
-    this.load(true); },
+  more() { return this.load(true); },
   async showIdentity(e) {
     const id = e.currentTarget.dataset.id;
     const version = this.version;
@@ -59,7 +99,11 @@ Page({
       const a = c.privateAuthor;
       if (!a) return wx.showModal({title:'留言信息',content:c.authorLabel || '匿名住户',showCancel:false});
       wx.showModal({title:'留言者信息', content:[a.nickname, a.building, a.room].filter(Boolean).join(' · '), showCancel:false});
-    } catch (err) { if (version === this.version) toast(err.status===404?'私密信息暂不可用':message(err)); }
+    } catch (err) {
+      if (version !== this.version) return;
+      if (accessLost(err)) this.denyAccess(err);
+      else toast(err.status === 404 ? '私密信息暂不可用' : message(err));
+    }
   },
   edit(e) { this.setData({ draft: e.detail.value }); },
   editAddress(e) {
@@ -71,6 +115,7 @@ Page({
     const body = this.data.draft.trim();
     if (this.data.saving || !this.data.post || this.data.post.status !== 'open') return;
     if (!body) return toast('请填写留言内容');
+    const visit = this.visit;
     const { building, room, anonymous } = this.data;
     const payload = { body, building: building.trim(), room: room.trim(), anonymous };
     const draftKey = JSON.stringify(payload);
@@ -83,18 +128,21 @@ Page({
       if (this.data.sample) {
         samples.addComment(this.id, payload, this.commentKey);
       } else {
-        await api(anonymous ? 'commentWithPublicAlias' : 'commentWithPrivacy', { id: this.id, ...payload, key: this.commentKey });
+        await detailApi(anonymous ? 'commentWithPublicAlias' : 'commentWithPrivacy', { id: this.id, ...payload, key: this.commentKey });
       }
+      if (visit !== this.visit) return;
       this.commentKey = null;
       this.lastDraft = null;
       this.setData({ draft: '', building: '', room: '' });
       await this.refresh();
-      if (this.data.sample) toast('示例留言已保存');
+      if (visit === this.visit && this.data.sample) toast('示例留言已保存');
     } catch (e) {
+      if (visit !== this.visit) return;
+      if (accessLost(e)) return this.denyAccess(e);
       toast(message(e));
       await this.refresh();
     } finally {
-      this.setData({ saving: false });
+      if (visit === this.visit) this.setData({ saving: false });
     }
   },
   openPhoto(e) {
@@ -121,15 +169,14 @@ Page({
       if (this.javaMode) {
         fullSrc = await require('../../resident-board').photo(this.data.post.photoIds[index], 'original');
       } else {
-        const r = this.data.sample ? samples.viewPhoto(this.id, index) : await api('viewPhoto', { id:this.id, index });
+        const r = this.data.sample ? samples.viewPhoto(this.id, index) : await detailApi('viewPhoto', { id:this.id, index });
         fullSrc = 'data:image/jpeg;base64,' + r.image;
       }
       if (this.photoVersion === version) this.setData({fullSrc, imageMessage:''});
     } catch (e) {
       if (this.photoVersion !== version) return;
-      if (e.code === 'GONE' || e.code === 'MEMBERSHIP') {
-        this.closeGallery();
-        this.setData({ post: null, items: [], next: '', error: message(e) });
+      if (accessLost(e)) {
+        this.denyAccess(e);
       } else {
         this.setData({ imageMessage: message(e), imageFailed: true });
       }
@@ -138,48 +185,58 @@ Page({
   async toggleReminder() {
     const post = this.data.post;
     if (this.data.sample || !post || !post.mine || this.data.saving) return;
+    const visit = this.visit;
     const enabled = !post.reminderOn;
     this.setData({ saving: true });
     try {
-      if (enabled && !await requestReminder(post.templateId)) {
-        toast('未开启微信提醒');
-        return;
+      if (enabled) {
+        const accepted = await requestReminder(post.templateId);
+        if (visit !== this.visit) return;
+        if (!accepted) return toast('未开启微信提醒');
       }
-      await api('setReminder', { id: this.id, enabled, templateId: post.templateId, key: key() });
-      await this.refresh();
-    } catch (e) { toast(message(e)); }
-    finally { this.setData({ saving: false }); }
+      await detailApi('setReminder', { id: this.id, enabled, templateId: post.templateId, key: key() });
+      if (visit === this.visit) await this.refresh();
+    } catch (e) { this.actionError(e, visit); }
+    finally { if (visit === this.visit) this.setData({ saving: false }); }
   },
   async pin() {
     if (this.data.saving || !(this.data.admin || this.data.sample) || !this.data.post) return;
+    const visit = this.visit;
     const enabled = !this.data.post.pinned;
     this.setData({ saving: true });
     try {
       if (this.data.sample) samples.setPin(this.id, enabled);
-      else await api('setPin', { id: this.id, enabled });
-      await this.refresh();
-    } catch (e) { toast(message(e)); }
-    finally { this.setData({ saving: false }); }
+      else await detailApi('setPin', { id: this.id, enabled });
+      if (visit === this.visit) await this.refresh();
+    } catch (e) { this.actionError(e, visit); }
+    finally { if (visit === this.visit) this.setData({ saving: false }); }
   },
   async moderate(e) {
     const { action, cid } = e.currentTarget.dataset;
+    const visit = this.visit;
     const prompts = { close: ['结束这条信息？', '结束后将退出大厅，现有留言保留。'], hide: ['下架这条信息？', '住户将无法查看这个帖子和留言。'], removeComment: ['移除这条留言？', '刷新后其他住户将看不到这条留言。'] };
-    if ((this.data.sample && action !== 'close') || this.data.saving || !await confirm(...prompts[action]))
-      return;
+    if ((this.data.sample && action !== 'close') || this.data.saving) return;
+    if (!await confirm(...prompts[action]) || visit !== this.visit || this.data.saving) return;
     this.setData({ saving: true });
     try {
       if (this.data.sample) samples.closePost(this.id);
-      else await api(action, { id: this.id, commentId: cid || '', version: this.data.post.version });
+      else await detailApi(action, { id: this.id, commentId: cid || '', version: this.data.post.version });
+      if (visit !== this.visit) return;
       if (action === 'hide') {
         wx.reLaunch({ url: '/pages/board/index' });
         return;
       }
       await this.refresh();
     } catch (e) {
-      toast([404,405,501].includes(e.status) ? '此操作暂不可用，请稍后刷新帖子' : message(e));
+      this.actionError(e, visit, [404,405,501].includes(e.status) ? '此操作暂不可用，请稍后刷新帖子' : message(e));
     } finally {
-      this.setData({ saving: false });
+      if (visit === this.visit) this.setData({ saving: false });
     }
+  },
+  actionError(error, visit, label = message(error)) {
+    if (visit !== this.visit) return;
+    if (accessLost(error)) this.denyAccess(error);
+    else toast(label);
   },
   onShareAppMessage() { return { title: '邻里集 · 小区住户信息', imageUrl: '/assets/share.png', path: '/pages/detail/index?id=' + encodeURIComponent(this.id) }; },
   openOffer() {
@@ -206,6 +263,7 @@ Page({
   async bookManual() {
     const post = this.data.post;
     if (!post || this.data.saving || post.category !== 'meal') return;
+    const visit = this.visit;
     const slot = this.data.bookSlot;
     const qty = this.data.bookQty;
     if (slot !== 'lunch' && slot !== 'dinner') return toast('请选择餐别');
@@ -229,12 +287,13 @@ Page({
     this.setData({ saving: true });
     try {
       const draft = await java.createDraft({ offerId, slot, qty }, this.manualKey);
+      if (visit !== this.visit) return;
       stage({ mode: 'real', draft, text: '请核对这份手动草稿。草稿还没有扣库存，只有点确认才会提交。' });
       wx.navigateTo({ url: '/pages/chat/index?handoff=1' });
     } catch (e) {
-      toast(message(e));
+      this.actionError(e, visit);
     } finally {
-      this.setData({ saving: false });
+      if (visit === this.visit) this.setData({ saving: false });
     }
   }
 });
