@@ -1,14 +1,25 @@
 const { available } = require('../../samples');
+const java = require('../../java-client');
 Page({
-  data: { status: 'loading', name: '', building: '', busy: false, error: '' },
-  onLoad(params) { this.source = params.source === 'invite' ? 'invite' : 'direct'; },
+  data: { status: 'loading', name: '', building: '', busy: false, error: '', canPreview: false },
+  onLoad(params) { this.source = params.source === 'invite' ? 'invite' : 'direct'; this.setData({ canPreview: java.canPreview(), localTestResident: java.usingLocalTestResident() }); },
   onShow() { return this.refresh(); },
+  openResident() {
+    wx.navigateTo({ url: '/pages/resident/index?source=' + (this.source || 'direct') });
+  },
+  previewResident() {
+    if (java.canPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
+  },
   preview() {
     if (available()) wx.navigateTo({ url: '/pages/board/index?sample=1' });
   },
   refresh() {
     if (available()) {
       this.setData({ status: 'sample', busy: false, error: '' });
+      return;
+    }
+    if (!require('../../config').env) {
+      wx.redirectTo({ url: '/pages/resident/index?source=' + (this.source || 'direct') });
       return;
     }
     if (this.data.busy) return;

@@ -1,0 +1,214 @@
+"""Shared turn handling: greetings, capability limits, asides and workflow memory."""
+
+import re
+
+from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
+from planner import QUANTITY
+
+
+GREETING = re.compile(
+    r"^(?:你好|您好|嗨|哈啰|哈喽|早上好|下午好|晚上好|在吗|有人吗|hi|hello)"
+    r"[呀啊哦吗嘛呢!！。?？~～\s]*$",
+    re.IGNORECASE,
+)
+THANKS = re.compile(
+    r"^(?:谢谢你?|谢谢啦|多谢|感谢你?|辛苦了|麻烦了|太感谢了)[呀啊哦啦!！。?？~～\s]*$"
+)
+# Match whole questions so a named person, specific rule or booking stays on its own route.
+ASSISTANT_IDENTITY = re.compile(
+    r"(?:你|您)(?:是谁|是哪(?:位|个)|叫(?:什么|啥)(?:名字)?|是(?:什么|啥)助手|是(?:个)?(?:机器人|AI|人工智能|真人|管理员))"
+    r"|(?:怎么|如何)称呼(?:你|您)|(?:简单)?(?:自我介绍|介绍(?:一下)?你自己)(?:一下)?",
+    re.IGNORECASE,
+)
+ASSISTANT_CAPABILITIES = re.compile(
+    r"(?:你|您)(?:都)?(?:能|会|可以)(?:帮我|替我|为我)?(?:做|干|查(?:询)?|回答)?(?:点|些)?(?:什么|啥|哪些)(?:事情|事|问题)?"
+    r"|(?:你|您)(?:是(?:做|干)(?:什么|啥|嘛)的|(?:能|可以)(?:帮我干嘛|帮(?:我)?(?:些|什么|上什么)忙))"
+    r"|(?:你|您)(?:都)?有(?:哪些|什么|啥)(?:功能|本事|用处|用)|我(?:能|可以)问你(?:点|些)?(?:什么|啥)"
+)
+ADMIN = r"(?:(?:我们|咱们|这个|本|咱)?(?:小区|社区)的?)?(?:群)?管理员"
+ADMIN_CONTACT = re.compile(
+    rf"(?:你知道)?{ADMIN}(?:是谁|是哪[位个]|叫什么(?:名字)?|在哪[里儿]?|怎么(?:联系|找)|的?联系方式(?:是什么)?)"
+    rf"|谁是{ADMIN}|(?:(?:我)?(?:想|要)|(?:我)?(?:怎么|怎样|如何|在哪[儿里]?|去哪里)(?:才能|可以|能)?)?"
+    rf"(?:找到?|联系(?:上)?){ADMIN}"
+)
+
+# Topics no resident assistant can look up. Meal words are not in this list.
+EXTERNAL = (
+    ("weather", re.compile(r"天气|下雨|降雨|气温|下雪|台风|冷不冷|热不热|雾霾|空气质量"),
+     "我目前查不了实时天气。"),
+    ("movies", re.compile(r"电影|影院|排片|票房|电影院"),
+     "我目前查不了电影场次。"),
+    ("transport", re.compile(r"高铁|动车|火车|航班|机票|车票|路况|堵车|堵不堵|塞车|交通拥堵"),
+     "我查不了实时交通和票务信息。"),
+    ("tickets", re.compile(r"门票|票价"), "我查不了场馆的票价或余票。"),
+    ("market", re.compile(r"金价|黄金|股价|股票|汇率|基金|比特币|油价"),
+     "我目前查不了实时金价或行情。"),
+)
+POLICY_OBJECT = re.compile(r"规则|规定|取消|退订|退货|换货|入区|审核|取餐|订单|售后|政策|须知|流程|退款|小区|社区|物业|份数|草稿|公约|发帖|拼单|闲置|二手|留言|取饭|迟到")
+DAY_MENTION = re.compile(r"大后天|[今明后昨前][天日早晚]|周末|周[一二三四五六日天]")
+QUESTION = re.compile(r"吗|么|几点|几时|多久|有没有|会不会|能不能|怎样|怎么样")
+MENU_ELLIPSIS = re.compile(r"(?:那|呢|呀|还有什么|有什么|还有啥|有啥|还能订什么|能订什么|可订什么|\s)*")
+
+REQUEST_BREAK = re.compile(r"[，,。；;！？!?\n]+|顺便|另外|再问(?:一下)?|还想(?:问|知道)")
+PRICE_QUERY = re.compile(
+    r"多少钱|(?:什么|啥)价(?:格|钱)?|几块钱|卖多少|(?:价钱|价格|单价)(?:是|要)?(?:多少(?:钱)?|几块(?:钱)?)?"
+)
+# A bare price question may refer back to a dish. An unrelated named object may not.
+PRICE_REFERENCE = re.compile(
+    r"(?:请问|那|这个|这份|那份|这个菜|它|现在|当前|一份|套餐|的|要|是|还|卖|呀|呢|吗|啊|吧|\s)*"
+)
+
+# A resident can ask about visibility without requesting anyone's personal data.
+# Only a complete question about the speaker's own field may be used as a rule query.
+OWN_VISIBILITY = re.compile(
+    r"(?:请问)?(?:(?:我)?(?:没(?:有)?|不|未)?(?:勾选了?|勾了?|选了?|打开了?)?匿名(?:留言)?"
+    r"(?:以后|之后|后|时)?[，,]?)?"
+    r"(?:别人|其他(?:人|住户|邻居)|邻居|帖主|管理员|谁)(?:能不能|能|会|可以)?(?:看到|看见|看得到|知道)"
+    r"我(?:的|家|在留言里填的|匿名留言的)?(?P<field>真实昵称|群昵称|昵称|姓名|名字|门牌号?|住址|地址|楼栋|房间号)"
+    r"(?:吗|么|呢)?[？?。]?"
+)
+
+
+def visibility_topic(text):
+    def rule_question(match):
+        if match["field"] in ("真实昵称", "群昵称", "昵称", "姓名", "名字"):
+            return "留言署名和真实昵称对谁可见"
+        return "留言的住址选填栏和正文对谁可见"
+
+    match = OWN_VISIBILITY.fullmatch(text)
+    if match:
+        return rule_question(match)
+
+    # Preserve unrelated or private requests for the full-turn privacy check. An
+    # independent weather/traffic question can still receive its usual local reply.
+    parts = [part.strip() for part in REQUEST_BREAK.split(text) if part.strip()]
+    normalized = []
+    for part in parts:
+        match = OWN_VISIBILITY.fullmatch(part)
+        if match:
+            normalized.append(rule_question(match))
+        elif external_reply(part):
+            normalized.append(part)
+        else:
+            return text
+    return "，".join(normalized) if normalized != parts else text
+
+
+MODEL_FALLBACK = "助手暂时连接不上模型，请稍后再试。"
+NO_RULE = "现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。"
+
+
+def reply(kind, text, **fields):
+    body = {"kind": kind, "text": text, "citations": []}
+    body.update(fields)
+    return body
+
+
+def outcome(kind, text, memory=None, **fields):
+    return {"reply": reply(kind, text, **fields), "memory": memory or {}}
+
+
+def model_fallback(memory=None):
+    return outcome("fallback", MODEL_FALLBACK, memory)
+
+
+def no_rule(memory=None, message=NO_RULE):
+    return outcome("fallback", message, memory, event="faq_unanswered")
+
+
+def preserved(memory, profile):
+    """Keep a booking that is underway. A menu list alone does not survive another topic."""
+    allowed = {"draftId"}
+    if memory.get("booking") or memory.get("offerId"):
+        for name in profile.workflows:
+            allowed.update(WORKFLOWS[name]["memory"])
+    return {key: memory[key] for key in allowed if key in memory and memory[key] not in (None, "", [])}
+
+
+def social_reply(text, profile):
+    if GREETING.fullmatch(text):
+        return profile.greeting
+    if THANKS.fullmatch(text):
+        return profile.thanks
+    return None
+
+
+def external_reply(text):
+    for _name, pattern, sentence in EXTERNAL:
+        if pattern.search(text):
+            return sentence
+    return None
+
+
+def mentions_business(text, profile):
+    """Look for a business object, not just a verb such as ‘订’ shared with ticket booking."""
+    if POLICY_OBJECT.search(text):
+        return True
+    return "search_offers" in profile.skills and bool(SKILL_ANCHORS["search_offers"].search(text))
+
+
+def limit_reply(text, profile):
+    for limit in profile.limits:
+        if limit.unless_skill and limit.unless_skill in profile.skills:
+            continue
+        if limit.pattern.search(text):
+            return limit.reply
+    return None
+
+
+def service_information(text, profile):
+    """Describe this assistant or its public contact channel without calling a model."""
+    question = text.removeprefix("请问").strip().rstrip("呀啊呢嘛吗哦啦～~ ")
+    if ASSISTANT_IDENTITY.fullmatch(question):
+        return profile.help_replies.get("identity", f"我是{profile.title}。")
+    if ASSISTANT_CAPABILITIES.fullmatch(question):
+        return profile.help_replies.get("capabilities", profile.greeting)
+    if ADMIN_CONTACT.fullmatch(question):
+        return profile.help_replies.get("admin_contact")
+    return None
+
+
+def supported_request(text, profile):
+    """Keep the supported question intact for retrieval or tools, and reply to independent limits."""
+    questions, notices, omitted = [], [], []
+    for part in REQUEST_BREAK.split(text):
+        part = part.strip()
+        if not part:
+            continue
+        notice = service_information(part, profile) or limit_reply(part, profile)
+        if not notice and not mentions_business(part, profile):
+            notice = external_reply(part)
+            if not notice and "search_offers" in profile.skills and PRICE_QUERY.search(part):
+                subject = QUANTITY.sub("", PRICE_QUERY.sub("", part))
+                if not PRICE_REFERENCE.fullmatch(subject):
+                    notice = "我只能查询本小区菜单上的餐食价格。"
+            if (not notice and "search_offers" in profile.skills and DAY_MENTION.search(part)
+                    and QUESTION.search(part) and not MENU_ELLIPSIS.fullmatch(DAY_MENTION.sub("", part))):
+                notice = "这个问题我暂时帮不上忙。我可以查本小区的菜单和订餐规则。"
+        if notice:
+            omitted.append(part)
+            if notice not in notices:
+                notices.append(notice)
+        else:
+            questions.append(part)
+    if not notices:
+        return text, "", ()
+    # A deployment selects its profile; a standalone request to switch it is not a knowledge query.
+    questions = [part for part in questions
+                 if not GREETING.fullmatch(part)
+                 and not re.fullmatch(r"(?:请)?(?:改用|切换到?)\s*[a-z][a-z0-9_]*", part, re.I)]
+    return "，".join(questions), "".join(notices), tuple(omitted)
+
+
+def local_turn(text, memory, profile):
+    """Handle social turns and workflow-specific controls before calling a planner."""
+    social = social_reply(text, profile)
+    if social:
+        return {"reply": reply("text", social)}
+    for name in profile.workflows:
+        intercept = INTERCEPTORS.get(name)
+        if intercept is not None:
+            decided = intercept(text, memory, profile)
+            if decided is not None:
+                return decided
+    return None

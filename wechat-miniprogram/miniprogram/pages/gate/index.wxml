@@ -3,6 +3,8 @@
     <image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
     <view class="hero-content"><view class="title">加入邻里集</view></view>
   </view>
+  <button class="primary" bindtap="openResident">{{localTestResident ? '免登录进入住户服务' : '微信登录与餐食预订'}}</button>
+  <button wx:if="{{canPreview}}" bindtap="previewResident">只读预览菜单</button>
   <view wx:if="{{status === 'sample'}}" class="card">
     <view class="heading">先逛逛小区</view>
     <view class="muted">测试号本地预览，可查看示例闲置、餐食和拼单。</view>

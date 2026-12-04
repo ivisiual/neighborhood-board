@@ -1,0 +1,31 @@
+id: meal_ordering
+title: 邻里订餐
+instructions: instructions.md
+model_instructions: >-
+  回答本小区已发布的取餐指引、社区公约、发帖、留言及拼单规则。区分通用规则和本人订单的具体取餐约定。核对菜单或价格属于只读咨询。用户明确要求预订时才进入草稿流程。
+knowledge:
+  documents: knowledge.yaml
+lexicon: builtin:meal
+missing_evidence:
+  late_charge: "本小区已发布的资料中没有找到迟到取餐的收费标准，无法确认会不会扣费或具体金额。可以联系本小区管理员核实。"
+signals: builtin
+storage: legacy
+skills: [answer_policy, search_offers, get_my_orders, create_draft]
+workflows: [meal_booking]
+actions: [rules, offers, contact_admin]
+help_replies:
+  identity: "我是邻里小帮手，邻里集里的 AI 助手。想知道今晚吃什么，或者取餐时找不到人，都可以问我。"
+  capabilities: "我可以帮你看今晚的菜单、查自己的订单，也能找小区规则。比如你想发条匿名留言，可以问我谁能看见你的名字。"
+  admin_contact: "我这里看不到管理员名单。你可以在本小区微信群里问问，哪位负责邻里集的住户审核和帖子管理。"
+greeting: "你好，我可以咨询取餐规则和社区公约、查看可订餐食，或整理预订草稿。正式下单请在小程序确认卡上点击确认。"
+thanks: "不客气。"
+fallback: "可以咨询本小区规则、查询本人的订单或选购餐食。"
+scope: "邻里订餐：取餐指引、社区公约、菜单、本人订单和预订草稿"
+demo:
+  - "到了取餐点，一直没见到做饭的邻居，怎么办？"
+  - "社区公约讲了些什么？"
+  - "订单怎么取消？"
+  - "帮我订番茄牛腩饭"
+  - "两份"
+  - "我的订单"
+limits: []

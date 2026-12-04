@@ -1,0 +1,16 @@
+documents:
+  - id: exchange
+    title: "演示政策 · 换货准备"
+    sections:
+      - section: 准备材料
+        text: "申请换货要准备订单号、商品照片和问题说明。核对后再提交换货申请。这是演示政策，不是正式售后条款。"
+  - id: returns
+    title: "演示政策 · 退货取货"
+    sections:
+      - section: 上门取货
+        text: "退货可以预约上门取货。请在售后详情里选择上门时间。这是演示政策，不是正式售后条款。"
+  - id: cancel
+    title: "演示政策 · 取消申请"
+    sections:
+      - section: 取消尚未寄出的申请
+        text: "想取消尚未寄出的退货或换货申请，请打开售后详情里的订单，再取消这笔申请。这是演示政策，不是正式售后条款。"

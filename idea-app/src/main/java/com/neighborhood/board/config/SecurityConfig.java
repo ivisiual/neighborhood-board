@@ -38,7 +38,7 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health/readiness", "/actuator/health/liveness").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/sessions").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/sessions", "/api/v1/auth/wechat").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/session").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**", "/webjars/**").permitAll()

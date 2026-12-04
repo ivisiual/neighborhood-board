@@ -27,7 +27,9 @@ function slotLabel(slot) {
 }
 
 function shortWhen(value) {
-  return value ? String(value).replace('T', ' ').replace('+08:00', '') : '';
+  if (!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) return value || '';
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? isoShanghai(time).slice(0, 16).replace('T', ' ') : '';
 }
 
 function isoShanghai(ms) {
@@ -134,7 +136,8 @@ function viewOffer(offer) {
     unitLabel: yuan(offer.unitPriceFen),
     slotText: slots.map(slotLabel).join('、'),
     remainText: '余 ' + offer.remainingQty + ' 份',
-    bookText: offer.title === '番茄牛腩饭' ? '番茄牛腩饭，晚餐两份' : '我要订' + offer.title
+    cutoffLabel: shortWhen(offer.cutoffAt),
+    choices: slots.map(slot => ({ slot, label: slotLabel(slot) }))
   };
 }
 
@@ -189,7 +192,7 @@ function present(reply, extra = {}) {
     text: reply.text,
     messageId: reply.messageId,
     conversationId: reply.conversationId || '',
-    citations: (reply.citations || []).map((item, index) => ({
+    citations: (reply.kind === 'fallback' ? [] : reply.citations || []).map((item, index) => ({
       ...item,
       key: (item.docId || 'cite') + ':' + (item.version || 0) + ':' + index,
       opened: false,

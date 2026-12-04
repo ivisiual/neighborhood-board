@@ -31,7 +31,8 @@ public class MemberAuthFilter extends OncePerRequestFilter implements Authentica
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path != null && (path.equals("/internal") || path.startsWith("/internal/"));
+        return path != null && (path.equals("/internal") || path.startsWith("/internal/")
+                || (path.equals("/api/v1/auth/wechat") && request.getMethod().equals("POST")));
     }
 
     @Override
@@ -55,6 +56,14 @@ public class MemberAuthFilter extends OncePerRequestFilter implements Authentica
         if (member.isEmpty()) {
             ErrorWriter.write(response, 401, "UNAUTHENTICATED", "凭据缺失、无效、过期或账号会话失效。");
             return;
+        }
+        if (member.get().memberId() == null) {
+            boolean checkingStatus = "GET".equals(request.getMethod()) && "/api/v1/me".equals(request.getRequestURI());
+            boolean applying = "POST".equals(request.getMethod()) && "/api/v1/membership/applications".equals(request.getRequestURI());
+            if (!checkingStatus && !applying) {
+                ErrorWriter.write(response, 403, "FORBIDDEN", "请先申请入区并等待审核。");
+                return;
+            }
         }
         var authentication = new UsernamePasswordAuthenticationToken(member.get(), null, List.of());
         SecurityContextHolder.getContext().setAuthentication(authentication);

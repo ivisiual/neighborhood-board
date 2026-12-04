@@ -57,9 +57,6 @@ public class ChatService {
 
     public JsonNode send(UUID memberId, JsonNode body) {
         ChatText text = parse(body);
-        if (!settings.turnConfigured()) {
-            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "依赖暂时不可用。");
-        }
         Reserved reserved = retry(() -> reserve(memberId, text));
         if (reserved.limited()) {
             throw ApiException.rateLimited(retryAfter());
@@ -80,6 +77,9 @@ public class ChatService {
             throw statusException(status);
         }
         features.require(member.communityId(), "assistant");
+        if (!settings.turnConfigured()) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "依赖暂时不可用。");
+        }
         byte[] hash = hasher.sha256(text.text());
         OffsetDateTime now = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         UUID conversationId = text.conversationId();

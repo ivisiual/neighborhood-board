@@ -3,7 +3,7 @@
 import math
 
 from knowledge import (MAX_RESULTS, KnowledgeConflict, citation, concept_coverage, concept_features,
-                       existing_publish, facet_supported, index_receipt, prepare_document, public_rule_query,
+                       default_lexicon, existing_publish, facet_supported, index_receipt, prepare_document, public_rule_query,
                        tokens, valid_shape, validate_version)
 
 
@@ -43,7 +43,7 @@ def vector_literal(values):
 class PostgresKnowledgeStore:
     """Only the agent_knowledge schema is written. Provision pgvector separately."""
 
-    def __init__(self, dsn, embedder=None, threshold=BGE_THRESHOLD):
+    def __init__(self, dsn, embedder=None, threshold=BGE_THRESHOLD, lexicon=None):
         import psycopg
         self.connect = lambda: psycopg.connect(dsn, connect_timeout=5)
         self.embedder = BGEEncoder() if embedder is None else embedder
@@ -51,6 +51,7 @@ class PostgresKnowledgeStore:
         if not math.isfinite(threshold) or not 0 <= threshold <= 1:
             raise ValueError("相似度阈值必须介于 0 和 1 之间")
         self.threshold = threshold
+        self.lexicon = lexicon
 
     def install_schema(self):
         """Run as the schema owner when provisioning, after CREATE EXTENSION vector."""
@@ -136,32 +137,54 @@ class PostgresKnowledgeStore:
                          (community, doc_id))
             return index_receipt(version, False)
 
+    def list_rules(self, community):
+        """List openable documents without embedding a generic directory question."""
+        with self.connect() as conn:
+            rows = conn.execute("""
+                SELECT r.doc_id, r.version, r.title, p.section, p.body
+                FROM agent_knowledge.rule r JOIN agent_knowledge.passage p USING (community, doc_id)
+                WHERE r.community=%s AND r.published AND r.encoder=%s AND p.seq=0
+                ORDER BY r.title, r.doc_id LIMIT %s""", (community, self.encoder_id, MAX_RESULTS)).fetchall()
+        return [citation(*row) for row in rows]
+
     def search(self, community, query):
         if not public_rule_query(query):
             return []
-        vector = vector_literal(self.embedder.query(query))
+        lexicon = self.lexicon or default_lexicon()
+        topics = lexicon.topic_features(query)
+        vector = vector_literal(self.embedder.query(lexicon.normalize(query)))
         with self.connect() as conn:
             rows = conn.execute("""
                 SELECT r.doc_id,r.version,r.title,p.section,p.body,p.embedding <=> %s::vector AS distance
                 FROM agent_knowledge.rule r JOIN agent_knowledge.passage p USING (community,doc_id)
                 WHERE r.community=%s AND r.published AND r.encoder=%s
-                ORDER BY distance,r.doc_id,p.seq LIMIT %s""", (vector, community, self.encoder_id, MAX_RESULTS)).fetchall()
+                ORDER BY distance,r.doc_id,p.seq LIMIT %s""", (vector, community, self.encoder_id, MAX_RESULTS * 6 if topics else MAX_RESULTS)).fetchall()
         # Semantically similar, off-topic questions (e.g. cancelling a parking
         # reservation) are common. Require matching terminology in the passage.
-        terms = tokens(query)
+        terms = tokens(query, lexicon)
         if not terms:
             return []
         hits = []
-        concepts = concept_features(query)
+        concepts = concept_features(query, lexicon)
         for doc_id, version, title, section, body, distance in rows:
             passage = f"{title} {section} {body}"
-            if not facet_supported(query, passage):
+            if not facet_supported(query, passage, lexicon):
                 continue
-            coverage = len(terms & tokens(passage)) / len(terms)
-            corroborated = len(concepts) >= 2 and concept_coverage(concepts, passage) == 1
-            if distance is not None and 1 - distance >= self.threshold and (coverage >= MIN_QUERY_COVERAGE or corroborated):
-                hits.append(citation(doc_id, version, title, section, body, query))
-        return hits
+            coverage = len(terms & tokens(passage, lexicon)) / len(terms)
+            corroborated = len(concepts) >= 2 and concept_coverage(concepts, passage, lexicon) == 1
+            if distance is None or 1 - distance < self.threshold:
+                continue
+            score = 1 - distance
+            if topics:
+                heading = lexicon.topic_match(topics, section, body)
+                if heading is None:
+                    continue
+                score += 0.25 * heading + 0.12 * coverage
+            elif coverage < MIN_QUERY_COVERAGE and not corroborated:
+                continue
+            hits.append((score, citation(doc_id, version, title, section, body, query, lexicon)))
+        hits.sort(key=lambda pair: -pair[0])
+        return [hit for _, hit in hits[:MAX_RESULTS]]
 
     def valid(self, community, citations):
         if not citations or len(citations) > MAX_RESULTS or not all(map(valid_shape, citations)):

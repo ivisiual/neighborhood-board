@@ -1,6 +1,6 @@
 # 邻里集开发入口
 
-在仓库根目录工作。打开 [开发任务板](Requirement/README.md)。[I01 智能客服与下单](Requirement/协同/I01-智能客服与下单-Java联调.md) 的后端联调已验收。当前任务是 [I02 微信登录与住户下单联调](Requirement/协同/I02-微信登录与住户下单联调.md)，由 Grok 先接 Java 微信身份与入区申请，小程序并行接页面。Java 后端位于 `idea-app/`，Python 智能体位于 `ai-agent/`，现有微信端位于 `wechat-miniprogram/`。
+在仓库根目录工作。打开 [开发任务板](Requirement/README.md)。[I01 智能客服与下单](Requirement/协同/I01-智能客服与下单-Java联调.md) 的后端联调已验收。Java 和小程序已在本地完成 [I02 微信登录与住户下单联调](Requirement/协同/I02-微信登录与住户下单联调.md)。下一个 I02 验收项是使用已配置的 HTTPS 服务和真实微信在体验版试用。Web 窗口的 [V01 Vue 管理台](Requirement/协同/V01-Vue管理台首轮.md) 已验收，[V02 订单、审核与内容治理](Requirement/协同/V02-订单审核与内容治理.md) 已验收，[V03 权限、配置、知识与审计](Requirement/协同/V03-权限配置知识与审计.md) 已验收。Java 后端位于 `idea-app/`，Python 智能体位于 `ai-agent/`，现有微信端位于 `wechat-miniprogram/`。
 
 每轮先读取任务的输入、范围和验收样例，再运行已有基线。围绕一个可验证的行为编写测试、实现并复跑。将通过的命令、失败原因和下一项工作写回任务记录，便于新会话继续。工作树里可能有项目负责人正在编辑的内容，先查看差异并保留。
 

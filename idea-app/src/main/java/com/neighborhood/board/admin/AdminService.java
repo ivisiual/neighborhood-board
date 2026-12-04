@@ -140,7 +140,8 @@ public class AdminService {
     public CsrfToken csrf(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         String cookie = AdminCookies.read(request);
-        if (cookie == null) {
+        if (cookie == null || (!cookie.startsWith(AdminCookies.PRE_PREFIX)
+                && admins.authenticate(hasher.hash(cookie), now()).isEmpty())) {
             cookie = AdminCookies.PRE_PREFIX + hasher.newToken();
             AdminCookies.write(response, cookie, secureCookie, Duration.ofMinutes(30));
         }
@@ -462,7 +463,7 @@ public class AdminService {
                 throw ApiException.conflict("VERSION_CONFLICT", "版本已经变化");
             }
             var updated = admins.lockComment(actor.communityId(), commentId).orElseThrow();
-            audit(actor, "comment.hide", "comment", commentId.toString(), requestKey, label, at,
+            audit(actor, "comment.hide", "comment", commentId.toString(), requestKey, moderationAuditReason(label, body.reasonNote()), at,
                     map("state", current.hidden() ? "hidden" : "visible", "version", current.version()),
                     map("state", "hidden", "version", updated.version(), "reasonLabel", label));
             return comment(updated);
@@ -865,7 +866,7 @@ public class AdminService {
             }
             admins.disableOffer(actor.communityId(), postId);
             AdminRepository.PostView updated = admins.lockPost(actor.communityId(), postId).orElseThrow();
-            audit(actor, "post.hide", "post", postId.toString(), requestKey, label, at,
+            audit(actor, "post.hide", "post", postId.toString(), requestKey, moderationAuditReason(label, body.reasonNote()), at,
                     map("state", current.state(), "version", current.version(), "pinned", current.pinned()),
                     map("state", "hidden", "version", updated.version(), "reasonLabel", label, "pinned", false));
             return post(actor.communityId(), updated);
@@ -1152,6 +1153,10 @@ public class AdminService {
             builder.append(section.section()).append('\n').append(section.text()).append('\n');
         }
         return builder.toString();
+    }
+
+    private static String moderationAuditReason(String label, String note) {
+        return note == null || note.isBlank() ? label : note;
     }
 
     private static String storedReason(String label, String note) {

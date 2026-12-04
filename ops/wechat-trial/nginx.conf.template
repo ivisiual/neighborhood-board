@@ -1,0 +1,29 @@
+# Include in nginx's http context on the trial server. The upstream is the
+# server-side loopback listener of the SSH reverse tunnel to the local Java app.
+# Render __TRIAL_HOST__ as the DNS hostname before running nginx -t.
+map "$request_method:$uri" $neighborhood_wechat_allowed {
+    default 0;
+    "~^POST:/api/v1/(auth/wechat|membership/applications|chat/messages|order-drafts)$" 1;
+    "~^GET:/api/v1/(me|offers|form-options/pickup|orders)$" 1;
+    "~^POST:/api/v1/order-drafts/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/confirm$" 1;
+    "~^GET:/api/v1/knowledge/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/versions/[1-9][0-9]*$" 1;
+}
+
+server {
+    listen 443 ssl;
+    server_name __TRIAL_HOST__;
+    ssl_certificate     /etc/letsencrypt/live/__TRIAL_HOST__/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/__TRIAL_HOST__/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    if ($host != __TRIAL_HOST__) { return 404; }
+    location / {
+        if ($neighborhood_wechat_allowed = 0) { return 404; }
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_pass http://127.0.0.1:18080$uri$is_args$args;
+    }
+}

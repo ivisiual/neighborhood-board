@@ -35,6 +35,7 @@ public class OpenApiConfig {
                 .addOpenApiCustomizer(new B01ContractCustomizer())
                 .addOpenApiCustomizer(new B03ContractCustomizer())
                 .addOpenApiCustomizer(new B03ContractCustomizer("I01"))
+                .addOpenApiCustomizer(new B03ContractCustomizer("WX"))
                 .build();
     }
 

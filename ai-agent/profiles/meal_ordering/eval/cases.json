@@ -1,0 +1,50 @@
+{
+  "scripts": [
+    {
+      "name": "greet",
+      "turns": [
+        {"text": "你好", "kind": "text", "contains": ["规则"], "tools": [], "event": null},
+        {"text": "谢谢", "kind": "text", "contains": ["不客气"], "tools": [], "event": null}
+      ]
+    },
+    {
+      "name": "weather",
+      "turns": [
+        {"text": "今天天气怎么样？", "kind": "text", "contains": ["查不了实时天气"], "tools": [], "event": null},
+        {"text": "今晚会下雨吗？", "kind": "text", "contains": ["查不了实时天气"], "tools": [], "event": null}
+      ]
+    },
+    {
+      "name": "menu",
+      "turns": [
+        {"text": "今晚有什么饭", "kind": "offers", "contains": ["番茄牛腩饭"], "tools": ["offers"], "event": null}
+      ]
+    },
+    {
+      "name": "price",
+      "turns": [
+        {"text": "番茄牛腩饭多少钱？", "kind": "offers", "contains": ["18.00"], "absent": ["确认卡"], "tools": ["offers"], "event": null}
+      ]
+    },
+    {
+      "name": "book",
+      "turns": [
+        {"text": "帮我订番茄牛腩饭", "kind": "clarify", "contains": ["几份"], "tools": ["offers"], "event": null},
+        {"text": "订单怎么取消？", "kind": "sources", "contains": ["取消订单"], "doc": "cancel", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "晚餐两份", "kind": "draft", "tools": ["offers", "create_draft"], "event": null, "qty": 2}
+      ]
+    },
+    {
+      "name": "confirm",
+      "turns": [
+        {"text": "确认下单", "kind": "text", "contains": ["还没有待确认的预订"], "absent": ["确认卡"], "tools": [], "event": null}
+      ]
+    },
+    {
+      "name": "cancel-rule",
+      "turns": [
+        {"text": "我想取消", "kind": "sources", "doc": "cancel", "contains": ["取消订单"], "tools": ["search_rules", "search_rules"], "event": "faq_answered"}
+      ]
+    }
+  ]
+}

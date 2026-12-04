@@ -12,31 +12,67 @@ Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
     sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
-    dropResponse: false, anchor: ''
+    dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
+    realStatus: '', canChat: false, canBook: false, accessError: ''
   },
   resetSession() {
     this.session = blankSession();
     this.confirmKeys = Object.create(null);
+    this.cardDraft = null;
+    this.sending = false;
+    this.saving = false;
+    this.follow = true;
+    this.reading = false;
     this.epoch = (this.epoch || 0) + 1;
   },
   onLoad(params) {
     this.resetSession();
+    this.openMine = params.view === 'orders';
     const sample = params.sample === '1' && samples.available();
     const title = params.title ? safeDecode(params.title) : '';
     this.setData({
       mode: sample ? 'demo' : 'real',
       canDemo: samples.available(),
       contextTitle: title,
-      contextBook: title.indexOf('番茄牛腩') >= 0 ? '番茄牛腩饭，晚餐两份' : (title ? '我想预订' + title : ''),
+      contextBook: title ? '我想了解' + title + '的预订信息' : '',
       turns: [],
       draft: '',
       error: '',
       canRetry: false,
       recoverIndex: -1,
-      dropResponse: false
+      dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: ''
     });
     if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: '邻里小帮手' });
     if (params.handoff === '1') this.applyHandoff();
+  },
+  onShow() {
+    if (this.data.mode === 'real') return this.refreshAccess();
+  },
+  onUnload() { this.epoch += 1; },
+  async refreshAccess() {
+    const epoch = this.epoch;
+    const revision = this.accessRevision = (this.accessRevision || 0) + 1;
+    this.setData({ realStatus: 'loading', canChat: false, canBook: false, accessError: '' });
+    try {
+      const me = await java.getMe();
+      if (this.epoch !== epoch || this.accessRevision !== revision) return;
+      const actions = me.allowedActions || [];
+      if (me.status !== 'approved') {
+        this.resetSession();
+        this.setData({ realStatus: 'restricted', turns: [], draft: '', canSend: false, booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false, recoverIndex: -1 });
+        return;
+      }
+      const canChat = actions.includes('chat.send');
+      const canBook = actions.includes('drafts.create');
+      this.setData({ realStatus: 'approved', canChat, canBook, booking: canChat && canBook ? this.data.booking : null });
+      if (this.openMine) {
+        this.openMine = false;
+        await this.listMine();
+      }
+    } catch (err) {
+      if (this.epoch === epoch && this.accessRevision === revision)
+        this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
+    }
   },
   applyHandoff() {
     const card = consume();
@@ -50,26 +86,121 @@ Page({
       citations: [],
       draft: card.draft
     }, { demo });
-    this.session.conversationId = reply.conversationId;
-    this.setData({ mode: demo ? 'demo' : 'real', turns: [reply], anchor: 'thread-end' });
+    if (demo) this.session.conversationId = reply.conversationId;
+    this.setData({ mode: demo ? 'demo' : 'real', turns: [reply], anchor: 'tail-a' });
   },
   switchMode(e) {
     const mode = e.currentTarget.dataset.mode;
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
-    if (mode === 'demo' && !this.data.canDemo) return;
+    if (!this.data.canDemo || this.saving) return;
     this.resetSession();
-    this.setData({ mode, turns: [], draft: '', error: '', canRetry: false, recoverIndex: -1, dropResponse: false });
+    this.openMine = false;
+    this.setData({ mode, turns: [], draft: '', canSend: false, sending: false, saving: false, booking: null, toolsOpen: false, error: '', canRetry: false, recoverIndex: -1, dropResponse: false, unseen: false, keyboard: 0, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: '' });
+    if (mode === 'real') return this.refreshAccess();
   },
-  edit(e) { this.setData({ draft: e.detail.value }); },
-  toggleDrop() { this.setData({ dropResponse: !this.data.dropResponse }); },
+  onReady() { this.measureThread(); },
+  measureThread() {
+    if (wx.createSelectorQuery) wx.createSelectorQuery().in(this).select('.chat-main').boundingClientRect(rect => {
+      if (rect) this.threadHeight = rect.height;
+    }).exec();
+  },
+  keyboardChange(e) {
+    const keyboard = Math.max(0, Number(e.detail.height) || 0);
+    this.setData({ keyboard }, () => {
+      this.measureThread();
+      if (this.follow) this.jumpLatest();
+    });
+  },
+  touchThread() {
+    if (!this.reading) this.measureThread();
+    this.reading = true;
+  },
+  scrollThread(e) {
+    if (!this.reading || !this.threadHeight) return;
+    this.follow = e.detail.scrollHeight - e.detail.scrollTop - this.threadHeight < 64;
+    if (this.follow && this.data.unseen) this.setData({ unseen: false });
+  },
+  jumpLatest() {
+    this.follow = true;
+    this.reading = false;
+    this.setData({ unseen: false, anchor: this.data.anchor === 'tail-a' ? 'tail-b' : 'tail-a' });
+  },
+  received(patch) {
+    this.setData(patch);
+    if (this.follow) this.jumpLatest();
+    else this.setData({ unseen: true });
+  },
+  edit(e) { this.setData({ draft: e.detail.value, canSend: !!e.detail.value.trim() }); },
+  toggleTools() { this.setData({ toolsOpen: !this.data.toolsOpen }); },
+  toggleDrop() { if (this.data.canDemo) this.setData({ dropResponse: !this.data.dropResponse }); },
+  startBooking(e) {
+    const { index, id } = e.currentTarget.dataset;
+    const turn = this.data.turns[index];
+    if (this.data.mode === 'real' && !(this.data.canBook && this.data.canChat)) return;
+    const offer = turn && turn.offers && turn.offers.find(row => row.offerId === id);
+    if (!offer || !offer.slots.length || offer.remainingQty < 1 || this.sending || this.saving) return;
+    this.setData({ booking: { index: Number(index), id, title: offer.title, serviceDate: offer.serviceDate, slots: offer.slots,
+      slot: offer.slots.length === 1 ? offer.slots[0] : '', qty: 1, max: Math.min(5, offer.remainingQty) } });
+  },
+  chooseSlot(e) {
+    const booking = this.data.booking;
+    const slot = e.currentTarget.dataset.slot;
+    if (!this.saving && booking && booking.slots.includes(slot)) this.setData({ booking: { ...booking, slot } });
+  },
+  stepQty(e) {
+    const booking = this.data.booking;
+    const delta = Number(e.currentTarget.dataset.delta);
+    if (!this.saving && booking && Math.abs(delta) === 1) this.setData({ booking: { ...booking, qty: Math.max(1, Math.min(booking.max, booking.qty + delta)) } });
+  },
+  closeBooking() { if (!this.saving) this.setData({ booking: null }); },
+  async requestDraft() {
+    const booking = this.data.booking;
+    if (!booking || !booking.slot || this.sending || this.saving) return;
+    const choice = booking.title + '，' + (booking.slot === 'lunch' ? '午餐' : '晚餐') + booking.qty + '份';
+    if (this.data.mode === 'demo') {
+      this.closeBooking();
+      return this.send(choice);
+    }
+    if (!(this.data.canBook && this.data.canChat)) return;
+    const body = { offerId: booking.id, slot: booking.slot, qty: booking.qty };
+    const payload = JSON.stringify(body);
+    if (!this.cardDraft || this.cardDraft.payload !== payload) this.cardDraft = { payload, key: uuid() };
+    const epoch = this.epoch;
+    this.saving = true;
+    this.setData({ saving: true, error: '' });
+    try {
+      const draft = await java.createDraft(body, this.cardDraft.key);
+      if (this.epoch !== epoch) return;
+      this.cardDraft = null;
+      const messageId = uuid();
+      const card = present({ messageId, conversationId: this.session.conversationId, kind: 'draft',
+        text: '请核对下方的日期、餐别和金额，点击确认后才会下单。', draft });
+      const selected = userTurn([booking.serviceDate, choice].filter(Boolean).join(' · '), messageId);
+      this.received({ booking: null, turns: this.data.turns.concat(selected, card) });
+    } catch (err) {
+      if (this.epoch !== epoch) return;
+      this.setData({ error: err.message || '草稿生成失败，请重试。' });
+      if (err.code === 'FEATURE_DISABLED') await this.refreshAccess();
+    } finally {
+      if (this.epoch === epoch) { this.saving = false; this.setData({ saving: false }); }
+    }
+  },
+  fallbackAction(e) {
+    const { action, text } = e.currentTarget.dataset;
+    if (action === 'my_orders') return this.quickOrders();
+    if (action === 'offers' && this.data.mode === 'real') return this.openResident();
+    if (action === 'contact_admin') return wx.showModal({ title: '联系管理员', content: '请在本小区微信群联系群管理员。', showCancel: false });
+    return this.send(text);
+  },
   async send(e) {
-    const preset = e && e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.text : '';
-    const text = String(preset || (typeof e === 'string' ? e : this.data.draft) || '').trim();
+    const preset = typeof e === 'string' ? e : e && e.currentTarget && e.currentTarget.dataset.text;
+    const value = !preset && e && e.type === 'confirm' ? e.detail.value : this.data.draft;
+    const text = String(preset || value || '').trim();
     if (!text) {
       if (wx.showToast) wx.showToast({ title: '请填写消息', icon: 'none' });
       return;
     }
-    if (this.sending) return;
+    if (this.sending || (this.data.mode === 'real' && !this.data.canChat)) return;
     this.sending = true;
     const epoch = this.epoch;
     const mode = this.data.mode;
@@ -77,7 +208,8 @@ Page({
     const turns = this.data.turns.slice();
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
-    this.setData({ turns, draft: '', sending: true, error: '', canRetry: false, anchor: 'thread-end' });
+    this.setData({ turns, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
+    this.jumpLatest();
     try {
       const reply = mode === 'demo'
         ? demoReply(this.session, body.text, Date.now(), this.data.contextTitle)
@@ -85,17 +217,17 @@ Page({
       if (this.epoch !== epoch) return;
       remember(this.session, reply);
       const view = present(reply, { demo: mode === 'demo' });
-      const next = turns.slice();
+      const next = this.data.turns.slice();
       const existing = next.findIndex(turn => turn.role === 'assistant' && turn.messageId === view.messageId);
       if (existing >= 0) next[existing] = view;
       else next.push(view);
-      this.setData({ turns: next, anchor: 'thread-end' });
+      this.received({ turns: next });
     } catch (err) {
       if (this.epoch !== epoch) return;
       this.setData({ error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
+      if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
-      this.sending = false;
-      this.setData({ sending: false });
+      if (this.epoch === epoch) { this.sending = false; this.setData({ sending: false }); }
     }
   },
   retry() {
@@ -103,15 +235,18 @@ Page({
     if (!pending) return;
     return this.send(pending.text);
   },
-  quickOrders(e) {
-    if (this.data.mode === 'demo') return this.send(e && e.currentTarget ? { currentTarget: { dataset: { text: '我的订单' } } } : '我的订单');
+  openResident() {
+    wx.navigateTo({ url: '/pages/resident/index' });
+  },
+  quickOrders() {
+    if (this.data.mode === 'demo') return this.send('我的订单');
     return this.listMine();
   },
   async listMine() {
-    if (this.sending) return;
+    if (this.sending || this.data.realStatus !== 'approved') return;
     this.sending = true;
     const epoch = this.epoch;
-    this.setData({ sending: true, error: '', canRetry: false });
+    this.setData({ sending: true, error: '', canRetry: false, recoverIndex: -1 });
     try {
       const page = await java.listOrders();
       if (this.epoch !== epoch) return;
@@ -124,60 +259,54 @@ Page({
         citations: [],
         orders: (page && page.items) || []
       }, { demo: false });
-      this.setData({ turns: this.data.turns.concat([userTurn('我的订单', messageId), reply]), anchor: 'thread-end' });
+      this.received({ turns: this.data.turns.concat([userTurn('我的订单', messageId), reply]) });
     } catch (err) {
       if (this.epoch !== epoch) return;
       this.setData({ error: (err && err.message) || '订单查询失败，请重试', canRetry: false });
     } finally {
-      this.sending = false;
-      this.setData({ sending: false });
+      if (this.epoch === epoch) { this.sending = false; this.setData({ sending: false }); }
     }
   },
   async openCitation(e) {
     const index = Number(e.currentTarget.dataset.index);
+    if (this.data.mode === 'real' && this.data.realStatus !== 'approved') return;
     const citeIndex = Number(e.currentTarget.dataset.cite);
     const turns = this.data.turns.slice();
     const turn = turns[index];
     if (!turn || !turn.citations || !turn.citations[citeIndex]) return;
     const item = turn.citations[citeIndex];
-    const citations = turn.citations.slice();
-    if (item.opened) {
-      citations[citeIndex] = { ...item, opened: false };
-      turns[index] = { ...turn, citations };
-      this.setData({ turns });
-      return;
-    }
-    if (this.data.mode === 'demo') {
-      citations[citeIndex] = { ...item, opened: true, body: item.quote, note: '演示原文' };
-      turns[index] = { ...turn, citations };
-      this.setData({ turns });
-      return;
-    }
+    if (item.loading) return;
+    const update = patch => {
+      const rows = this.data.turns.slice();
+      const current = rows[index];
+      if (!current || current.id !== turn.id) return;
+      const citations = current.citations.slice();
+      citations[citeIndex] = { ...citations[citeIndex], ...patch };
+      rows[index] = { ...current, citations };
+      this.setData({ turns: rows });
+    };
+    if (item.opened) return update({ opened: false });
+    if (this.data.mode === 'demo') return update({ opened: true, body: item.quote, note: '演示原文' });
     const epoch = this.epoch;
-    this.setData({ saving: true, error: '' });
+    update({ loading: true, problem: '' });
     try {
       const doc = await java.knowledge(item.docId, item.version);
       if (this.epoch !== epoch) return;
-      const sections = doc && doc.sections || [];
-      const section = sections.find(row => row.section === item.section) || sections[0];
-      citations[citeIndex] = { ...item, opened: true, body: section ? section.text : item.quote, note: (doc && doc.title) || '', missing: false };
-      turns[index] = { ...turn, citations };
-      this.setData({ turns });
+      const sameVersion = doc.docId === item.docId && doc.version === item.version;
+      const section = sameVersion && (doc.sections || []).find(row => row.section === item.section);
+      update({ opened: true, loading: false, missing: !section, body: section ? section.text : '原文中未找到该段落。', note: doc.title });
     } catch (err) {
       if (this.epoch !== epoch) return;
-      const missing = err && err.status === 404;
-      citations[citeIndex] = { ...item, opened: true, missing, body: missing ? '这条引用已撤回或当前不可见。' : '' };
-      turns[index] = { ...turn, citations };
-      this.setData({ turns, error: missing ? '' : ((err && err.message) || '引用打开失败，请重试') });
-    } finally {
-      this.setData({ saving: false });
+      const missing = err.status === 404;
+      update({ opened: missing, loading: false, missing, body: missing ? '这条引用已撤回或当前不可见。' : '',
+        problem: missing ? '' : '暂时无法读取，点此重试' });
     }
   },
   dropDraft(e) {
     const index = Number(e.currentTarget.dataset.index);
     const turns = this.data.turns.slice();
     const turn = turns[index];
-    if (!turn || !turn.draft || turn.order) return;
+    if (this.saving || !turn || !turn.draft || turn.order || turn.recovery) return;
     turns[index] = { ...turn, draft: null, text: turn.text + '\n已放弃这份草稿。库存没有变化。' };
     this.setData({ turns, error: '', recoverIndex: -1 });
   },
@@ -194,6 +323,9 @@ Page({
       return;
     }
     const draftId = turn.draft.draftId;
+    const origin = this.epoch;
+    if (!this.data.realStatus) await this.refreshAccess();
+    if (this.saving || this.epoch !== origin || this.data.realStatus !== 'approved' || (!this.data.canBook && !this.confirmKeys[draftId])) return;
     if (!this.confirmKeys[draftId]) this.confirmKeys[draftId] = uuid();
     const epoch = this.epoch;
     const key = this.confirmKeys[draftId];
@@ -206,16 +338,16 @@ Page({
       this.attachOrder(index, order);
     } catch (err) {
       if (this.epoch !== epoch) return;
-      this.setData({ error: (err && err.message) || '确认失败，请重试', recoverIndex: index });
+      this.orderProblem(index, (err && err.message) || '确认失败，请重试');
+      if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
-      this.saving = false;
-      this.setData({ saving: false });
+      if (this.epoch === epoch) { this.saving = false; this.setData({ saving: false }); }
     }
   },
   async lookupOrder(e) {
     const index = Number(e.currentTarget.dataset.index);
     const turn = this.data.turns[index];
-    if (!turn || !turn.draft) return;
+    if (this.saving || !turn || !turn.draft) return;
     if (this.data.mode === 'demo') {
       const found = this.session.orders.find(order => order.draftId === turn.draft.draftId);
       if (!found) {
@@ -233,25 +365,29 @@ Page({
       const page = await java.listOrders(draftId);
       if (this.epoch !== epoch) return;
       const items = page && page.items || [];
-      if (!items.length) {
-        this.setData({ error: '还没有查到这笔订单。可使用原确认键重试。', recoverIndex: index });
+      const match = items.find(row => row.draftId === draftId);
+      if (!match) {
+        this.orderProblem(index, '还没有查到这笔订单。可使用原确认键重试。');
         return;
       }
-      this.attachOrder(index, items[0]);
-      if (items.length > 1) this.setData({ error: '按草稿查到多笔订单，页面只展示第一笔。' });
+      this.attachOrder(index, match);
     } catch (err) {
       if (this.epoch !== epoch) return;
-      this.setData({ error: (err && err.message) || '回查失败，请重试', recoverIndex: index });
+      this.orderProblem(index, (err && err.message) || '回查失败，请重试');
     } finally {
-      this.saving = false;
-      this.setData({ saving: false });
+      if (this.epoch === epoch) { this.saving = false; this.setData({ saving: false }); }
     }
+  },
+  orderProblem(index, message) {
+    const turns = this.data.turns.slice();
+    turns[index] = { ...turns[index], recovery: message };
+    this.setData({ turns, error: message, recoverIndex: index });
   },
   attachOrder(index, order) {
     const turns = this.data.turns.slice();
     const turn = turns[index];
     if (!turn) return;
-    turns[index] = { ...turn, order: viewOrder(order), draft: turn.draft ? { ...turn.draft, confirmed: true } : null };
+    turns[index] = { ...turn, recovery: '', order: viewOrder(order), draft: turn.draft ? { ...turn.draft, confirmed: true } : null };
     this.setData({ turns, error: '', recoverIndex: -1 });
   }
 });

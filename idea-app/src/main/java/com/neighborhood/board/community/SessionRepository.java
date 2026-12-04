@@ -37,20 +37,21 @@ public class SessionRepository {
     }
 
     /**
-     * 用三列外键核对小区、成员和微信身份，并读取此刻的审核状态。
+     * 尚未申请的身份仅有小区会话，提交申请时原子地将其绑定到成员。
      */
     public Optional<MemberPrincipal> authenticate(byte[] tokenHash, OffsetDateTime now) {
         var params = new MapSqlParameterSource()
                 .addValue("tokenHash", tokenHash, Types.BINARY)
                 .addValue("now", now, Types.TIMESTAMP_WITH_TIMEZONE);
         var rows = jdbc.query("""
-                SELECT m.id, m.community_id, m.identity_id, m.nickname, m.status
+                SELECT m.id, s.community_id, s.identity_id, m.nickname, coalesce(m.status, 'new') AS status
                   FROM board.member_session s
-                  JOIN board.member m
+                  LEFT JOIN board.member m
                     ON m.community_id = s.community_id
                    AND m.id = s.member_id
                    AND m.identity_id = s.identity_id
                  WHERE s.token_hash = :tokenHash
+                   AND (s.member_id IS NULL OR m.id IS NOT NULL)
                    AND s.revoked_at IS NULL
                    AND s.expires_at > :now
                 """, params, (rs, row) -> new MemberPrincipal(

@@ -1,0 +1,331 @@
+"""Meal booking workflow. Enabled only when a profile declares it."""
+
+import re
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from capabilities import SKILL_ANCHORS, register_interceptor
+from dialogue import POLICY_OBJECT, REQUEST_BREAK, outcome, preserved, reply
+from planner import BOOKING, NUMBERS, QUANTITY, Plan, authoritative_intent, meal_slot, quantity
+
+
+GENERIC_PIECES = {"米饭", "套餐", "一份", "这个", "午餐", "晚餐", "晚饭", "午饭", "餐食", "菜单", "什么", "怎么"}
+PRICE = re.compile(r"多少钱|什么价|啥价|几块|卖多少|价格|价钱|单价")
+STOCK = re.compile(r"还(?:有|剩)|几份|余量|库存|售罄|卖光")
+FOLLOWUP = re.compile(
+    r"(?:我要|就要|来|选|改成|要|那就|订)?"
+    r"[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共 \-]+[吧呀。！!]?"
+)
+ABANDON = re.compile(
+    r"(?:先不|不要|不用|不想|(?<!分)(?<!特)别)(?:再|真的?|直接|自动)?(?:你)?(?:(?:帮|替|给)我)?(?:直接|自动)?(?:预[订定]|[订定](?!单)|下单|来(?=[零一二两三四五六七八九十0-9]))|"
+    r"(?:这份|这个|那个)?先?不订了|(?:不要|不用|不想)这份|^算了[。！!]?$|^取消(?:预订)?[。！!]?$"
+)
+BROWSE_ONLY = re.compile(r"(?:(?:只(?:是)?|就)(?:想|要)?(?:先)?(?:看|浏览)|先看(?:看|一下|一眼))")
+BARE_BROWSE = re.compile(r"(?:我)?(?:(?:只(?:是)?|就)(?:想|要)?(?:先)?|先)看(?:看|一下|一眼)?[吧呀。！!？?\s]*")
+# A separate ticket request can be explicitly declined while a meal is requested.
+# Bind the negation to the noun next to the booking verb; a passing mention of tickets
+# elsewhere in a weather/travel condition is not enough to discard the user's veto.
+OTHER_BOOKING_OBJECT = r"(?:高铁票?|火车票?|车票|机票|飞机票|电影票|演出票|门票|票|航班|酒店|宾馆)"
+OBJECT_BEFORE_STOP = re.compile(OTHER_BOOKING_OBJECT + r"(?:的票)?(?:我|你|请|先|就|也|还是|这次|暂时)*$")
+OBJECT_AFTER_STOP = re.compile(r"^(?:这|那)?(?:[一二两三四五六七八九十0-9]+)?(?:趟|场|张|个|班|家)?(?:明天|今晚|今天|后天)?(?:的)?" + OTHER_BOOKING_OBJECT)
+# Longest first: 大后天 contains 后天. ISO dates and relative dates use the same day filter.
+DAY_WORDS = {
+    "前天": -2, "昨天": -1, "昨晚": -1, "今天": 0, "今日": 0, "今晚": 0, "今早": 0,
+    "明天": 1, "明日": 1, "明晚": 1, "明早": 1, "后天": 2, "大后天": 3,
+}
+DAY_TOKEN = re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|" +
+                       "|".join(sorted(DAY_WORDS, key=len, reverse=True)))
+# Allowed surrounding words for a resident replying to a menu with a named selection.
+# The actual title is matched literally against offers at execution, never stripped into keywords.
+CHOICE_PARTS = re.compile(
+    rf"(?:{QUANTITY.pattern}|{DAY_TOKEN.pattern}|晚餐|晚饭|晚上|午餐|午饭|中午|"
+    r"我选(?:择)?|就选|选择|那就|我要|就要|帮我|给我|替我|我想|预[订定]|下单|[订定]|"
+    r"改成|改为|换成|换为|这个|那个|这份|那份|请|选|来|要|吧|呀|[，,、。！!\s])+"
+)
+DISH_FILLER = re.compile(
+    r"帮我|请|给我|我想|订|预|定|午餐|晚餐|午饭|晚饭|中午|晚上|今晚|明早|明天|今天|"
+    r"改成|改为|换成|换为|来|要|选|就|那|这|个|些|吧|呀|啊|的|了|再|先|和|跟|吗|呢|"
+    r"餐|份|[零一二两三四五六七八九十0-9]|[。！!？?，,、.~～\s]"
+)
+SLOT_NAME = {"lunch": "午餐", "dinner": "晚餐"}
+ORDER_STATE = {"SUBMITTED": "已提交", "CANCELLED": "已取消", "COMPLETED": "已完成"}
+
+
+def service_date(text, ctx):
+    tokens = DAY_TOKEN.findall(text)
+    if not tokens:
+        return None
+    clock = getattr(ctx, "today", None)
+    today = clock() if callable(clock) else datetime.now(ZoneInfo("Asia/Shanghai")).date()
+    try:
+        days = {today + timedelta(days=DAY_WORDS[token]) if token in DAY_WORDS else date.fromisoformat(token)
+                for token in tokens}
+    except (ValueError, OverflowError):
+        return "invalid"
+    if len(days) != 1:
+        return "invalid"
+    return days.pop().isoformat()
+
+
+def visible_offers(rows, slot, day):
+    return [row for row in rows if row["remainingQty"] > 0
+            and (not slot or slot in row["slots"]) and (not day or day == row["serviceDate"])]
+
+
+def matching_offers(text, rows):
+    exact = [row for row in rows if row["title"] in text or text.strip() == row["offerId"]]
+    if exact:
+        return exact
+    found = []
+    for row in rows:
+        title = row["title"]
+        for size in range(len(title), 1, -1):
+            piece = next((title[i:i + size] for i in range(len(title) - size + 1)
+                          if title[i:i + size] in text and title[i:i + size] not in GENERIC_PIECES), None)
+            if piece:
+                found.append(row)
+                break
+    return found
+
+
+def foreign_dish(text, rows):
+    if matching_offers(text, rows):
+        return False
+    return len(DISH_FILLER.sub("", DAY_TOKEN.sub("", text))) >= 2
+
+
+def named_menu_reply(text, memory):
+    """A quantity and meal slot (or explicit choice) can answer the last menu prompt."""
+    explicit = BOOKING.search(text)
+    if not (memory.get("candidateIds") or explicit) or quantity(text) is None:
+        return False
+    if not (meal_slot(text) or explicit or re.search(r"我选|就选|选择|我要|就要", text)):
+        return False
+    # Ordinals and information requests use their own routes.
+    if (PRICE.search(text) or STOCK.search(text) or
+            re.search(r"第.{1,4}[个份项种道款]|只想|看看|请问|多少|能否|是否|可以|吗|么|呢|[？?]", text)):
+        return False
+    return bool(CHOICE_PARTS.sub("", text))
+
+
+def selected_offer(text, rows, memory):
+    if named_menu_reply(text, memory):
+        # A live row must be one that was actually shown. Similar titles or replacement
+        # offers cannot silently take the place of the resident's selection.
+        displayed = memory.get("candidateIds")
+        return [row for row in rows if (not displayed or row["offerId"] in displayed)
+                and row["title"] in text
+                and CHOICE_PARTS.fullmatch(text.replace(row["title"], "", 1))]
+    named = matching_offers(text, rows)
+    if named:
+        return named
+    if text.count("第") > 1:
+        return []
+    match = re.search(r"第([一二两三四五六七八九十\d]+)[个份项种道款]", text)
+    if match:
+        token = match[1]
+        index = NUMBERS.get(token, int(token) if token.isdecimal() and len(token) <= 3 else 0)
+        ids = memory.get("candidateIds", [])
+        if 0 < index <= len(ids):
+            return [row for row in rows if row["offerId"] == ids[index - 1]]
+        return []
+    if memory.get("offerId") and not foreign_dish(text, rows):
+        continuing = quantity(text) is not None or meal_slot(text) or re.search(r"改成|改为|换成|换为", text)
+        if continuing or FOLLOWUP.fullmatch(text.strip()):
+            kept = [row for row in rows if row["offerId"] == memory["offerId"]]
+            if kept:
+                return kept
+    return []
+
+
+def yuan(amount):
+    return f"{amount / 100:.2f}"
+
+
+def slot_label(row):
+    return "、".join(SLOT_NAME.get(slot, slot) for slot in row["slots"])
+
+
+def describe_offers(text, rows, memory):
+    named = matching_offers(text, rows)
+    if not named and memory.get("offerId") and re.search(r"这份|这个|这道", text):
+        named = [row for row in rows if row["offerId"] == memory["offerId"]]
+    if PRICE.search(text):
+        qty = quantity(text)
+        # All calculations use the live unit price in integer fen. This is a read-only estimate.
+        def price(row):
+            amount = row["unitPriceFen"]
+            unit = f"{yuan(amount)} 元"
+            if qty and qty > 0 and "单价" not in text:
+                return f"{unit}，{qty} 份合计 {yuan(amount * qty)} 元"
+            return unit
+
+        target = named or rows
+        if len(target) == 1:
+            row = target[0]
+            return f"{row['title']}单价 {price(row)}。", target
+        if len({row["title"] for row in target}) == 1 and len({row["unitPriceFen"] for row in target}) > 1:
+            parts = [f"{slot_label(row)} {price(row)}" for row in target]
+            return f"{target[0]['title']}有不同价格：" + "，".join(parts) + "。你问的是哪一餐？", target
+        parts = [f"{row['title']} {price(row)}" for row in target]
+        return "当前单价：" + "，".join(parts) + "。", target
+    if STOCK.search(text):
+        target = named or rows
+        if len(target) == 1:
+            row = target[0]
+            return f"{row['title']}还剩 {row['remainingQty']} 份。", target
+        parts = [f"{row['title']}还剩 {row['remainingQty']} 份" for row in target]
+        return "，".join(parts) + "。", target
+    names = "、".join(dict.fromkeys(row["title"] for row in rows))
+    return f"这些餐食当前可订：{names}。可以告诉我菜名、餐别和份数。", rows
+
+
+def offers_turn(state, profile):
+    text = state["text"]
+    memory = preserved(state["memory"], profile)
+    day = service_date(text, state["context"])
+    if day == "invalid":
+        return outcome("clarify", "请指定一个有效的供餐日期。", memory)
+    rows = visible_offers(state["context"].offers(), meal_slot(text), day)[:10]
+    if not rows:
+        message = f"{day} 没有符合条件的可订餐食。" if day else "当前条件下没有可订餐食。"
+        return outcome("offers", message, memory, offers=[])
+    message, shown = describe_offers(text, rows, state["memory"])
+    shown = shown[:10]
+    memory["candidateIds"] = [row["offerId"] for row in shown]
+    return outcome("offers", message, memory, offers=shown)
+
+
+def orders_turn(state, profile):
+    rows = state["context"].my_orders()
+    if len(rows) == 1 and rows[0].get("status") in ORDER_STATE:
+        text = f"查到 1 笔订单，状态是{ORDER_STATE[rows[0]['status']]}。"
+    elif rows:
+        text = "以下是你的订单。"
+    else:
+        text = "当前没有查到你的订单。"
+    return outcome("orders", text, preserved(state["memory"], profile), orders=rows)
+
+
+def confirm_turn(state, profile):
+    memory = preserved(state["memory"], profile)
+    if memory.get("draftId"):
+        return outcome(
+            "text",
+            "请在小程序确认卡上核对金额并点击「确认提交订单」。你也可以到「我的订单」查询结果。",
+            memory,
+        )
+    if memory.get("offerId") or memory.get("booking"):
+        return outcome("text", "还没有生成待确认的草稿。补全餐别和份数后，我再请你核对报价。", memory)
+    return outcome("text", "还没有待确认的预订。想订什么餐？", memory)
+
+
+def book_turn(state, profile):
+    del profile
+    text, ctx = state["text"], state["context"]
+    old = state["memory"]
+    plan = state["plan"]
+    # The model cannot invent an order quantity or slot. Require evidence from this turn or memory.
+    explicit_qty, explicit_slot = quantity(text), meal_slot(text)
+    if plan.qty is not None and explicit_qty != plan.qty:
+        return outcome("clarify", "请用「两份」或「2 份」这样的格式告诉我份数。", old)
+    qty = explicit_qty if explicit_qty is not None else old.get("qty")
+    slot = explicit_slot or old.get("slot")
+    day = service_date(text, ctx) or old.get("date")
+    memory = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
+    if qty is not None and not 1 <= qty <= 5:
+        memory = {**old, **memory}
+        memory.pop("qty", None)
+        return outcome("clarify", "每单可订 1 至 5 份，请重新选择整数份数。", memory)
+    if day == "invalid":
+        memory.pop("date", None)
+        return outcome("clarify", "请提供有效的供餐日期。", memory)
+    rows = visible_offers(ctx.offers(), slot, day)
+    selected = selected_offer(text, rows, old)
+    if len(selected) != 1:
+        choices = (selected or rows)[:10]
+        if not choices:
+            return outcome("offers", "当前条件下没有可预订餐食，请返回餐食列表重新选择。", offers=[])
+        memory["candidateIds"] = [row["offerId"] for row in choices]
+        return outcome("clarify", "请选择要预订的菜品，例如回复「第一个」。", memory, offers=choices)
+    offer = selected[0]
+    memory.update(offerId=offer["offerId"], date=offer["serviceDate"])
+    if not slot and len(offer["slots"]) == 1:
+        slot = offer["slots"][0]
+    if slot:
+        memory["slot"] = slot
+    if not slot:
+        return outcome("clarify", "你要订午餐还是晚餐？", memory)
+    if qty is None:
+        return outcome("clarify", f"你想订几份{offer['title']}？每单可选 1 至 5 份。", memory)
+    if qty > offer["remainingQty"]:
+        memory.pop("qty", None)
+        return outcome("clarify", f"当前还可订 {offer['remainingQty']} 份，请重新选择份数。", memory)
+    draft = ctx.create_draft(offer["offerId"], slot, qty)
+    return outcome("draft", "请核对以下报价和取餐信息，线下结算。点击小程序确认卡才会提交订单。",
+                   {"draftId": draft["draftId"]}, draft=draft)
+
+
+def guard_omitted_booking(omitted_parts):
+    """Honor a meal-booking veto even when its condition was removed as out of scope."""
+    for part in omitted_parts:
+        for stop in ABANDON.finditer(part):
+            if OBJECT_BEFORE_STOP.search(part[:stop.start()]) or OBJECT_AFTER_STOP.match(part[stop.end():]):
+                continue
+            return {"reply": reply("text", "好的，这次先不预订。"), "forget_booking": True}
+    return None
+
+
+def meal_intercept(text, memory, profile):
+    active = bool(memory.get("booking") or memory.get("offerId") or memory.get("candidateIds"))
+    stop = ABANDON.search(text)
+    browse_terms = QUANTITY.sub("", DAY_TOKEN.sub("", text)).strip(" ，,。！!？?、")
+    bare_browse = BARE_BROWSE.fullmatch(browse_terms)
+    if memory.get("draftId") and bare_browse and not active:
+        return {"reply": reply("text", "好的，可以先看看已有的报价卡和取餐信息。")}
+    browsing_meals = BROWSE_ONLY.search(text) and (
+        SKILL_ANCHORS["search_offers"].search(text) or (active and bare_browse)
+    ) and not re.search(r"我的订单|订单状态|规则|规定|流程|怎么取消", text)
+    if browsing_meals:
+        # Drop any unfinished selection, but browsing a new menu does not cancel a previous quote.
+        keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
+        return {"plan": Plan(intent="offers"), "memory": keep}
+    if stop:
+        # Only an independent, explicit read request may survive a negated booking.
+        # Give the downstream tool just that question, not the negated dish and quantity.
+        for part in REQUEST_BREAK.split(text[stop.end():])[1:]:
+            question = re.sub(r"^(?:我)?(?:还)?(?:想问|想知道|请问)(?:一下)?", "", part.strip()).strip()
+            if "get_my_orders" in profile.skills and authoritative_intent(question) == "orders":
+                return {"plan": Plan(intent="orders"), "text": question, "forget_booking": True}
+            if ("answer_policy" in profile.skills and POLICY_OBJECT.search(question)
+                    and re.search(r"怎么|如何|规定|规则|流程|条件|须知", question)):
+                return {"plan": Plan(intent="rule"), "text": question, "forget_booking": True}
+        return {"reply": reply("text", "好的，这次预订先到这里。"), "forget_booking": True}
+    if bare_browse:
+        return {"reply": reply("clarify", "想看看今天的菜单，还是之前的订单？")}
+    if quantity(text) is not None and PRICE.search(text) and authoritative_intent(text, profile.lexicon) in ("book", "offers"):
+        return {"plan": Plan(intent="offers")}
+    if named_menu_reply(text, memory):
+        if re.search(r"没(?:想好|决定)|还在考虑", text):
+            return {"reply": reply("text", "好的，等你确定菜品和份数后再预订。"), "forget_booking": True}
+        if len(QUANTITY.findall(text)) > 1 and not re.search(r"改成|改为|换成|换为", text):
+            return {"reply": reply("clarify", "这道菜要订几份？请告诉我一个份数。")}
+        return {"plan": Plan(intent="book")}
+    # A new date after a read-only menu continues browsing, even if the meal slot is omitted.
+    if memory.get("candidateIds") and not memory.get("booking") and DAY_TOKEN.search(text):
+        rest = DAY_TOKEN.sub("", text).strip(" 那的呢呀吧？?。！!")
+        if not rest:
+            return {"plan": Plan(intent="offers")}
+    if active and re.search(r"想取消|取消一下", text) and not re.search(r"怎么|如何|规则|流程|政策", text):
+        return {"reply": reply("clarify", "你是想结束这次预订，还是查看已提交订单怎么取消？")}
+    if not active and re.search(r"改成|改为|换成|换为", text) and not re.search(r"帮我|我要|[订定]|预", text):
+        return {"reply": reply("text", "现在没有进行中的预订。想订什么餐？")}
+    refers_to_dish = re.search(r"帮我|我要|订|预|菜|菜单|饭", text)
+    bare_qty = re.fullmatch(r"(?:来|要)?\s*[0-9一二两三四五六七八九十]+\s*份[吧呀。！! ]*", text or "")
+    slot_and_qty = quantity(text) is not None and meal_slot(text) and len(text) <= 12
+    if not active and not refers_to_dish and (bare_qty or slot_and_qty):
+        return {"reply": reply("clarify", "想订哪道菜？可以直接说菜名。")}
+    return None
+
+
+register_interceptor("meal_booking", meal_intercept)

@@ -1,14 +1,40 @@
 // 小程序只访问 Java 公开接口。令牌留在内存里，不写入存储，也不放进错误文案。
+const config = require('./config');
+const trial = require('./trial-config');
+const { normalizeTrialOrigin } = require('./trial-origin');
+const { readRuntime } = require('./wx-runtime');
 let cachedToken = '';
+let loginInFlight = null;
+let binding = '';
 let transport = null;
 
 function baseUrl() {
-  const { javaBase } = require('./config');
-  return String(javaBase || '').trim().replace(/\/$/, '');
+  return String(config.javaBase || '').trim().replace(/\/$/, '');
+}
+
+function residentService() {
+  const runtime = readRuntime();
+  const { platform, version } = runtime;
+  const trialMode = version === 'trial' || (version === 'develop' && platform !== 'devtools');
+  const base = trialMode ? normalizeTrialOrigin(trial.javaBase) : baseUrl();
+  const communityCode = config.communityCode;
+  if (trialMode && !base)
+    throw fail('请在 trial-config.js 填写体验版 HTTPS 请求域名，仅填写域名根地址。', { code: 'CONFIG' });
+  if (!base || !communityCode) throw fail('请配置 Java 服务地址和小区编码。', { code: 'CONFIG' });
+  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
+  const localTools = platform === 'devtools' && (!version || version === 'develop');
+  if (!/^https:\/\//.test(base) && !(local && localTools))
+    throw fail('真机微信登录需要配置 HTTPS 服务地址。', { code: 'CONFIG' });
+  const channel = trialMode ? 'trial' : version || 'develop';
+  const localTestResident = usingLocalTestResident(runtime);
+  const scope = [channel, base, communityCode, localTestResident ? 'dev-resident' : 'wechat'].join('|');
+  return { base, communityCode, localTestResident, scope };
 }
 
 function reset() {
   cachedToken = '';
+  loginInFlight = null;
+  binding = '';
   transport = null;
 }
 
@@ -18,6 +44,11 @@ function fail(message, extra) {
   const error = new Error(message);
   Object.assign(error, extra);
   return error;
+}
+
+function checkService(scope) {
+  if (binding !== scope || residentService().scope !== scope)
+    throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
 }
 
 function headerValue(header, name) {
@@ -37,10 +68,8 @@ function describe(res) {
   return fail(message, { code: body.code || String(res.statusCode), status: res.statusCode, traceId, retryAfter });
 }
 
-function http(options) {
+function http(options, base) {
   if (transport) return transport(options);
-  const base = baseUrl();
-  if (!base) return Promise.reject(fail('未配置 Java 地址，真实服务不可用', { code: 'CONFIG' }));
   return new Promise((resolve, reject) => {
     if (!wx.request) {
       reject(fail('当前环境不能连接真实服务', { code: 'UNSUPPORTED' }));
@@ -53,7 +82,6 @@ function http(options) {
       header: options.header,
       timeout: 20000,
       success(res) {
-        if (res.statusCode === 401) cachedToken = '';
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve({
             body: res.data,
@@ -78,69 +106,124 @@ function auth(token, key) {
   return header;
 }
 
-async function ensureSession() {
+function loginCode() {
+  return new Promise((resolve, reject) => {
+    const failed = () => reject(fail('微信登录失败，请重新进入或重试。', { code: 'WECHAT_LOGIN' }));
+    if (typeof wx.login !== 'function') { failed(); return; }
+    wx.login({ timeout: 10000, success: result => result.code ? resolve(result.code) : failed(), fail: failed });
+  });
+}
+
+async function ensureSession(service = residentService()) {
+  const { base, communityCode, scope } = service;
+  if (scope !== binding) {
+    binding = scope;
+    cachedToken = '';
+    loginInFlight = null;
+  }
   if (cachedToken) return cachedToken;
-  const { body } = await http({
-    method: 'POST',
-    path: '/api/v1/dev/sessions',
-    data: { persona: 'approved' },
-    header: { 'Content-Type': 'application/json' }
-  });
+  if (loginInFlight) return loginInFlight;
+  const exchange = (async () => {
+    let result;
+    if (service.localTestResident) {
+      result = await createDevSession(base);
+    } else {
+      const code = await loginCode();
+      if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
+      checkService(scope);
+      result = await http({ method: 'POST', path: '/api/v1/auth/wechat',
+        data: { code, communityCode }, header: { 'Content-Type': 'application/json' } }, base);
+    }
+    if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
+    checkService(scope);
+    if (!result.body || typeof result.body.accessToken !== 'string' || !result.body.accessToken)
+      throw fail(service.localTestResident ? '本机服务没有返回测试住户凭据。' : '微信登录没有返回住户凭据。', { code: 'SESSION' });
+    cachedToken = result.body.accessToken;
+    return cachedToken;
+  })();
+  loginInFlight = exchange;
+  try { return await exchange; } finally { if (loginInFlight === exchange) loginInFlight = null; }
+}
+
+async function request(method, path, data, key, refreshSession = false) {
+  const service = residentService();
+  const token = await ensureSession(service);
+  checkService(service.scope);
+  try {
+    const result = await http({ method, path, data, header: auth(token, key) }, service.base);
+    checkService(service.scope);
+    return result.body;
+  } catch (error) {
+    if (error.status === 401) {
+      checkService(service.scope);
+      if (cachedToken === token) cachedToken = '';
+      if (refreshSession) return request(method, path, data, key);
+    }
+    throw error;
+  }
+}
+
+function getMe() { return request('GET', '/api/v1/me', undefined, undefined, true); }
+function applyMembership(body) { return request('POST', '/api/v1/membership/applications', body); }
+function collectionPath(path, cursor, serviceDate) {
+  const params = [];
+  if (serviceDate) params.push('serviceDate=' + encodeURIComponent(serviceDate));
+  if (cursor) params.push('cursor=' + encodeURIComponent(cursor));
+  return path + (params.length ? '?' + params.join('&') : '');
+}
+function listOffers(cursor, serviceDate) {
+  return request('GET', collectionPath('/api/v1/offers', cursor, serviceDate));
+}
+function listPickup(cursor) {
+  return request('GET', collectionPath('/api/v1/form-options/pickup', cursor));
+}
+function canPreview(runtime = readRuntime()) {
+  return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(baseUrl())
+    && runtime.platform === 'devtools' && runtime.version === 'develop';
+}
+
+function usingLocalTestResident(runtime = readRuntime()) {
+  return config.localTestResident === true && config.communityCode === 'D001' && canPreview(runtime);
+}
+
+function createDevSession(origin) {
+  return http({ method: 'POST', path: '/api/v1/dev/sessions',
+    data: { persona: 'approved' }, header: { 'Content-Type': 'application/json' } }, origin);
+}
+
+// A preview token belongs only to this page's read client, never to the WeChat login session.
+async function openPreview() {
+  const origin = baseUrl();
+  function check() {
+    if (!canPreview() || baseUrl() !== origin) throw fail('此预览仅限连接本机 Java 的开发者工具。', { code: 'PREVIEW' });
+  }
+  check();
+  const { body } = await createDevSession(origin);
   if (!body || typeof body.accessToken !== 'string' || !body.accessToken)
-    throw fail('开发会话没有返回令牌', { code: 'SESSION' });
-  cachedToken = body.accessToken;
-  return cachedToken;
+    throw fail('未取得测试住户凭据。', { code: 'SESSION' });
+  const token = body.accessToken;
+  async function read(path) {
+    check();
+    return (await http({ method: 'GET', path, header: auth(token) }, origin)).body;
+  }
+  return {
+    getMe: () => read('/api/v1/me'),
+    listOffers: (cursor, day) => read(collectionPath('/api/v1/offers', cursor, day)),
+    listPickup: cursor => read(collectionPath('/api/v1/form-options/pickup', cursor))
+  };
 }
-
-async function sendMessage(body) {
-  const token = await ensureSession();
-  const result = await http({
-    method: 'POST',
-    path: '/api/v1/chat/messages',
-    data: body,
-    header: auth(token)
-  });
-  return result.body;
+function sendMessage(body) { return request('POST', '/api/v1/chat/messages', body); }
+function confirmDraft(draftId, key) {
+  return request('POST', '/api/v1/order-drafts/' + encodeURIComponent(draftId) + '/confirm', undefined, key);
 }
-
-async function confirmDraft(draftId, key) {
-  const token = await ensureSession();
-  const result = await http({
-    method: 'POST',
-    path: '/api/v1/order-drafts/' + encodeURIComponent(draftId) + '/confirm',
-    header: auth(token, key)
-  });
-  return result.body;
+function listOrders(draftId) {
+  return request('GET', draftId ? '/api/v1/orders?draftId=' + encodeURIComponent(draftId) : '/api/v1/orders');
 }
-
-async function listOrders(draftId) {
-  const token = await ensureSession();
-  const path = draftId ? '/api/v1/orders?draftId=' + encodeURIComponent(draftId) : '/api/v1/orders';
-  const result = await http({ method: 'GET', path, header: auth(token) });
-  return result.body;
-}
-
-async function createDraft(body, key) {
-  const token = await ensureSession();
-  const result = await http({
-    method: 'POST',
-    path: '/api/v1/order-drafts',
-    data: body,
-    header: auth(token, key)
-  });
-  return result.body;
-}
-
-async function knowledge(docId, revision) {
-  const token = await ensureSession();
-  const result = await http({
-    method: 'GET',
-    path: '/api/v1/knowledge/' + encodeURIComponent(docId) + '/versions/' + encodeURIComponent(revision),
-    header: auth(token)
-  });
-  return result.body;
+function createDraft(body, key) { return request('POST', '/api/v1/order-drafts', body, key); }
+function knowledge(docId, revision) {
+  return request('GET', '/api/v1/knowledge/' + encodeURIComponent(docId) + '/versions/' + encodeURIComponent(revision));
 }
 
 module.exports = {
-  reset, setTransport, ensureSession, sendMessage, confirmDraft, listOrders, createDraft, knowledge
+  reset, setTransport, ensureSession, getMe, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, createDraft, knowledge
 };

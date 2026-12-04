@@ -1,0 +1,170 @@
+const java = require('../../java-client');
+const { stage, yuan, slotLabel, uuid } = require('../../chat-model');
+
+const labels = { new: '申请加入小区', pending: '入区申请待审核', approved: '已通过住户审核',
+  rejected: '请重新提交入区申请', revoked: '住户资格已撤销' };
+
+// 接口的截单时间带时区。所有住户都按北京时间核对截单，不受设备时区影响。
+function cutoffLabel(timestamp) {
+  const instant = Date.parse(timestamp);
+  if (!Number.isFinite(instant)) return '';
+  return new Date(instant + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+Page({
+  data: {
+    status: 'loading', title: '正在查询住户资格', nickname: '', building: '', error: '', busy: false,
+    preview: false, canPreview: false, canChat: false, canBook: false, serviceDate: '',
+    pickupOpen: false, pickup: [], pickupNext: '',
+    offers: [], next: '', selected: null, slots: [], slotIndex: 0, qty: 1
+  },
+  onLoad(params) {
+    this.source = params.source === 'invite' ? 'invite' : 'direct';
+    this.reader = params.preview === '1' ? null : java;
+    this.setData({ canPreview: java.canPreview(), localTestResident: java.usingLocalTestResident(), preview: params.preview === '1' });
+  },
+  previewResident() {
+    if (java.canPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
+  },
+  onShow() { return this.refresh(); },
+  onUnload() { this.closed = true; },
+  profile(me) {
+    if (!Object.prototype.hasOwnProperty.call(labels, me.status)) throw Error('住户状态暂时无法识别，请刷新。');
+    const actions = me.allowedActions || [];
+    const realMember = me.status === 'approved' && !this.data.preview;
+    this.setData({ status: me.status, title: this.data.preview ? '测试住户预览' : labels[me.status],
+      nickname: me.nickname || this.data.nickname, canChat: realMember && actions.includes('chat.send'),
+      canBook: realMember && actions.includes('drafts.create') });
+  },
+  readFailed(err) {
+    if (this.closed) return;
+    if (err.status === 401 && this.data.preview) {
+      this.reader = null;
+      this.setData({ status: 'loading', title: '预览已过期，请刷新', offers: [], next: '', pickup: [], pickupOpen: false });
+    } else if (this.data.status === 'loading') {
+      this.setData({ title: '查询住户资格失败' });
+    }
+    this.setData({ error: err.message });
+  },
+  async refresh() {
+    if (this.data.busy || this.closed) return;
+    this.setData({ status: 'loading', title: '正在查询住户资格', pickupOpen: false, pickup: [], pickupNext: '', canBook: false, canChat: false, busy: true, error: '', offers: [], next: '', selected: null });
+    try {
+      if (this.data.preview && !this.reader) this.reader = await java.openPreview();
+      const me = await this.reader.getMe();
+      if (this.closed) return;
+      this.profile(me);
+      if (me.status === 'approved') await this.loadOffers('');
+    } catch (err) {
+      this.readFailed(err);
+    } finally { if (!this.closed) this.setData({ busy: false }); }
+  },
+  input(e) {
+    const field = e.currentTarget.dataset.field;
+    if (field === 'nickname' || field === 'building') this.setData({ [field]: e.detail.value });
+  },
+  async apply() {
+    if (this.data.preview || this.data.busy || !['new','rejected'].includes(this.data.status)) return;
+    const nickname = this.data.nickname.trim(), building = this.data.building.trim();
+    if (!nickname) { this.setData({ error: '请填写小区群昵称。' }); return; }
+    const body = { nickname, source: this.source };
+    if (building) body.building = building;
+    this.setData({ busy: true, error: '' });
+    try {
+      const me = await java.applyMembership(body);
+      if (!this.closed) this.profile(me);
+    } catch (err) {
+      if (this.closed) return;
+      // A lost reply or another device may leave an already-submitted application.
+      try {
+        const me = await java.getMe();
+        if (this.closed) return;
+        this.profile(me);
+        if (me.status === 'approved') await this.loadOffers('');
+        if (me.status === 'pending' || me.status === 'approved') return;
+      } catch (_) { /* Keep the original application error available for retry. */ }
+      if (!this.closed) this.setData({ error: err.message });
+    } finally { if (!this.closed) this.setData({ busy: false }); }
+  },
+  async loadOffers(cursor) {
+    const result = await this.reader.listOffers(cursor, this.data.serviceDate);
+    if (this.closed) return;
+    const batch = result.items.map(item => ({
+      ...item, price: yuan(item.unitPriceFen), slotNames: item.slots.map(slotLabel).join('、'),
+      cutoffLabel: cutoffLabel(item.cutoffAt)
+    }));
+    this.setData({ offers: cursor ? this.data.offers.concat(batch) : batch, next: result.nextCursor || '' });
+  },
+  async selectDate(event) {
+    const day = event.detail.value || '';
+    if (day === this.data.serviceDate || this.data.busy || this.data.status !== 'approved') return;
+    this.setData({ serviceDate: day, next: '', offers: [], selected: null });
+    return this.refresh();
+  },
+  clearDate() { return this.selectDate({ detail: { value: '' } }); },
+  async pickupPoints(event) {
+    if (this.data.busy || this.data.status !== 'approved') return;
+    const more = event.currentTarget.dataset.more;
+    if (!more && this.data.pickupOpen) {
+      this.setData({ pickupOpen: false, pickup: [], pickupNext: '' });
+      return;
+    }
+    if (more && !this.data.pickupNext) return;
+    this.setData({ busy: true, error: '' });
+    try {
+      const result = await this.reader.listPickup(more ? this.data.pickupNext : '');
+      if (!this.closed) this.setData({ pickupOpen: true, pickup: more ? this.data.pickup.concat(result.items) : result.items,
+        pickupNext: result.nextCursor || '' });
+    } catch (err) {
+      this.readFailed(err);
+    } finally { if (!this.closed) this.setData({ busy: false }); }
+  },
+  async more() {
+    if (this.data.busy || !this.data.next || this.data.status !== 'approved') return;
+    this.setData({ busy: true, error: '' });
+    try { await this.loadOffers(this.data.next); }
+    catch (err) {
+      this.readFailed(err);
+    }
+    finally { if (!this.closed) this.setData({ busy: false }); }
+  },
+  openChat() {
+    if (this.data.canChat) wx.navigateTo({ url: '/pages/chat/index' });
+  },
+  openOrders() {
+    if (!this.data.preview && this.data.status === 'approved') wx.navigateTo({ url: '/pages/chat/index?view=orders' });
+  },
+  selectOffer(e) {
+    if (this.data.busy || !this.data.canBook) return;
+    const selected = this.data.offers.find(item => item.offerId === e.currentTarget.dataset.id);
+    if (!selected || !selected.slots.length) return;
+    this.setData({ selected, slots: selected.slots.map(slotLabel), slotIndex: 0, qty: 1, error: '' });
+  },
+  chooseSlot(e) { this.setData({ slotIndex: Number(e.detail.value) }); },
+  changeQty(e) {
+    if (!this.data.selected) return;
+    const max = Math.min(5, this.data.selected.remainingQty);
+    this.setData({ qty: Math.max(1, Math.min(max, this.data.qty + Number(e.currentTarget.dataset.delta))) });
+  },
+  async book() {
+    const { selected, slotIndex, qty, status, busy } = this.data;
+    if (!selected || !selected.slots[slotIndex] || !this.data.canBook || status !== 'approved' || busy) return;
+    const body = { offerId: selected.offerId, slot: selected.slots[slotIndex], qty };
+    const payload = JSON.stringify(body);
+    if (!this.attempt || this.attempt.payload !== payload) this.attempt = { payload, key: uuid() };
+    this.setData({ busy: true, error: '' });
+    try {
+      const draft = await java.createDraft(body, this.attempt.key);
+      if (this.closed) return;
+      stage({ mode:'real', draft });
+      this.attempt = null;
+      wx.navigateTo({ url: '/pages/chat/index?handoff=1' });
+    } catch (err) {
+      if (this.closed) return;
+      if (err.code === 'FEATURE_DISABLED') {
+        this.setData({ canBook: false, selected: null });
+      }
+      this.setData({ error: err.message });
+    } finally { if (!this.closed) this.setData({ busy: false }); }
+  }
+});

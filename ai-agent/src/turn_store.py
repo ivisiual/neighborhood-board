@@ -23,6 +23,13 @@ def digest(*values: str) -> str:
     return hashlib.sha256(encoded.encode()).hexdigest()
 
 
+def conversation_scope(community, member, conversation, namespace=None):
+    """Legacy meal sessions keep the historical key. Other assistants get a namespace."""
+    if namespace:
+        return digest("profile", namespace, community, member, conversation)
+    return digest(community, member, conversation)
+
+
 @dataclass
 class Ticket:
     scope: str
@@ -76,9 +83,10 @@ class TurnStore:
         finally:
             conn.close()
 
-    def begin(self, community, member, conversation, message, payload):
+    def begin(self, community, member, conversation, message, payload, *, namespace=None):
         now = int(self.clock())
-        scope = digest(community, member, conversation)
+        scope = conversation_scope(community, member, conversation, namespace)
+        bucket = digest("profile", namespace, community, member) if namespace else digest(community, member)
         with self.transaction() as run:
             run("INSERT INTO conversations(scope) VALUES (?) ON CONFLICT DO NOTHING", (scope,))
             lock = " FOR UPDATE" if self.pg else ""
@@ -99,7 +107,7 @@ class TurnStore:
             count = run("""INSERT INTO member_limits(member,minute,used) VALUES (?,?,1)
                 ON CONFLICT(member) DO UPDATE SET minute=excluded.minute,
                 used=CASE WHEN member_limits.minute=excluded.minute THEN member_limits.used+1 ELSE 1 END
-                RETURNING used""", (digest(community, member), minute)).fetchone()[0]
+                RETURNING used""", (bucket, minute)).fetchone()[0]
             if count > 10:
                 raise TurnConflict(429, "RATE_LIMITED")
             lease = uuid.uuid4().hex
