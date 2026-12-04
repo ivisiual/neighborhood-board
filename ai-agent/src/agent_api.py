@@ -18,8 +18,9 @@ from agentflow import build_flow, reply
 from agenttools import DemoTools, JavaTools, ToolError, Offer, Order, Draft
 from confirmation import ConfirmationStore
 from delegation import DelegationVerifier
-from knowledge import MAX_VERSION, KnowledgeConflict, KnowledgeStore, seed_demo
+from knowledge import MAX_VERSION, KnowledgeConflict, KnowledgeStore
 from planner import planner_from_env
+from agent_profile import load_profile
 from turn_store import TurnConflict, TurnStore, digest
 
 UuidText = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"), Field(json_schema_extra={"format": "uuid"})]
@@ -140,21 +141,30 @@ class ErrorResponse(Body):
 
 
 class TurnContext:
-    def __init__(self, knowledge, community, tools, reserve_draft):
+    def __init__(self, knowledge, community, tools, reserve_draft, profile):
         self.knowledge, self.community, self.tools = knowledge, community, tools
         self.reserve_draft = reserve_draft
+        self.profile = profile
         self.draft_args = None
 
+    def _allow(self, skill):
+        if skill not in self.profile.skills:
+            raise ToolError(403, "SKILL_NOT_ENABLED")
+
     def search_rules(self, query):
-        return self.knowledge.search(self.community, query)
+        self._allow("answer_policy")
+        return self.knowledge.search(self.profile.community_key(self.community), query)
 
     def offers(self):
+        self._allow("search_offers")
         return self.tools.offers()
 
     def my_orders(self, draft_id=None):
+        self._allow("get_my_orders")
         return self.tools.my_orders(draft_id)
 
     def create_draft(self, offer_id, slot, qty):
+        self._allow("create_draft")
         self.draft_args = {"offer_id": offer_id, "slot": slot, "qty": qty}
         self.reserve_draft(self.draft_args)
         return self.tools.create_draft(offer_id, slot, qty)
@@ -176,10 +186,12 @@ def secret(name):
     return value
 
 
-def create_app(*, flow_for_turn=None):
+def create_app(*, flow_for_turn=None, profile=None):
     mode = os.environ.get("AGENT_MODE")
     if mode not in {"demo", "java"}:
         raise ValueError("Set AGENT_MODE explicitly to demo or java.")
+    if profile is None:
+        profile = load_profile(os.environ.get("AGENT_PROFILE"))
     directory = Path(os.environ.get("AGENT_DATA_DIR", Path(__file__).resolve().parents[1] / ".runtime"))
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     token = secret("AGENT_SERVICE_TOKEN")
@@ -196,16 +208,16 @@ def create_app(*, flow_for_turn=None):
     turns = TurnStore(checkpoint_dsn or directory / "turns.sqlite3")
     confirmations = ConfirmationStore(checkpoint_dsn or directory / "confirm.sqlite3")
     if os.getenv("AGENT_KNOWLEDGE_BACKEND", "sqlite") == "sqlite":
-        kb = KnowledgeStore(directory / "knowledge.sqlite3")
+        kb = KnowledgeStore(profile.knowledge_path(directory), lexicon=profile.lexicon)
     elif os.getenv("AGENT_KNOWLEDGE_BACKEND") == "pgvector":
         from pgknowledge import PostgresKnowledgeStore
-        kb = PostgresKnowledgeStore(os.environ["AGENT_KNOWLEDGE_DSN"])
+        kb = PostgresKnowledgeStore(os.environ["AGENT_KNOWLEDGE_DSN"], lexicon=profile.lexicon)
     else:
         raise ValueError("Unknown AGENT_KNOWLEDGE_BACKEND")
     if mode == "demo":
-        seed_demo(kb, "demo")
+        profile.install_knowledge(kb, "demo")
     if flow_for_turn is None:
-        graph = build_flow(planner_from_env())
+        graph = build_flow(planner_from_env(profile=profile), profile)
 
         def flow_for_turn():
             return graph
@@ -229,7 +241,11 @@ def create_app(*, flow_for_turn=None):
             headers["Retry-After"] = str(60 - int(time()) % 60 if isinstance(exc, TurnConflict) else 60)
         data = {"traceId": uuid4().hex, "code": exc.code, "message": "请求未完成，请根据错误码处理。"}
         if exc.status >= 500:
-            data["message"] = "业务服务暂不可用，可从餐食详情手动预订或稍后查询。"
+            data["message"] = (
+                "这会儿没能连上订单服务，可从餐食详情手动预订或稍后查询。"
+                if isinstance(exc, ToolError)
+                else "业务服务暂不可用，可从餐食详情手动预订或稍后查询。"
+            )
         return JSONResponse(data, status_code=exc.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)
@@ -238,7 +254,7 @@ def create_app(*, flow_for_turn=None):
 
     @app.get("/healthz")
     def health():
-        return {"status": "ok", "mode": mode}
+        return {"status": "ok", "mode": mode, "profile": profile.id}
 
     turn_input = JavaTextTurn | JavaResultTurn if mode == "java" else TextTurn | ResultTurn
     actor_header = APIKeyHeader(name="X-Delegation-Token", scheme_name="ActorDelegation", auto_error=False)
@@ -250,14 +266,15 @@ def create_app(*, flow_for_turn=None):
             raise TurnConflict(403, "DEMO_SCOPE_ONLY")
         if mode == "java":
             verifier.verify(x_delegation_token, body.communityId, body.memberId, body.conversationId)
-        scope = digest(body.communityId, body.memberId, body.conversationId)
+        scope = profile.scope_for(body.communityId, body.memberId, body.conversationId)
         message = digest(body.messageId)
         key = digest(scope, message)
         tools = (DemoTools(scope, key, db_path=directory / "demo.sqlite3") if mode == "demo"
                  else JavaTools(java_url, java_token, x_delegation_token, key))
         payload = digest("message", body.text, "") if isinstance(body, TextTurn) else digest("order_result", "", body.draftId)
-        ticket = turns.begin(body.communityId, body.memberId, body.conversationId, message, payload)
-        ctx = TurnContext(kb, body.communityId, tools, lambda args: turns.reserve_draft(ticket, args))
+        ticket = turns.begin(body.communityId, body.memberId, body.conversationId, message, payload,
+                             namespace=profile.namespace)
+        ctx = TurnContext(kb, body.communityId, tools, lambda args: turns.reserve_draft(ticket, args), profile)
         try:
             memory = ticket.memory
             if ticket.draft_args:
@@ -275,10 +292,11 @@ def create_app(*, flow_for_turn=None):
                 memory, answer = result["memory"], result["reply"]
             if answer["kind"] == "draft":
                 confirmations.wait(scope, answer["draft"]["draftId"])
-            if answer["citations"] and not kb.valid(body.communityId, answer["citations"]):
+            community_key = profile.community_key(body.communityId)
+            if answer["citations"] and not kb.valid(community_key, answer["citations"]):
                 answer = reply("fallback", "这条规则刚刚更新，请重新查询或联系管理员。", event="faq_unanswered")
             if answer["kind"] == "fallback":
-                answer["actions"] = ["rules", "offers", "contact_admin"]
+                answer["actions"] = list(profile.fallback_actions)
             turns.finish(ticket, memory, ctx.draft_args)
             return {"conversationId": body.conversationId, "messageId": body.messageId, **answer}
         except BaseException:
@@ -292,7 +310,7 @@ def create_app(*, flow_for_turn=None):
         @app.put("/internal/v1/knowledge/{community}/{doc_id}", dependencies=index_auth, response_model=IndexReceipt)
         def publish(community: knowledge_id, doc_id: knowledge_id, body: Document):
             try:
-                return kb.publish(str(community), str(doc_id), body.version, body.title,
+                return kb.publish(profile.community_key(str(community)), str(doc_id), body.version, body.title,
                                   [s.model_dump() for s in body.sections])
             except KnowledgeConflict:
                 raise TurnConflict(409, "KNOWLEDGE_VERSION_CONFLICT")
@@ -301,7 +319,7 @@ def create_app(*, flow_for_turn=None):
         def withdraw(community: knowledge_id, doc_id: knowledge_id,
                      version: Annotated[int, Query(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})]):
             try:
-                return kb.withdraw(str(community), str(doc_id), version)
+                return kb.withdraw(profile.community_key(str(community)), str(doc_id), version)
             except KnowledgeConflict:
                 raise TurnConflict(409, "KNOWLEDGE_VERSION_CONFLICT")
 

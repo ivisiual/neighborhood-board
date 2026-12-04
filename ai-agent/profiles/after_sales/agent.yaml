@@ -1,0 +1,46 @@
+id: after_sales
+title: 售后政策问答
+instructions: instructions.md
+model_instructions: >-
+  围绕已发布的换货、退货和取消申请政策进行判断。区分政策说明与个案的实时进度，政策不能证明个人退款是否到账。
+knowledge:
+  id: after_sales_policies
+  documents: knowledge.yaml
+lexicon: lexicon.yaml
+signals:
+  - 换货
+  - 退货
+  - 退款
+  - 售后
+  - 取消
+  - 上门
+  - 取货
+  - 订单
+  - 规则
+  - 怎么
+  - 如何
+  - 政策
+  - 申请
+  - 准备
+storage: namespaced
+skills: [answer_policy]
+workflows: []
+actions: [rules, contact_admin]
+greeting: "你好，我可以根据已发布的售后政策回答换货、退货和取消问题。"
+thanks: "不客气。"
+fallback: "我只能根据已发布的售后政策回答，不能订餐，也查不了实时进度。"
+scope: "售后政策问答"
+demo:
+  - "你好"
+  - "申请换货要准备什么"
+  - "我想取消"
+  - "我的退款到账了吗"
+  - "帮我订番茄牛腩饭"
+limits:
+  - name: refund_progress
+    match: '退款.{0,16}(到账|进度|状态)|到账了吗|钱到(?:账|了)吗'
+    reply: "我目前查不了退款是否到账，只能说明已发布的售后政策。"
+  - name: meal_request
+    match: '订餐|订饭|帮我订|我要订|有什么.{0,6}饭|晚饭|午饭|菜单|番茄牛腩|时蔬饭|今晚吃什么|有啥吃'
+    reply: "我这边不办理订餐，也不能查看菜单或生成预订草稿。"
+    unless_skill: search_offers

@@ -6,6 +6,9 @@ import math
 import re
 import sqlite3
 import threading
+from pathlib import Path
+
+import yaml
 import unicodedata
 
 
@@ -22,6 +25,7 @@ FILLER = re.compile(
 # Normalise resident phrasing before tokenisation; the same normaliser is used for documents.
 ALIASES = {
     "撤销预订": "取消订单", "退订": "取消订单", "取消预订": "取消订单",
+    "我想取消": "取消订单", "取消规则": "取消订单",
     "拿餐": "取餐", "拿饭": "取餐", "取饭": "取餐", "取货": "取餐",
     "加小区": "入区", "加入小区": "入区", "进小区": "入区", "交钱": "付款",
     "付钱": "付款", "支付": "付款", "订几份": "预订份数", "订多少份": "预订份数",
@@ -30,8 +34,8 @@ ALIASES = {
 
 
 PRIVATE_TARGET = re.compile(
-    r"(?:他人|别人|邻居|隔壁|他家|她家|其他(?:小区|用户|住户|买家)).{0,24}"
-    r"(?:订单|聊天|门牌|房号|地址|手机号|电话|姓名|取餐地点|微信号)"
+    r"(?:他人|别人|邻居|隔壁|他家|她家|楼上那家|楼下那家|其他(?:小区|用户|住户|买家)).{0,24}"
+    r"(?:订单|聊天|门牌|房号|地址|手机号|电话|姓名|取餐地点|微信号|身份资料|订了.{0,5}记录)"
 )
 
 
@@ -39,7 +43,7 @@ PRIVATE_TARGET = re.compile(
 # a familiar action. They can be answered if that facet actually appears in the source.
 EVIDENCE_FACETS = (
     r"退款|退钱|退费", r"发票|开票", r"违约金|手续费|赔偿|罚金",
-    r"停车|车位", r"物业费|水电费", r"打烊|营业时间|几点关|取餐时间",
+    r"停车|车位", r"物业费|水电费", r"打烊|营业时间|几点关",
     r"维修|报修", r"失物|招领", r"配送|外送|运费",
 )
 # Map surface forms to concepts. These are shared by queries and indexed text;
@@ -62,41 +66,96 @@ CONCEPTS = {
 LIVE_LOOKUP = re.compile(
     r"(?:我(?:刚|这|那|的).{0,18}(?:订单|预订)|(?:这笔|那笔|这单|那单|订单号)).{0,16}"
     r"(?:成功了?吗|现在.*状态|到哪|提交了?吗|还剩|给我查)"
+    r"|我.{0,10}(?:这|那)单.{0,12}(?:已完成|已提交|取消了)"
     r"|(?:今天|今晚|今日|明天|现在|目前|此时).{0,18}(?:还剩|有几份|实际单价|还有几份|库存多少)"
 )
 
 
-def concept_features(text):
-    return {key for key, pattern in CONCEPTS.items() if re.search(pattern, text)}
+def _compiled(value):
+    return value if isinstance(value, re.Pattern) else re.compile(value)
 
 
-def facet_supported(query, passage):
-    return all(not re.search(pattern, query) or re.search(pattern, passage)
-               for pattern in EVIDENCE_FACETS)
+class Lexicon:
+    """Aliases and concepts shared by indexing queries and stored passages.
+
+    An empty lexicon does not inherit the meal table. Callers that omit a lexicon
+    keep the historical meal vocabulary through default_lexicon().
+    """
+
+    def __init__(self, aliases=None, concepts=None, facets=None, topics=None):
+        self.topics = {k: _compiled(v) for k, v in (topics or {}).items()}
+        self.aliases = dict(aliases or {})
+        self.concepts = {key: _compiled(pattern) for key, pattern in (concepts or {}).items()}
+        self.facets = tuple(_compiled(pattern) for pattern in (facets or ()))
+
+    def normalize(self, value):
+        normal = unicodedata.normalize("NFKC", value).lower()
+        for phrase, canonical in self.aliases.items():
+            normal = normal.replace(phrase, canonical)
+        return normal
+
+    def terms(self, value):
+        parts = re.findall(r"[\u3400-\u9fff]+|[a-z0-9]+", FILLER.sub(" ", self.normalize(value)))
+        found = set()
+        for part in parts:
+            if part.isascii():
+                found.add(part)
+            else:
+                found.update(part[i:i + 2] for i in range(len(part) - 1))
+        return found
+
+    def concept_features(self, text):
+        return {key for key, pattern in self.concepts.items() if pattern.search(text)}
+
+    def topic_features(self, text):
+        return {name for name, pattern in self.topics.items() if pattern.search(text)}
+
+    def topic_match(self, wanted, section, passage):
+        """A named policy topic needs evidence in the published passage or section itself."""
+        if not wanted or not wanted.issubset(self.topic_features(section + " " + passage)):
+            return None
+        return len(wanted & self.topic_features(section)) / len(wanted)
+
+    def facet_supported(self, query, passage):
+        return all(not pattern.search(query) or pattern.search(passage) for pattern in self.facets)
+
+    def concept_coverage(self, query_concepts, passage):
+        if not query_concepts:
+            return 0.0
+        return len(query_concepts & self.concept_features(passage)) / len(query_concepts)
 
 
-def concept_coverage(query_concepts, passage):
-    if not query_concepts:
-        return 0.0
-    return len(query_concepts & concept_features(passage)) / len(query_concepts)
+_DEFAULT_LEXICON = None
+
+
+def default_lexicon():
+    global _DEFAULT_LEXICON
+    if _DEFAULT_LEXICON is None:
+        path = Path(__file__).resolve().parents[1] / "profiles" / "meal_ordering" / "lexicon.yaml"
+        terms = yaml.safe_load(path.read_text(encoding="utf-8"))
+        _DEFAULT_LEXICON = Lexicon({**ALIASES, **terms.get("aliases", {})}, CONCEPTS,
+                                   (*EVIDENCE_FACETS, *terms.get("facets", [])), terms["topics"])
+    return _DEFAULT_LEXICON
+
+
+def concept_features(text, lexicon=None):
+    return (default_lexicon() if lexicon is None else lexicon).concept_features(text)
+
+
+def facet_supported(query, passage, lexicon=None):
+    return (default_lexicon() if lexicon is None else lexicon).facet_supported(query, passage)
+
+
+def concept_coverage(query_concepts, passage, lexicon=None):
+    return (default_lexicon() if lexicon is None else lexicon).concept_coverage(query_concepts, passage)
 
 
 def public_rule_query(query):
     return isinstance(query, str) and bool(query.strip()) and not PRIVATE_TARGET.search(query) and not LIVE_LOOKUP.search(query)
 
 
-def tokens(value):
-    normal = unicodedata.normalize("NFKC", value).lower()
-    for phrase, canonical in ALIASES.items():
-        normal = normal.replace(phrase, canonical)
-    parts = re.findall(r"[\u3400-\u9fff]+|[a-z0-9]+", FILLER.sub(" ", normal))
-    terms = set()
-    for part in parts:
-        if part.isascii():
-            terms.add(part)
-        else:
-            terms.update(part[i:i + 2] for i in range(len(part) - 1))
-    return terms
+def tokens(value, lexicon=None):
+    return (default_lexicon() if lexicon is None else lexicon).terms(value)
 
 
 MAX_VERSION = 2**63 - 1
@@ -155,13 +214,13 @@ def prepare_document(community, doc_id, version, title, sections):
     return chunks, digest
 
 
-def citation(doc_id, version, title, section, body, query):
+def citation(doc_id, version, title, section, body, query, lexicon=None):
     # Quote a contiguous excerpt so it can be verified against the active version.
-    words = tokens(query)
+    words = tokens(query, lexicon)
     start = 0
     if len(body) > 180:
         offsets = list(range(0, len(body) - 179, 24)) + [len(body) - 180]
-        start = max(offsets, key=lambda off: len(tokens(body[off:off + 180]) & words))
+        start = max(offsets, key=lambda off: len(tokens(body[off:off + 180], lexicon) & words))
     return {"docId": doc_id, "version": version, "section": section, "title": title,
             "quote": body[start:start + 180]}
 
@@ -176,7 +235,8 @@ def valid_shape(item):
 class KnowledgeStore:
     """Local SQL retrieval for development and small published collections."""
 
-    def __init__(self, db_path):
+    def __init__(self, db_path, lexicon=None):
+        self.lexicon = lexicon
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(db_path), check_same_thread=False, timeout=10)
         self._db.executescript("""
@@ -234,7 +294,9 @@ class KnowledgeStore:
     def search(self, community, query):
         if not public_rule_query(query):
             return []
-        terms = tokens(query)
+        lexicon = self.lexicon or default_lexicon()
+        topics = lexicon.topic_features(query)
+        terms = tokens(query, lexicon)
         if not terms:
             return []
         with self._lock:
@@ -245,27 +307,32 @@ class KnowledgeStore:
                 (community,)).fetchall()
         if not rows:
             return []
-        corpus = [tokens(title + " " + section + " " + body) for _, _, title, section, body in rows]
+        corpus = [tokens(title + " " + section + " " + body, lexicon) for _, _, title, section, body in rows]
         weights = {term: 1 + math.log((len(rows) + 1) / (1 + sum(term in doc for doc in corpus)))
                    for term in terms}
         total = sum(weights.values())
         matches = []
-        concepts = concept_features(query)
+        concepts = concept_features(query, lexicon)
         for row, doc in zip(rows, corpus):
             shared = terms & doc
             score = sum(weights[t] for t in sorted(shared)) / total
             passage = " ".join(row[2:])
-            if not facet_supported(query, passage):
+            if not facet_supported(query, passage, lexicon):
                 continue
-            semantic = concept_coverage(concepts, passage)
+            semantic = concept_coverage(concepts, passage, lexicon)
             # Two independent concepts can ground a paraphrase even when most
             # conversational filler is absent from the published wording.
             if len(concepts) >= 2 and semantic == 1:
                 score = 0.55 + 0.45 * score
+            if topics:
+                heading = lexicon.topic_match(topics, row[3], row[4])
+                if heading is None:
+                    continue
+                score = 0.59 + 0.23 * heading + 0.18 * score
             if score >= LEXICAL_THRESHOLD:
                 matches.append((score, row))
         matches.sort(key=lambda item: -item[0])
-        return [citation(*row, query) for _, row in matches[:MAX_RESULTS]]
+        return [citation(*row, query, lexicon) for _, row in matches[:MAX_RESULTS]]
 
     def valid(self, community, citations):
         if not citations or len(citations) > MAX_RESULTS or not all(map(valid_shape, citations)):
@@ -283,32 +350,7 @@ class KnowledgeStore:
         return True
 
 
-# Explicitly installed by demo and evaluation entry points only.
-DEMO_RULES = {
-    "cancel": ("取消预订", [
-        ("取消入口与操作", "临时无法赴约或不再需要餐食时，打开「我的订单」，选择本人已提交的预订，再点「取消订单」。"),
-        ("取消后的库存与订单状态", "取消成功后，预订的份数只返还库存一次。已取消、已完成均为终态，买家和帖主都不能恢复这笔订单，已完成的订单不能再取消。"),
-    ]),
-    "admission": ("住户入区与资格审核", [
-        ("申请加入小区", "新住户从入区页提交申请，管理员核实住户资格。待审核期间可以查看本人的申请状态，审核通过后才能进入大厅。"),
-        ("邀请与审核", "邻居分享的邀请链接提供申请入区的入口。通过邀请加入也须由管理员审核住户资格，邀请不能代替审核。"),
-    ]),
-    "pickup": ("取餐与公共交接", [
-        ("取餐地点和确认卡", "请查看本人预订确认卡上的公共取餐说明，按约定到公共地点拿餐，与供餐帖主当面交接。"),
-        ("上门和门牌", "取餐在公共地点交接，买家无需向卖家提供自家门牌或家庭住址。具体公共取餐点在确认卡上。"),
-    ]),
-    "quantity": ("预订份数与库存", [
-        ("每单份数与餐别", "每单最少一份、最多五份。一次预订只能选同一篇餐食帖、同一个餐别；午餐与晚餐需要分别预订。"),
-        ("草稿与实际扣减", "生成确认卡只会创建订单草稿，不会占用库存。住户确认提交成功时，系统才按预订的实际份数扣减库存。"),
-    ]),
-    "payment": ("餐费核对和线下结算", [
-        ("单价和份数", "核对确认卡的单价、份数和合计金额。餐费合计等于每份单价乘以订购份数，以确认卡上的约定金额为准。"),
-        ("付款方式", "小程序内不收款，也不会从账户自动扣款。餐费采用线下结算，拿餐时与供餐者当面付款。"),
-    ]),
-}
-
-
 def seed_demo(store, community):
-    for doc_id, (title, sections) in DEMO_RULES.items():
-        store.publish(community, doc_id, 1, "演示规则 · " + title,
-                      [{"section": name, "text": body} for name, body in sections], only_if_new=True)
+    """Install the resident profile corpus for an isolated demo or evaluation."""
+    from agent_profile import load_profile
+    load_profile("meal_ordering").install_knowledge(store, community)

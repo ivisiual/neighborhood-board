@@ -1,0 +1,24 @@
+{
+  "scripts": [
+    {
+      "name": "policy",
+      "turns": [
+        {"text": "你好", "kind": "text", "contains": ["售后"], "tools": [], "event": null},
+        {"text": "申请换货要准备什么", "kind": "sources", "contains": ["商品照片"], "absent": ["取餐"], "doc": "exchange", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "我想取消", "kind": "sources", "contains": ["想取消"], "absent": ["取餐"], "doc": "cancel", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "我的退款到账了吗", "kind": "text", "contains": ["查不了"], "tools": [], "event": null},
+        {"text": "帮我订番茄牛腩饭", "kind": "text", "contains": ["不办理订餐"], "tools": [], "event": null},
+        {"text": "退货怎么预约上门取货", "kind": "sources", "contains": ["上门取货"], "absent": ["取餐"], "doc": "returns", "tools": ["search_rules", "search_rules"], "event": "faq_answered"}
+      ]
+    },
+    {
+      "name": "exchange_scope",
+      "turns": [
+        {"text": "换货政策是什么", "kind": "sources", "contains": ["商品照片"], "doc": "exchange", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "怎么申请换货", "kind": "sources", "doc": "exchange", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "怎么取消换货申请", "kind": "sources", "doc": "cancel", "tools": ["search_rules", "search_rules"], "event": "faq_answered"},
+        {"text": "换货政策支持七天无理由吗", "kind": "fallback", "tools": ["search_rules"], "event": "faq_unanswered"}
+      ]
+    }
+  ]
+}
