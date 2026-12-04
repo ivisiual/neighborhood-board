@@ -61,7 +61,7 @@ export APP_SEED_NOW=2026-12-02T12:00:00+08:00
 
 ## 微信登录与入区
 
-`POST /api/v1/auth/wechat` 接收 `code` 和 `communityCode`，返回住户 Bearer 会话。`GET /api/v1/me` 读取实时审核状态；`POST /api/v1/membership/applications` 接收 `nickname`、可选的 `building` 与 `source`（direct 或 invite）。管理员可在本机管理台 `/admin.html` 的「住户审核」审批。开发种子的小区编码为 D001、D002。
+`POST /api/v1/auth/wechat` 接收 `code` 和 `communityCode`，返回住户 Bearer 会话。`GET /api/v1/me` 读取实时审核状态；`POST /api/v1/membership/applications` 接收 `nickname`、可选的 `building` 与 `source`（direct 或 invite）。管理员使用现有 Vue 住户审核页。开发种子的小区编码为 D001、D002。
 
 Java 启动环境需要以下三个值。本机 IDEA 的 BoardApplication 从 Git 忽略的 `.env.local.properties` 读取；其他环境可设置同名环境变量。
 

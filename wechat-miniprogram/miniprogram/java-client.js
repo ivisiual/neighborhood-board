@@ -1,12 +1,31 @@
 // 小程序只访问 Java 公开接口。令牌留在内存里，不写入存储，也不放进错误文案。
+const config = require('./config');
+const trial = require('./trial-config');
+const { normalizeTrialOrigin } = require('./trial-origin');
+const { readRuntime } = require('./wx-runtime');
 let cachedToken = '';
 let loginInFlight = null;
 let binding = '';
 let transport = null;
 
 function baseUrl() {
-  const { javaBase } = require('./config');
-  return String(javaBase || '').trim().replace(/\/$/, '');
+  return String(config.javaBase || '').trim().replace(/\/$/, '');
+}
+
+function residentService() {
+  const { platform, version } = readRuntime();
+  const trialMode = version === 'trial' || (version === 'develop' && platform !== 'devtools');
+  const base = trialMode ? normalizeTrialOrigin(trial.javaBase) : baseUrl();
+  const communityCode = config.communityCode;
+  if (trialMode && !base)
+    throw fail('请在 trial-config.js 填写体验版 HTTPS 请求域名，仅填写域名根地址。', { code: 'CONFIG' });
+  if (!base || !communityCode) throw fail('请配置 Java 服务地址和小区编码。', { code: 'CONFIG' });
+  const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
+  const localTools = platform === 'devtools' && (!version || version === 'develop');
+  if (!/^https:\/\//.test(base) && !(local && localTools))
+    throw fail('真机微信登录需要配置 HTTPS 服务地址。', { code: 'CONFIG' });
+  const channel = trialMode ? 'trial' : version || 'develop';
+  return { base, communityCode, scope: channel + '|' + base + '|' + communityCode };
 }
 
 function reset() {
@@ -22,6 +41,11 @@ function fail(message, extra) {
   const error = new Error(message);
   Object.assign(error, extra);
   return error;
+}
+
+function checkService(scope) {
+  if (binding !== scope || residentService().scope !== scope)
+    throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
 }
 
 function headerValue(header, name) {
@@ -41,10 +65,8 @@ function describe(res) {
   return fail(message, { code: body.code || String(res.statusCode), status: res.statusCode, traceId, retryAfter });
 }
 
-function http(options) {
+function http(options, base) {
   if (transport) return transport(options);
-  const base = baseUrl();
-  if (!base) return Promise.reject(fail('未配置 Java 地址，真实服务不可用', { code: 'CONFIG' }));
   return new Promise((resolve, reject) => {
     if (!wx.request) {
       reject(fail('当前环境不能连接真实服务', { code: 'UNSUPPORTED' }));
@@ -89,14 +111,8 @@ function loginCode() {
   });
 }
 
-async function ensureSession() {
-  const base = baseUrl();
-  const { communityCode } = require('./config');
-  if (!base || !communityCode) throw fail('请配置 Java 服务地址和小区编码。', { code: 'CONFIG' });
-  const isLocal = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(base);
-  if (!/^https:\/\//.test(base) && !(isLocal && typeof wx.getDeviceInfo === 'function' && wx.getDeviceInfo().platform === 'devtools'))
-    throw fail('真机微信登录需要配置 HTTPS 服务地址。', { code: 'CONFIG' });
-  const scope = base + '|' + communityCode;
+async function ensureSession(service = residentService()) {
+  const { base, communityCode, scope } = service;
   if (scope !== binding) {
     binding = scope;
     cachedToken = '';
@@ -107,9 +123,11 @@ async function ensureSession() {
   const exchange = (async () => {
     const code = await loginCode();
     if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
+    checkService(scope);
     const result = await http({ method: 'POST', path: '/api/v1/auth/wechat',
-      data: { code, communityCode }, header: { 'Content-Type': 'application/json' } });
+      data: { code, communityCode }, header: { 'Content-Type': 'application/json' } }, base);
     if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
+    checkService(scope);
     if (!result.body || typeof result.body.accessToken !== 'string' || !result.body.accessToken)
       throw fail('微信登录没有返回住户凭据。', { code: 'SESSION' });
     cachedToken = result.body.accessToken;
@@ -120,12 +138,16 @@ async function ensureSession() {
 }
 
 async function request(method, path, data, key, refreshSession = false) {
-  const token = await ensureSession();
+  const service = residentService();
+  const token = await ensureSession(service);
+  checkService(service.scope);
   try {
-    const result = await http({ method, path, data, header: auth(token, key) });
+    const result = await http({ method, path, data, header: auth(token, key) }, service.base);
+    checkService(service.scope);
     return result.body;
   } catch (error) {
     if (error.status === 401) {
+      checkService(service.scope);
       if (cachedToken === token) cachedToken = '';
       if (refreshSession) return request(method, path, data, key);
     }
@@ -149,9 +171,9 @@ function listPickup(cursor) {
 }
 function canPreview() {
   try {
+    const { platform, version } = readRuntime();
     return /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(baseUrl())
-      && wx.getDeviceInfo().platform === 'devtools'
-      && wx.getAccountInfoSync().miniProgram.envVersion === 'develop';
+      && platform === 'devtools' && version === 'develop';
   } catch (_) { return false; }
 }
 // A preview token belongs only to this page's read client, never to the WeChat login session.
@@ -162,13 +184,13 @@ async function openPreview() {
   }
   check();
   const { body } = await http({ method: 'POST', path: '/api/v1/dev/sessions',
-    data: { persona: 'approved' }, header: { 'Content-Type': 'application/json' } });
+    data: { persona: 'approved' }, header: { 'Content-Type': 'application/json' } }, origin);
   if (!body || typeof body.accessToken !== 'string' || !body.accessToken)
     throw fail('未取得测试住户凭据。', { code: 'SESSION' });
   const token = body.accessToken;
   async function read(path) {
     check();
-    return (await http({ method: 'GET', path, header: auth(token) })).body;
+    return (await http({ method: 'GET', path, header: auth(token) }, origin)).body;
   }
   return {
     getMe: () => read('/api/v1/me'),

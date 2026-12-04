@@ -4,9 +4,9 @@
 
 ## 微信住户登录与预订
 
-导入本目录，点「微信登录与餐食预订」。本机模拟器在 `miniprogram/config.js` 配置 `javaBase` 和 `communityCode`（开发数据为 D001）。在模拟器访问本地 Java 时启用本地调试所需的 URL 设置；真机和体验版使用微信已配置的 HTTPS 请求域名。对应的 AppID、AppSecret、身份摘要密钥配置在 Java 端。配置及复跑步骤见 [Java 工程说明](../idea-app/README.md)。
+导入本目录，点「微信登录与餐食预订」。本机模拟器在 `miniprogram/config.js` 配置 `javaBase` 和 `communityCode`（开发数据为 D001）。在模拟器访问本地 Java 时启用本地调试所需的 URL 设置；体验版和开发版真机从 [trial-config.js](miniprogram/trial-config.js) 读取已在微信登记的 HTTPS 测试根地址，完整步骤见[体验版真机联调](../ops/wechat-trial/README.md)。对应的 AppID、AppSecret、身份摘要密钥配置在 Java 端。配置及复跑步骤见 [Java 工程说明](../idea-app/README.md)。
 
-首次登录后填写昵称并提交申请，在管理台「住户审核」审批，通过后回到住户服务点「刷新资格」。可打开邻里小帮手，也可从本页选择餐别和份数，生成草稿后由本人确认。原有大厅的发帖和留言继续使用微信云开发。
+首次登录后填写昵称并提交申请，在 Vue「住户审核」审批，通过后回到住户服务点「刷新资格」。可打开邻里小帮手，也可从本页选择餐别和份数，生成草稿后由本人确认。原有大厅的发帖和留言继续使用微信云开发。
 
 ### 预览本机数据库菜单
 

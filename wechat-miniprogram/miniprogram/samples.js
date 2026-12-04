@@ -1,9 +1,10 @@
 const config = require('./config');
+const { readRuntime } = require('./wx-runtime');
 
 function available() {
   if (config.env) return false;
-  const device = wx.getDeviceInfo ? wx.getDeviceInfo() : wx.getSystemInfoSync && wx.getSystemInfoSync();
-  return !!device && device.platform === 'devtools';
+  const { platform, version } = readRuntime();
+  return platform === 'devtools' && (!version || version === 'develop');
 }
 
 function posts() {
