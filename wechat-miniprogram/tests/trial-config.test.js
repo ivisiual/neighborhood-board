@@ -51,7 +51,7 @@ function simulate(t) {
 test('开发工具、体验版和真机按环境选择 Java；体验版关闭本地样例和开发凭据', async t => {
   const env = simulate(t);
   await java.getMe();
-  assert.ok(samples.available());
+  assert.equal(samples.available(), false);
   assert.equal(env.requests[0].url, 'http://127.0.0.1:8080/api/v1/dev/sessions');
   assert.equal(env.logins, 0);
   assert.equal(env.requests[1].authorization, 'Bearer local-test-resident');

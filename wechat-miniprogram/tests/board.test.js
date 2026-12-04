@@ -14,7 +14,11 @@ test('微信编译器能为每个已注册页面读取同名配置和模板', ()
   }
 });
 
-test('无云环境的开发者工具可从入区页查看示例；真机和已配置环境使用正常认证', async () => {
+test('无云环境的开发者工具可从入区页查看示例；真机和已配置环境使用正常认证', async t => {
+  const demoConfig = require('../miniprogram/config');
+  const oldDemo = demoConfig.offlineDemo;
+  demoConfig.offlineDemo = true;
+  t.after(() => { demoConfig.offlineDemo = oldDemo; });
   const config = require('../miniprogram/config');
   const env = config.env;
   const screens = ['gate', 'board', 'detail', 'compose', 'admin'].map(name => require.resolve('../miniprogram/pages/' + name + '/index'));
@@ -71,13 +75,17 @@ test('无云环境的开发者工具可从入区页查看示例；真机和已�
     reopened.setData({ draft: '周末能看实物吗？' }); await reopened.send();
     assert.equal(reopened.data.items[0].anonymous, false);
     assert.equal(reopened.data.items[0].building, '');
-    board.compose(); assert.equal(route, '/pages/compose/index');
+    board.compose(); assert.equal(route, '/pages/compose/index?sample=1');
     const compose = load(3);
+    compose.onLoad({sample:'1'});
     await compose.onShow(); assert.equal(compose.data.ready, true); assert.equal(compose.data.sample, true);
     compose.choose({ currentTarget: { dataset: { i: 1 } } });
     compose.chooseMeal({ currentTarget: { dataset: { value: 'dinner' } } });
     assert.equal(compose.data.category, 'meal'); assert.ok(compose.data.lunch && compose.data.dinner);
-    await compose.submit(); assert.equal(compose.data.error, '请填写标题和详情'); assert.equal(route, '/pages/compose/index');
+    await compose.submit();
+    assert.match(compose.data.fieldErrors.title, /请填写标题/);
+    assert.match(compose.data.fieldErrors.body, /请填写详情/);
+    assert.equal(route, '/pages/compose/index?sample=1');
     compose.setData({ title: '试发双时段餐食', body: '北门取餐', day: '2099-01-01', endDay: '2099-01-01', time: '09:00' });
     await compose.submit();
     assert.match(route, /id=local-.+&sample=1$/);
@@ -134,7 +142,11 @@ test('无云环境的开发者工具可从入区页查看示例；真机和已�
   }
 });
 
-test('示例发布按帖子保存九张图，存储失败可重试且不会出现半条帖子', () => {
+test('示例发布按帖子保存九张图，存储失败可重试且不会出现半条帖子', t => {
+  const demoConfig = require('../miniprogram/config');
+  const oldDemo = demoConfig.offlineDemo;
+  demoConfig.offlineDemo = true;
+  t.after(() => { demoConfig.offlineDemo = oldDemo; });
   const sample = require('../miniprogram/samples');
   const data = new Map();
   let failOnIndex = true;
@@ -769,7 +781,11 @@ test('邀请仍需审核，统计覆盖历史数据和截止边界，写入埋�
   assert.equal((await call('admin','stats')).visiblePosts,0);
 });
 
-test('邻里小帮手从大厅和餐食详情进入，演示对话给出 36 元草稿且确认写明演示订单', async () => {
+test('邻里小帮手从大厅和餐食详情进入，演示对话给出 36 元草稿且确认写明演示订单', async t => {
+  const demoConfig = require('../miniprogram/config');
+  const oldDemo = demoConfig.offlineDemo;
+  demoConfig.offlineDemo = true;
+  t.after(() => { demoConfig.offlineDemo = oldDemo; });
   const fs = require('node:fs');
   const path = require('node:path');
   const root = path.resolve(__dirname, '../miniprogram');

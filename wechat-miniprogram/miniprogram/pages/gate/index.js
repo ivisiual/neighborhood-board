@@ -19,7 +19,7 @@ Page({
       return;
     }
     if (!require('../../config').env) {
-      wx.redirectTo({ url: '/pages/resident/index?source=' + (this.source || 'direct') });
+      wx.redirectTo({ url: '/pages/board/index?source=' + (this.source || 'direct') });
       return;
     }
     if (this.data.busy) return;

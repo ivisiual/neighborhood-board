@@ -28,7 +28,10 @@ test('规则原文晚于新回复返回时，两条消息和已展开的原文�
   assert.equal(view.data.turns.at(-1).text, '第二条回复');
   assert.equal(view.data.turns[0].citations[0].body, '北门自取');
 });
-test('点午餐候选只打开选择，按所选餐别和余量生成草稿', async () => {
+test('点午餐候选只打开选择，按所选餐别和余量生成草稿', async t => {
+  const config = require('../miniprogram/config');
+  config.offlineDemo = true;
+  t.after(() => { config.offlineDemo = false; });
   const view = page({ sample: '1' });
   await view.send('今晚有什么饭');
   const idx = 1, offer = view.data.turns[idx].offers[0];
@@ -40,7 +43,10 @@ test('点午餐候选只打开选择，按所选餐别和余量生成草稿', as
   assert.deepEqual([view.data.turns.at(-1).draft.slot, view.data.turns.at(-1).draft.qty], ['lunch', 2]);
   assert.equal(view.session.orders.length, 0);
 });
-test('点击快捷操作保留输入草稿，键盘发送采用本次确认值', async () => {
+test('点击快捷操作保留输入草稿，键盘发送采用本次确认值', async t => {
+  const config = require('../miniprogram/config');
+  config.offlineDemo = true;
+  t.after(() => { config.offlineDemo = false; });
   const view = page({ sample: '1' });
   view.edit({detail:{value:'还在写'}});
   await view.send(tap({ text:'怎么取餐' }));
@@ -49,7 +55,10 @@ test('点击快捷操作保留输入草稿，键盘发送采用本次确认值',
   assert.equal(view.data.turns.at(-2).text,'今晚有什么饭');
 });
 
-test('阅读旧消息时保留滚动位置，点击最新消息恢复跟随', async () => {
+test('阅读旧消息时保留滚动位置，点击最新消息恢复跟随', async t => {
+  const config = require('../miniprogram/config');
+  config.offlineDemo = true;
+  t.after(() => { config.offlineDemo = false; });
   const view = page({ sample: '1' });
   view.threadHeight = 450;
   view.touchThread();
@@ -139,4 +148,69 @@ test('同名餐食按卡片编号建草稿，丢包和双击重试只用原键',
   assert.equal(view.data.booking, null);
   assert.equal(view.data.turns.at(-1).draft.offerId, dayTwo.offerId);
   assert.equal(view.data.turns.at(-1).draft.serviceDate, dayTwo.serviceDate);
+});
+
+test('收到真实异步回包时，手指刚上滑及桌面滚轮阅读均保留位置', async t => {
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  let reply;
+  t.mock.method(java,'sendMessage',body=>new Promise(resolve=>{reply=()=>resolve({...body,kind:'text',text:'已收到'});}));
+  for (const gesture of ['touch','wheel']) {
+    const view=page();
+    await view.onShow();
+    view.threadHeight=400;
+    const pending=view.send('闲置塑料杯');
+    const before=view.data.anchor;
+    if (gesture==='touch') view.touchThread();
+    else {
+      view.scrollThread({detail:{scrollHeight:1200,scrollTop:800}});
+      view.scrollThread({detail:{scrollHeight:1200,scrollTop:210}});
+    }
+    reply();
+    await pending;
+    assert.equal(view.data.anchor,before,gesture);
+    assert.equal(view.data.unseen,true,gesture);
+    view.jumpLatest();
+    assert.equal(view.data.unseen,false);
+  }
+});
+
+test('消息回包丢失会恢复原问题，重试复用同一编号并保留另写的草稿', async t => {
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  const calls=[];
+  let failed=true;
+  t.mock.method(java,'sendMessage',async body=>{
+    calls.push(body);
+    if (failed) throw new Error('网络中断');
+    return {...body,kind:'text',text:'查询完成',conversationId:'stable'};
+  });
+  const view=page(); await view.onShow();
+  view.edit({detail:{value:'过去十天有没有人卖猪脚饭？'}});
+  await view.send();
+  assert.equal(view.data.draft,'过去十天有没有人卖猪脚饭？');
+  assert.equal(view.data.canRetry,true);
+  await view.retry();
+  assert.equal(view.data.draft,calls[0].text);
+  view.edit({detail:{value:'我还想问下周末的活动'}});
+  failed=false;
+  await view.retry();
+  assert.deepEqual(calls[0],calls[1]); assert.deepEqual(calls[0],calls[2]);
+  assert.equal(view.data.draft,'我还想问下周末的活动');
+  assert.equal(view.session.pending,null);
+  assert.deepEqual(view.data.turns.map(r=>r.role),['user','assistant']);
+});
+
+test('暂停订餐时错误栏保留重试和订单入口；成功后报价卡只显示订单状态', t => {
+  const fs=require('node:fs'), path=require('node:path');
+  const template=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/chat/index.wxml'),'utf8');
+  assert.match(template,/wx:if="{{mode==='real' && canBook}}"[^>]*bindtap="openResident">手动预订/);
+  assert.match(template,/wx:if="{{canRetry && \(mode==='demo' \|\| canChat\)}}"[^>]*bindtap="retry"/);
+  assert.match(template,/bindtap="quickOrders">我的订单/);
+  const view=page();
+  const draft=model.demoDraft({qty:1,slot:'dinner'}), order={...model.demoOrder(draft),demo:false};
+  view.setData({turns:[model.present({kind:'draft',text:'请确认。',draft})]});
+  view.attachOrder(0,order);
+  assert.equal(view.data.turns[0].draft,null);
+  assert.equal(view.data.turns[0].order.orderId,order.orderId);
+  assert.match(view.data.turns[0].text,/订单已提交/);
+  assert.doesNotMatch(view.data.turns[0].text,/请确认|待确认/);
 });

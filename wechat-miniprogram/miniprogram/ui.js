@@ -5,8 +5,20 @@ const categories = [
   { id: 'sams', name: '邻里拼单', unit: '' }
 ];
 async function api(action, data = {}) {
-  if (!env)
-    throw new Error('请先在 config.js 填写云环境 ID');
+  if (!env) {
+    const board = require('./resident-board');
+    switch (action) {
+      case 'session': return require('./java-client').getMe();
+      case 'feed': return board.feed(data);
+      case 'detail': return board.detail(data);
+      case 'commentWithPublicAlias':
+      case 'commentWithPrivacy': return board.addComment(data);
+      case 'publish':
+      case 'publishWithMedia': return board.publish(data);
+      case 'close': return board.close(data);
+      default: throw new Error('请通过小区管理后台处理此操作。');
+    }
+  }
   if (!wx.cloud)
     throw new Error('请更新微信后再试');
   const { result } = await wx.cloud.callFunction({ name: 'board', data: { action, data } });
@@ -20,6 +32,7 @@ async function api(action, data = {}) {
   return result.data;
 }
 function displayTime(ts) {
+  if (!Number.isFinite(ts)) return '';
   const d = new Date(ts + 8 * 3600000);
   const iso = d.toISOString();
   return iso.slice(5, 10) + ' ' + iso.slice(11, 16);
@@ -28,8 +41,10 @@ function decorate(p) {
   const periods = p.mealSlots || [p.category];
   const meal = [periods.includes('lunch') && '午餐', periods.includes('dinner') && '晚餐'].filter(Boolean).join('、');
   const c = categories.find(c => c.id === (meal ? 'meal' : p.category));
+  const type = p.subtype && require('./post-filters').choices(p.category,true).find(item => item.id === p.subtype);
+  const categoryName = [c.name, meal || type?.label].filter(Boolean).join(' · ');
   const closed = p.status === 'expired' ? '已截止' : p.category === 'idle' ? '已出' : p.category === 'sams' ? '已结束' : '已截单';
-  return { ...p, categoryName: meal ? c.name + ' · ' + meal : c.name, priceLabel: p.price === '' ? '价格待确认' : '¥' + p.price + (c.unit ? ' / ' + c.unit : ''),
+  return { ...p, categoryName, priceLabel: p.price === '' ? '价格待确认' : '¥' + p.price + (c.unit ? ' / ' + c.unit : ''),
     timeLabel: p.expiresAt ? displayTime(p.expiresAt) + ' 截单' : displayTime(p.createdAt) + ' 发布',
     statusLabel: p.status === 'open' ? '进行中' : closed };
 }

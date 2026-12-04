@@ -23,11 +23,16 @@ Page({
     this.saving = false;
     this.follow = true;
     this.reading = false;
+    this.lastScrollTop = null;
     this.epoch = (this.epoch || 0) + 1;
   },
   onLoad(params) {
+    if (params.view === 'orders') {
+      this.redirectingToOrders = true;
+      wx.redirectTo({ url: '/pages/orders/index' });
+      return;
+    }
     this.resetSession();
-    this.openMine = params.view === 'orders';
     const sample = params.sample === '1' && samples.available();
     const title = params.title ? safeDecode(params.title) : '';
     this.setData({
@@ -46,7 +51,7 @@ Page({
     if (params.handoff === '1') this.applyHandoff();
   },
   onShow() {
-    if (this.data.mode === 'real') return this.refreshAccess();
+    if (!this.redirectingToOrders && this.data.mode === 'real') return this.refreshAccess();
   },
   onUnload() { this.epoch += 1; },
   async refreshAccess() {
@@ -65,10 +70,6 @@ Page({
       const canChat = actions.includes('chat.send');
       const canBook = actions.includes('drafts.create');
       this.setData({ realStatus: 'approved', canChat, canBook, booking: canChat && canBook ? this.data.booking : null });
-      if (this.openMine) {
-        this.openMine = false;
-        await this.listMine();
-      }
     } catch (err) {
       if (this.epoch === epoch && this.accessRevision === revision)
         this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
@@ -78,6 +79,7 @@ Page({
     const card = consume();
     if (!card || !card.draft) return;
     const demo = card.mode !== 'real';
+    if (demo && !samples.available()) return;
     const reply = present({
       conversationId: uuid(),
       messageId: uuid(),
@@ -94,7 +96,6 @@ Page({
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
     if (!this.data.canDemo || this.saving) return;
     this.resetSession();
-    this.openMine = false;
     this.setData({ mode, turns: [], draft: '', canSend: false, sending: false, saving: false, booking: null, toolsOpen: false, error: '', canRetry: false, recoverIndex: -1, dropResponse: false, unseen: false, keyboard: 0, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: '' });
     if (mode === 'real') return this.refreshAccess();
   },
@@ -114,10 +115,15 @@ Page({
   touchThread() {
     if (!this.reading) this.measureThread();
     this.reading = true;
+    // The network reply can arrive between touchmove and the first scroll event.
+    this.follow = false;
   },
   scrollThread(e) {
+    const top = e.detail.scrollTop;
+    if (this.lastScrollTop !== null && top < this.lastScrollTop) this.reading = true;
+    this.lastScrollTop = top;
     if (!this.reading || !this.threadHeight) return;
-    this.follow = e.detail.scrollHeight - e.detail.scrollTop - this.threadHeight < 64;
+    this.follow = e.detail.scrollHeight - top - this.threadHeight < 64;
     if (this.follow && this.data.unseen) this.setData({ unseen: false });
   },
   jumpLatest() {
@@ -224,7 +230,9 @@ Page({
       this.received({ turns: next });
     } catch (err) {
       if (this.epoch !== epoch) return;
-      this.setData({ error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
+      // Restore a failed typed question without overwriting anything composed while waiting.
+      const restored = !preset && !this.data.draft ? { draft: body.text, canSend: true } : {};
+      this.setData({ ...restored, error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
       if (this.epoch === epoch) { this.sending = false; this.setData({ sending: false }); }
@@ -233,39 +241,14 @@ Page({
   retry() {
     const pending = this.session && this.session.pending;
     if (!pending) return;
-    return this.send(pending.text);
+    return this.data.draft.trim() === pending.text ? this.send() : this.send(pending.text);
   },
   openResident() {
     wx.navigateTo({ url: '/pages/resident/index' });
   },
   quickOrders() {
     if (this.data.mode === 'demo') return this.send('我的订单');
-    return this.listMine();
-  },
-  async listMine() {
-    if (this.sending || this.data.realStatus !== 'approved') return;
-    this.sending = true;
-    const epoch = this.epoch;
-    this.setData({ sending: true, error: '', canRetry: false, recoverIndex: -1 });
-    try {
-      const page = await java.listOrders();
-      if (this.epoch !== epoch) return;
-      const messageId = uuid();
-      const reply = present({
-        conversationId: this.session.conversationId || '',
-        messageId,
-        kind: 'orders',
-        text: page && page.items && page.items.length ? '这是你的订单。' : '你还没有订单。',
-        citations: [],
-        orders: (page && page.items) || []
-      }, { demo: false });
-      this.received({ turns: this.data.turns.concat([userTurn('我的订单', messageId), reply]) });
-    } catch (err) {
-      if (this.epoch !== epoch) return;
-      this.setData({ error: (err && err.message) || '订单查询失败，请重试', canRetry: false });
-    } finally {
-      if (this.epoch === epoch) { this.sending = false; this.setData({ sending: false }); }
-    }
+    if (this.data.realStatus === 'approved') wx.navigateTo({ url: '/pages/orders/index' });
   },
   async openCitation(e) {
     const index = Number(e.currentTarget.dataset.index);
@@ -318,8 +301,7 @@ Page({
     if (this.data.mode === 'demo') {
       const order = viewOrder(demoOrder(turn.draft));
       this.session.orders.push(order);
-      turns[index] = { ...turn, order, draft: { ...turn.draft, confirmed: true } };
-      this.setData({ turns, error: '', recoverIndex: -1 });
+      this.attachOrder(index, order);
       return;
     }
     const draftId = turn.draft.draftId;
@@ -387,7 +369,9 @@ Page({
     const turns = this.data.turns.slice();
     const turn = turns[index];
     if (!turn) return;
-    turns[index] = { ...turn, recovery: '', order: viewOrder(order), draft: turn.draft ? { ...turn.draft, confirmed: true } : null };
+    const receipt = viewOrder(order);
+    turns[index] = { ...turn, recovery: '', order: receipt, draft: null,
+      text: (receipt.demo ? '演示订单' : '订单') + receipt.statusLabel + '，详情见下方订单卡。' };
     this.setData({ turns, error: '', recoverIndex: -1 });
   }
 });

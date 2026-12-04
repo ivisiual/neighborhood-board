@@ -7,3 +7,9 @@
 }
 .post-body {margin-top:8px;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .post-actions {margin-top:10px}
+
+.meal-help {margin-top:16px}
+.post-sheet .photo-grid {margin-top:12px}
+.reading-page .post-sheet {margin-top:0}
+.reading-page .post-actions {gap:6px;flex-wrap:wrap}
+.reading-page .privacy-choice {display:flex;align-items:center;justify-content:space-between;gap:12px}

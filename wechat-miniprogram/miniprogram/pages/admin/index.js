@@ -3,7 +3,13 @@ const samples = require('../../samples');
 Page({
   data: { status: 'pending', items: [], next: '', busy: false, saving: false, error: '', admitted: false, sample: false },
   onLoad(params) { this.setData({ sample: params.sample === '1' && samples.available() }); },
-  onShow() { this.load(false); },
+  onShow() {
+    if (!this.data.sample && !require('../../config').env) {
+      wx.redirectTo({url:'/pages/board/index'});
+      return;
+    }
+    return this.load(false);
+  },
   onHide() { this.version++; this.setData({ items: [], next: '', admitted: false, role: '', metrics: null }); },
   async load(append) {
     const v = this.version = (this.version || 0) + 1;
@@ -43,7 +49,7 @@ Page({
       wx.redirectTo({ url: '/pages/board/index?tab=' + tab + (this.data.sample ? '&sample=1' : '') });
     }
   },
-  compose() { wx.navigateTo({ url: '/pages/compose/index' }); },
+  compose() { wx.navigateTo({ url: '/pages/compose/index' + (this.data.sample ? '?sample=1' : '') }); },
   async setAdmin(e) {
     const { id, role, name } = e.currentTarget.dataset;
     if (this.data.saving || this.data.role !== 'super') return;

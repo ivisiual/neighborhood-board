@@ -4,7 +4,7 @@
     <text wx:else class="session-name"><text class="lamp real"></text>住户对话</text>
     <view class="toolbar-actions">
       <button wx:if="{{mode==='real'}}" class="tool" bindtap="openResident">住户服务</button>
-      <button wx:if="{{mode==='demo' || realStatus==='approved'}}" class="tool" disabled="{{sending}}" bindtap="quickOrders">我的订单</button>
+      <button wx:if="{{mode==='demo' || realStatus==='approved'}}" class="tool" disabled="{{mode==='demo' && sending}}" bindtap="quickOrders">我的订单</button>
     </view>
   </view>
   <view wx:if="{{toolsOpen && canDemo}}" class="tools-panel">
@@ -97,7 +97,7 @@
       </view>
       <view wx:if="{{sending}}" class="pending" role="status"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>正在回复</text><text class="dots">···</text></view>
       <view wx:if="{{error && recoverIndex<0}}" class="problem" role="alert"><text>{{error}}</text>
-        <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" data-keep="1" bindtap="retry">重试</button><button wx:if="{{mode==='real'}}" class="pill-action" bindtap="openResident">手动预订</button></view>
+        <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" data-keep="1" bindtap="retry">重试</button><button wx:if="{{mode==='real' && canBook}}" class="pill-action" bindtap="openResident">手动预订</button></view>
       </view>
       </block>
       <view id="tail-a" class="tail"></view><view id="tail-b" class="tail"></view>

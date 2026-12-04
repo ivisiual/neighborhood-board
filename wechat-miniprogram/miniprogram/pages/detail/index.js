@@ -6,10 +6,17 @@ Page({
   data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1 },
   onLoad(params) {
     this.id = params.id || '';
+    this.javaMode = !require('../../config').env && !(params.sample === '1' && samples.available());
+    this.setData({javaMode:this.javaMode});
     this.setData({ sample: params.sample === '1' && samples.available() });
     if (this.data.sample && wx.hideShareMenu) wx.hideShareMenu();
   },
-  onShow() { this.load(false); },
+  onShow() {
+    if (this.javaMode && /^(sample-|local-)/.test(this.id)) {
+      wx.redirectTo({url:'/pages/board/index'}); return;
+    }
+    return this.load(false);
+  },
   onHide() { this.closeGallery(); this.version++; this.setData({ post: null, admin: false, items: [], next: '' }); },
   async load(append) {
     const v = this.version = (this.version || 0) + 1;
@@ -23,7 +30,13 @@ Page({
         return;
       const rows = r.items.map(c => ({ ...c, time: displayTime(c.createdAt) }));
       const post = decorate(r.post);
-      post.thumbnails = (post.thumbnails || []).map((thumb, index) => ({ index, thumb }));
+      post.thumbnails = (post.thumbnails || []).map((thumb,index) => ({index, src:this.javaMode ? thumb : 'data:image/jpeg;base64,' + thumb}));
+      if (post.offer && Number.isFinite(post.offer.unitPriceFen)) post.priceLabel = '¥' + (post.offer.unitPriceFen / 100) + ' / 份';
+      post.canOpenOffer = this.javaMode && post.mine && post.category === 'meal' && post.status === 'open' && !post.offer && post.expiresAt > Date.now();
+      const slots = post.offer?.slots || post.mealSlots || [];
+      const bookSlot = slots.includes(this.data.bookSlot) ? this.data.bookSlot : slots[0] || '';
+      const bookMax = post.offer ? Math.min(5,post.offer.remainingQty) : 5;
+      this.setData({bookSlots:slots.map(id=>({id,label:id==='lunch'?'午餐':'晚餐'})),bookSlot,bookMax,bookQty:Math.max(1,Math.min(bookMax,this.data.bookQty))});
       this.setData({ post, admin: r.admin, items: (append ? this.data.items : []).concat(rows), next: r.next });
     } catch (e) {
       if (v === this.version)
@@ -37,6 +50,17 @@ Page({
   onPullDownRefresh() { this.refresh().finally(() => wx.stopPullDownRefresh()); },
   more() { if (!this.data.busy && this.data.next)
     this.load(true); },
+  async showIdentity(e) {
+    const id = e.currentTarget.dataset.id;
+    const version = this.version;
+    try {
+      const c = await require('../../resident-board').commentIdentity(id);
+      if (version !== this.version) return;
+      const a = c.privateAuthor;
+      if (!a) return wx.showModal({title:'留言信息',content:c.authorLabel || '匿名住户',showCancel:false});
+      wx.showModal({title:'留言者信息', content:[a.nickname, a.building, a.room].filter(Boolean).join(' · '), showCancel:false});
+    } catch (err) { if (version === this.version) toast(err.status===404?'私密信息暂不可用':message(err)); }
+  },
   edit(e) { this.setData({ draft: e.detail.value }); },
   editAddress(e) {
     const field = e.currentTarget.dataset.field;
@@ -93,8 +117,14 @@ Page({
     const version = this.photoVersion = (this.photoVersion || 0) + 1;
     this.setData({ fullSrc: '', imageFailed: false, imageMessage: '正在读取大图…' });
     try {
-      const r = this.data.sample ? samples.viewPhoto(this.id, index) : await api('viewPhoto', { id: this.id, index });
-      if (this.photoVersion === version) this.setData({ fullSrc: 'data:image/jpeg;base64,' + r.image, imageMessage: '' });
+      let fullSrc;
+      if (this.javaMode) {
+        fullSrc = await require('../../resident-board').photo(this.data.post.photoIds[index], 'original');
+      } else {
+        const r = this.data.sample ? samples.viewPhoto(this.id, index) : await api('viewPhoto', { id:this.id, index });
+        fullSrc = 'data:image/jpeg;base64,' + r.image;
+      }
+      if (this.photoVersion === version) this.setData({fullSrc, imageMessage:''});
     } catch (e) {
       if (this.photoVersion !== version) return;
       if (e.code === 'GONE' || e.code === 'MEMBERSHIP') {
@@ -139,19 +169,22 @@ Page({
     this.setData({ saving: true });
     try {
       if (this.data.sample) samples.closePost(this.id);
-      else await api(action, { id: this.id, commentId: cid || '' });
+      else await api(action, { id: this.id, commentId: cid || '', version: this.data.post.version });
       if (action === 'hide') {
         wx.reLaunch({ url: '/pages/board/index' });
         return;
       }
       await this.refresh();
     } catch (e) {
-      toast(message(e));
+      toast([404,405,501].includes(e.status) ? '此操作暂不可用，请稍后刷新帖子' : message(e));
     } finally {
       this.setData({ saving: false });
     }
   },
   onShareAppMessage() { return { title: '邻里集 · 小区住户信息', imageUrl: '/assets/share.png', path: '/pages/detail/index?id=' + encodeURIComponent(this.id) }; },
+  openOffer() {
+    if (this.data.post?.canOpenOffer) wx.navigateTo({url:'/pages/compose/index?offerFor=' + encodeURIComponent(this.id)});
+  },
   askMeal() {
     const post = this.data.post;
     if (!post) return;
@@ -167,7 +200,7 @@ Page({
     if (slot === 'lunch' || slot === 'dinner') this.setData({ bookSlot: slot });
   },
   changeQty(e) {
-    const next = Math.min(5, Math.max(1, this.data.bookQty + Number(e.currentTarget.dataset.delta)));
+    const next = Math.min(this.data.bookMax || 5, Math.max(1, this.data.bookQty + Number(e.currentTarget.dataset.delta)));
     this.setData({ bookQty: next });
   },
   async bookManual() {
@@ -176,6 +209,7 @@ Page({
     const slot = this.data.bookSlot;
     const qty = this.data.bookQty;
     if (slot !== 'lunch' && slot !== 'dinner') return toast('请选择餐别');
+    if (post.offer && (!post.offer.slots.includes(slot) || qty > post.offer.remainingQty)) return toast('请重新选择餐别和份数');
     if (this.data.sample) {
       stage({
         mode: 'demo',

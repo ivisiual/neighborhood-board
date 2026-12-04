@@ -1,50 +1,91 @@
+<page-meta page-style="{{filterOpen ? 'overflow:hidden' : ''}}"/>
 <import src="../../templates/main-nav.wxml"/>
-<view class="wrap reading-page with-nav">
-  <button wx:if="{{!mine}}" class="chat-entry" bindtap="openHelper">
-    <view class="chat-entry-mark">问</view>
-    <view class="chat-entry-copy">
-      <text class="chat-entry-title">邻里小帮手</text>
-      <text class="chat-entry-sub">{{sample ? '演示数据 · 问问规则、餐食或预订' : '问问规则、餐食或预订'}}</text>
-    </view>
-    <text class="chat-entry-arrow">›</text>
-  </button>
+<view class="wrap reading-page with-nav board" aria-hidden="{{filterOpen}}">
   <view wx:if="{{!mine}}" class="board-hero">
     <view class="hero-art"><image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view>
     <view class="hero-content"><view class="title">小区信息板</view></view>
   </view>
-  <view wx:else class="between">
-    <view class="title">我的发布</view>
+  <view wx:else class="mine-heading"><view class="title">我的发布</view></view>
+  <view wx:if="{{!mine && admitted}}" class="board-links">
+    <button wx:if="{{!sample}}" class="service-link" bindtap="openOrders"><text>我的订单</text><text aria-hidden="true">›</text></button>
+    <button class="service-link" bindtap="openHelper"><text>邻里小帮手</text><text aria-hidden="true">›</text></button>
+    <button wx:if="{{!sample}}" class="service-link" bindtap="openResident"><text>住户服务</text><text aria-hidden="true">›</text></button>
   </view>
-  <view wx:if="{{!mine || items.length || category}}" class="choice-row">
+  <view class="choice-row filters">
     <button wx:for="{{tabs}}" wx:key="id" size="mini" class="chip {{category === item.id ? 'selected':''}}" data-id="{{item.id}}" bindtap="filter">{{item.name}}</button>
   </view>
   <view class="board-tools">
-    <view wx:if="{{mine}}" class="meta">{{sample?'本地示例':admin?'管理员':'我的帖子'}}<text wx:if="{{!busy && !error}}"> · {{next?'已加载 ':''}}{{items.length}} 条帖子</text></view>
-    <view wx:else class="meta">{{sample?'本地示例 · 演示数据 · 点进帖子可留言':'进行中 · 最新发布'}}</view>
+    <view class="filter-heading"><text class="section-title">{{menuOnly?'可订餐食':mine?'发布记录':'小区帖子'}}</text>
+      <button wx:if="{{category}}" class="filter-trigger {{filterSummary?'applied':''}}" aria-expanded="{{filterOpen}}" bindtap="toggleFilters">
+        <view class="filter-icon" aria-hidden="true"><view></view><view></view></view><text>{{filterSummary?'已筛选':'筛选'}}</text>
+      </button>
+    </view>
     <view class="row">
-      <button wx:if="{{admitted && !sample}}" size="mini" class="compact" bindtap="openResident">住户服务</button>
-      <button wx:if="{{admitted && !sample}}" size="mini" class="compact" open-type="share">邀请邻居</button>
-      <button wx:if="{{admin || sample}}" size="mini" class="compact" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
+      <text wx:if="{{sample}}" class="meta">本地演示</text>
+      <button wx:if="{{admitted && !sample && !mine}}" size="mini" class="plain-action" open-type="share">邀请邻居</button>
+      <button wx:if="{{admin || sample}}" size="mini" class="plain-action" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
     </view>
   </view>
-  <view wx:for="{{items}}" wx:key="id" class="feed-card" data-id="{{item.id}}" bindtap="open">
-    <view wx:if="{{item.photoCount}}" class="feed-cover"><image mode="aspectFill" src="data:image/jpeg;base64,{{item.cover}}"/><text>{{item.photoCount}} 张图</text></view>
+  <view wx:if="{{filterSummary}}" class="filter-summary"><text>{{filterSummary}}</text><button wx:if="{{items.length || busy || error || serviceNote}}" class="plain-action" bindtap="clearFilters">清除</button></view>
+  <view wx:if="{{serviceNote}}" class="service-note"><text>{{serviceNote}}</text><button disabled="{{busy}}" class="plain-action" bindtap="reload">刷新</button></view>
+  <view wx:for="{{items}}" wx:key="id" class="feed-card" data-id="{{item.id}}" bindtap="open" hover-class="feed-pressed">
+    <view wx:if="{{item.coverSrc || item.cover}}" class="feed-cover"><image mode="aspectFill" src="{{item.coverSrc || 'data:image/jpeg;base64,'+item.cover}}"/><text>{{item.photoCount}} 张</text></view>
     <view class="feed-copy">
-      <view class="feed-line">
-        <text class="pill {{item.category}}">{{item.categoryName}}</text>
-        <text class="price">{{item.priceLabel}}</text>
-      </view>
+      <view class="feed-line"><text class="pill {{item.category}}">{{item.categoryName}}</text><text class="price">{{item.priceLabel}}</text></view>
       <view class="feed-title"><text wx:if="{{item.pinned}}" class="pin-label">置顶</text>{{item.title}}</view>
-      <view wx:if="{{item.day}}" class="meta">{{item.day}} 供应</view>
-      <view class="feed-line meta">
-        <text>{{item.author}} · {{item.statusLabel}}</text>
-        <text>{{item.timeLabel}}</text>
-      </view>
+      <view wx:if="{{item.day}}" class="meta">{{item.day}} 供应<text wx:if="{{menuOnly}}"> · {{item.statusLabel}}</text></view>
+      <view class="feed-line meta"><text>{{menuOnly?item.pickupNote:(item.author?item.author+' · ':'')+item.statusLabel}}</text><text>{{item.timeLabel}}</text></view>
     </view>
   </view>
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="reload">重新加载</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="compact" bindtap="reload">重新加载</button></view>
   <view wx:elif="{{busy}}" class="empty">正在加载…</view>
-  <view wx:elif="{{!items.length}}" class="empty">{{mine?(category?'这个栏目还没有你的帖子':'还没有发布过帖子'):'这个栏目暂时没有进行中的帖子'}}</view>
-  <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">加载更多</button>
+  <view wx:elif="{{!items.length && (!serviceNote || menuOnly)}}" class="empty">{{filterSummary?'没有符合筛选条件的帖子':menuOnly?'当前没有可订餐食':mine?'这个栏目还没有你的帖子':'这个栏目暂时没有帖子'}}
+    <button wx:if="{{filterSummary}}" class="clear-empty" bindtap="clearFilters">清除筛选</button>
+  </view>
+  <button wx:if="{{next}}" disabled="{{busy}}" class="more-button" bindtap="more">加载更多</button>
 </view>
 <template wx:if="{{admitted}}" is="main-nav" data="{{active:mine?'mine':'home'}}"/>
+
+<page-container show="{{filterOpen}}" position="bottom" duration="{{220}}" z-index="{{32}}"
+  overlay-style="background:rgba(22,39,30,.46)" custom-style="background:transparent"
+  bind:clickoverlay="closeFilters" bind:beforeleave="closeFilters">
+  <view class="sheet-frame" style="{{keyboardInset ? 'padding-bottom:'+keyboardInset+'px' : ''}}">
+    <view class="filter-sheet" aria-role="dialog" aria-label="{{sheetTitle}}" style="{{keyboardInset ? 'max-height:calc(94vh - '+keyboardInset+'px)' : ''}}">
+      <view class="sheet-head">
+        <text class="sheet-title">{{sheetTitle}}</text>
+        <button class="sheet-close" aria-label="关闭筛选" bindtap="closeFilters"><view aria-hidden="true">×</view></button>
+      </view>
+      <view class="sheet-body">
+        <view class="sheet-group">
+          <text class="filter-label">{{category==='meal'?'餐别':'类型'}}</text>
+          <view class="filter-types">
+            <button wx:for="{{types}}" wx:key="id" data-id="{{item.id}}" aria-pressed="{{form.type===item.id}}" class="sheet-chip {{form.type===item.id?'active':''}}" bindtap="pickFilterType">{{item.label}}</button>
+          </view>
+        </view>
+        <view class="sheet-group">
+          <text class="filter-label">{{dateLabel}}</text>
+          <view class="sheet-dates">
+            <button wx:for="{{quickDates}}" wx:key="label" data-value="{{item.value}}" aria-pressed="{{form.date===item.value}}" class="sheet-chip {{form.date===item.value?'active':''}}" bindtap="pickFilterDate">{{item.label}}</button>
+            <picker class="date-choice" mode="date" value="{{form.date}}" aria-label="选择指定日期" data-field="date" bindchange="editFilter">
+              <view class="sheet-chip calendar {{form.date && form.date!==quickDates[1].value && form.date!==quickDates[2].value?'active':''}}">
+                <text>{{form.date && form.date!==quickDates[1].value && form.date!==quickDates[2].value?form.date:'选日期'}}</text><text class="date-arrow" aria-hidden="true">⌄</text>
+              </view>
+            </picker>
+          </view>
+        </view>
+        <view class="sheet-group last">
+          <text class="filter-label">价格区间</text>
+          <view class="price-inputs">
+            <view class="price-field"><text aria-hidden="true">¥</text><input type="digit" maxlength="10" placeholder="最低价" aria-label="最低价（元）" data-field="min" value="{{form.min}}" adjust-position="{{false}}" confirm-type="done" bindkeyboardheightchange="filterKeyboardChange" bindinput="editFilter"/></view>
+            <text class="range-to">至</text>
+            <view class="price-field"><text aria-hidden="true">¥</text><input type="digit" maxlength="10" placeholder="最高价" aria-label="最高价（元）" data-field="max" value="{{form.max}}" adjust-position="{{false}}" confirm-type="done" bindkeyboardheightchange="filterKeyboardChange" bindinput="editFilter"/></view>
+          </view>
+        </view>
+      </view>
+      <view class="sheet-footer">
+        <view wx:if="{{filterError}}" class="sheet-error" role="alert">{{filterError}}</view>
+        <view class="filter-actions"><button class="sheet-reset" bindtap="resetFilterDraft">重置</button><button class="sheet-apply" bindtap="applyFilters">查看结果</button></view>
+      </view>
+    </view>
+  </view>
+</page-container>

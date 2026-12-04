@@ -1,0 +1,9 @@
+.field-error {
+  margin: 5px 0 0;
+  color: #913d31;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.form .field-invalid {
+  border-color: #a85344;
+}

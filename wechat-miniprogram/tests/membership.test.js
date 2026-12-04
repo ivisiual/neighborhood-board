@@ -241,9 +241,18 @@ test('客服和预订关闭时，住户直接查单，不发送聊天或提交�
     if (req.path.endsWith('/orders')) return {body:{items:[],nextCursor:null}};
     assert.fail(req.path);
   });
-  const chat = page('chat'); chat.onLoad({view:'orders'}); await chat.onShow();
+  const routes = [];
+  wx.navigateTo = wx.redirectTo = ({url}) => routes.push(url);
+  const oldLink = page('chat'); oldLink.onLoad({view:'orders'}); await oldLink.onShow();
+  const board = page('board'); board.setData({admitted:true}); board.openOrders();
+  assert.deepEqual(routes, ['/pages/orders/index','/pages/orders/index']);
+  assert.deepEqual(seen, []);
+  const orders = page('orders'); await orders.onShow();
+  assert.equal(orders.data.error,''); assert.deepEqual(orders.data.items,[]);
+  const chat = page('chat'); chat.onLoad({}); await chat.onShow();
   assert.equal(chat.data.realStatus,'approved');
-  assert.deepEqual(chat.data.turns.map(t=>t.text),['我的订单','你还没有订单。']);
+  chat.quickOrders(); assert.equal(routes[2],'/pages/orders/index');
+  assert.deepEqual(chat.data.turns,[]);
   chat.setData({turns:[{draft:{draftId:'first'}}]});
   await chat.submitOrder(tap({index:0})); await chat.send('今晚有什么饭');
   assert.equal(chat.confirmKeys.first, undefined);
@@ -253,6 +262,7 @@ test('客服和预订关闭时，住户直接查单，不发送聊天或提交�
   actions=['drafts.create']; await chat.onShow(); assert.equal(chat.data.canChat,false); assert.equal(chat.data.canBook,true);
   status='revoked'; await chat.onShow();
   assert.equal(chat.data.canChat,false); assert.deepEqual(chat.data.turns,[]);
+  await orders.onShow(); assert.equal(orders.data.restricted,true);
   assert.equal(seen.filter(path=>path.endsWith('/orders')).length,1);
 });
 

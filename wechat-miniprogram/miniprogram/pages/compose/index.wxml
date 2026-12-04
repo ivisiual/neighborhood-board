@@ -1,16 +1,25 @@
-<view class="wrap">
-  <view class="title">发布信息</view>
+<view class="wrap reading-page form-page">
+  <view class="title">{{offerFor ? '开启餐食预订' : '发布信息'}}</view>
   <canvas id="photoCanvas" type="2d" class="processing-canvas"></canvas>
   <view wx:if="{{ready}}">
+    <view wx:if="{{publishUnavailable}}" class="card"><text class="meta">本小区的发布服务暂未开放。</text><button class="compact" bindtap="onShow">刷新服务状态</button></view>
     <view wx:if="{{sample}}" class="meta">示例帖子仅保存在当前模拟器，发布后可在「我的发布」查看。</view>
-    <view class="choice-row">
+    <view wx:if="{{!offerFor}}" class="choice-row">
       <button size="mini" wx:for="{{categories}}" wx:key="id" class="chip {{category===item.id?'selected':''}}" disabled="{{busy}}" data-i="{{index}}" bindtap="choose">{{item.name}}</button>
     </view>
     <view class="form">
-      <text class="label">标题</text>
-      <input disabled="{{busy}}" placeholder="邻居会看到的标题" maxlength="48" value="{{title}}" data-field="title" bindinput="edit"/>
-      <text class="label">详情</text>
-      <textarea disabled="{{busy}}" placeholder="{{prompt}}" value="{{body}}" maxlength="1200" data-field="body" bindinput="edit"/>
+      <view wx:if="{{offerFor}}"><view class="card-title">{{title}}</view><view class="meta">{{day}} · {{existingSlots}}</view></view>
+      <block wx:else>
+      <block wx:if="{{category!=='meal' && (javaMode || sample)}}">
+        <text class="label">类型（选填）</text>
+        <picker range="{{subtypes}}" range-key="label" value="{{subtypeIndex}}" bindchange="pickSubtype" disabled="{{busy}}"><view class="picker">{{subtypes[subtypeIndex].label}} ▾</view></picker>
+      </block>
+      <view class="label" id="compose-title">标题</view>
+      <input class="{{fieldErrors.title?'field-invalid':''}}" disabled="{{busy}}" placeholder="邻居会看到的标题" maxlength="48" value="{{title}}" data-field="title" bindinput="edit"/>
+      <view wx:if="{{fieldErrors.title}}" class="field-error">{{fieldErrors.title}}</view>
+      <view class="label" id="compose-body">详情</view>
+      <textarea class="{{fieldErrors.body?'field-invalid':''}}" disabled="{{busy}}" placeholder="{{prompt}}" value="{{body}}" maxlength="1200" data-field="body" bindinput="edit"/>
+      <view wx:if="{{fieldErrors.body}}" class="field-error">{{fieldErrors.body}}</view>
       <view class="between"><text class="label">帖子图片（选填）</text><text class="meta">{{photos.length}} / 9</text></view>
       <view class="photo-grid">
         <view wx:for="{{photos}}" wx:key="key" class="photo-cell">
@@ -22,35 +31,53 @@
         <button wx:if="{{photos.length !== 9}}" class="photo-add" disabled="{{busy || picking}}" bindtap="addPhotos">＋ 选图</button>
       </view>
       <view class="meta">{{photos.length===9?'已选满 9 张，移除后可继续添加。':'可分次添加，点图预览。首张用于大厅封面。'}}</view>
-      <text class="label">价格（元，可选）</text>
-      <input disabled="{{busy}}" type="digit" placeholder="留空表示待确认" maxlength="9" value="{{price}}" data-field="price" bindinput="edit"/>
-      <block wx:if="{{category==='meal'}}">
-        <text class="label">供应时段（可多选）</text>
+      </block>
+      <view wx:if="{{javaMode && category==='meal' && !offerFor}}" class="between booking-switch"><text class="label">接受预订</text><switch checked="{{booking}}" disabled="{{busy}}" bindchange="toggleBooking" color="#275b40"/></view>
+      <view class="label" id="compose-price">{{booking?'每份单价（元）':'价格（元，可选）'}}</view>
+      <input class="{{fieldErrors.price?'field-invalid':''}}" disabled="{{busy}}" type="digit" placeholder="{{booking?'例如 18.50':'留空表示待确认'}}" maxlength="9" value="{{price}}" data-field="price" bindinput="edit"/>
+      <view wx:if="{{fieldErrors.price}}" class="field-error">{{fieldErrors.price}}</view>
+      <block wx:if="{{booking && category==='meal' && javaMode}}">
+        <view class="label" id="compose-stock">可订总份数</view>
+        <input class="{{fieldErrors.stock?'field-invalid':''}}" disabled="{{busy}}" type="number" maxlength="10" placeholder="各供应时段合计" value="{{stock}}" data-field="stock" bindinput="edit"/>
+        <view wx:if="{{fieldErrors.stock}}" class="field-error">{{fieldErrors.stock}}</view>
+        <view class="label" id="compose-pickup">公共取餐点</view>
+        <picker wx:if="{{pickup.length && !pickupBusy}}" disabled="{{busy}}" range="{{pickupLabels}}" value="{{pickupIndex}}" bindchange="selectPickup"><view class="picker {{fieldErrors.pickup?'field-invalid':''}}">{{pickupLabel || '请选择取餐点'}} ▾</view></picker>
+        <view wx:elif="{{pickupBusy}}" class="meta">正在读取取餐点…</view>
+        <view wx:else class="meta">{{pickupError || '小区暂未配置可用取餐点。'}}<button class="compact" bindtap="loadPickup">刷新取餐点</button></view>
+        <view wx:if="{{fieldErrors.pickup}}" class="field-error">{{fieldErrors.pickup}}</view>
+      </block>
+      <block wx:if="{{category==='meal' && !offerFor}}">
+        <view class="label" id="compose-slots">供应时段（可多选）</view>
         <view class="choice-row">
           <button size="mini" class="chip {{lunch?'selected':''}}" disabled="{{busy}}" data-value="lunch" bindtap="chooseMeal">{{lunch?'✓ ':''}}午餐</button>
           <button size="mini" class="chip {{dinner?'selected':''}}" disabled="{{busy}}" data-value="dinner" bindtap="chooseMeal">{{dinner?'✓ ':''}}晚餐</button>
         </view>
-        <view wx:if="{{lunch ? dinner : false}}" class="meta">午餐和晚餐共用本帖供应日期与截单时间。</view>
-        <text class="label">供应日期</text>
-        <picker disabled="{{busy}}" mode="date" data-field="day" bindchange="edit">
-          <view class="picker">{{day || '选择日期'}}</view>
+        <view wx:if="{{fieldErrors.slots}}" class="field-error">{{fieldErrors.slots}}</view>
+        <view wx:if="{{lunch ? dinner : false}}" class="meta">{{booking ? '午餐和晚餐共用可订总份数。' : '午餐和晚餐共用本帖供应日期与截单时间。'}}</view>
+        <view class="label" id="compose-day">供应日期</view>
+        <picker disabled="{{busy}}" mode="date" data-field="day" value="{{day}}" bindchange="edit">
+          <view class="picker {{fieldErrors.day?'field-invalid':''}}">{{day || '选择日期'}}</view>
         </picker>
+        <view wx:if="{{fieldErrors.day}}" class="field-error">{{fieldErrors.day}}</view>
       </block>
-      <block wx:if="{{category!=='idle'}}">
-        <text class="label">截单时间（北京时间）</text>
-        <picker disabled="{{busy}}" mode="date" data-field="endDay" bindchange="edit">
-          <view class="picker">{{endDay || '选择日期'}}</view>
+      <block wx:if="{{!offerFor && category!=='idle'}}">
+        <view class="label" id="compose-endDay">截单日期</view>
+        <picker disabled="{{busy}}" mode="date" data-field="endDay" value="{{endDay}}" bindchange="edit">
+          <view class="picker {{fieldErrors.endDay?'field-invalid':''}}">{{endDay || '选择日期'}}</view>
         </picker>
-        <picker disabled="{{busy}}" mode="time" data-field="time" bindchange="edit">
-          <view class="picker">{{time || '选择时间'}}</view>
+        <view wx:if="{{fieldErrors.endDay}}" class="field-error">{{fieldErrors.endDay}}</view>
+        <view class="label" id="compose-time">截单时间（北京时间）</view>
+        <picker disabled="{{busy}}" mode="time" data-field="time" value="{{time}}" bindchange="edit">
+          <view class="picker {{fieldErrors.time?'field-invalid':''}}">{{time || '选择时间'}}</view>
         </picker>
+        <view wx:if="{{fieldErrors.time}}" class="field-error">{{fieldErrors.time}}</view>
       </block>
     </view>
-    <view class="form">
+    <view wx:if="{{!offerFor && (templateId || sample)}}" class="form">
       <view class="between"><text>微信留言提醒</text><button class="compact" disabled="{{subscribing || busy || !templateId}}" bindtap="toggleReminder">{{grantedTemplate?'已开启 · 关闭':'开启一次提醒'}}</button></view>
       <view class="meta">{{sample?'正式发布时可选择订阅一次留言提醒。':templateId?'其他住户在本帖留言时提醒一次，可在帖子详情再次订阅。':'当前暂未配置微信提醒，可直接发布。'}}</view>
     </view>
-    <button class="primary" bindtap="submit" disabled="{{busy || picking || subscribing}}">{{busy?(progress || '正在发布…'):sample?'发布到示例大厅':'发布到小区'}}</button>
+    <button class="primary" bindtap="submit" disabled="{{busy || picking || subscribing || publishUnavailable}}">{{publishUnavailable?'发布服务待开放':busy?(progress || '正在发布…'):offerFor?'开启预订':sample?'发布到示例大厅':'发布到小区'}}</button>
   </view>
   <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{!ready}}" bindtap="onShow">重试</button></view>
 </view>

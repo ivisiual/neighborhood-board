@@ -2,7 +2,7 @@ const config = require('./config');
 const { readRuntime } = require('./wx-runtime');
 
 function available() {
-  if (config.env) return false;
+  if (config.env || config.offlineDemo !== true) return false;
   const { platform, version } = readRuntime();
   return platform === 'devtools' && (!version || version === 'develop');
 }
@@ -67,13 +67,14 @@ function page(rows, cursor) {
   return { items, next };
 }
 
-function feed({ mine, category, cursor }) {
+function feed(filters) {
+  const {mine, category, cursor} = filters;
   const owned = ownIds().map(readOwn).filter(Boolean);
   const rows = mine ? owned : [...owned, ...posts()].filter(p => p.status === 'open');
   const order = pins();
   const ranked = rows.map(p => ({ ...p, pinned: p.status === 'open' && order.includes(p.id) }));
   ranked.sort((a, b) => Number(b.pinned) - Number(a.pinned) || (a.pinned ? order.indexOf(a.id) - order.indexOf(b.id) : 0));
-  const result = page(ranked.filter(p => !category || p.category === category), cursor);
+  const result = page(ranked.filter(p => (!category || p.category === category) && require('./post-filters').matches(p, filters)), cursor);
   result.items = result.items.map(({ body, thumbnails, ...summary }) => ({ ...summary, cover: thumbnails?.[0] || '' }));
   return result;
 }

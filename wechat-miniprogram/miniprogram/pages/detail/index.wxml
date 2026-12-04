@@ -7,7 +7,7 @@
         <text class="meta">{{post.statusLabel}}</text>
       </view>
       <view class="post-title">{{post.title}}</view>
-      <view class="meta post-byline">{{post.author}} · {{post.timeLabel}}</view>
+      <view class="meta post-byline">{{post.author?post.author+' · ':''}}{{post.timeLabel}}</view>
       <view class="post-price">
         <text class="price">{{post.priceLabel}}</text>
         <text wx:if="{{post.day}}" class="meta">{{post.day}} 供应</text>
@@ -22,24 +22,27 @@
           </view>
           <text class="chat-entry-arrow">›</text>
         </button>
+        <button wx:if="{{post.canOpenOffer}}" class="primary" bindtap="openOffer">开启餐食预订</button>
+        <view wx:if="{{post.offer}}" class="meta">{{post.offer.pickupNote}} · 剩余 {{post.offer.remainingQty}} 份</view>
+        <block wx:if="{{post.status==='open' && (sample || post.offerId)}}">
         <view class="heading">手动预订</view>
-        <view class="meta">{{sample ? '演示数据。生成草稿不会连接服务器，确认时会写明这是演示订单。' : '直接向 Java 建草稿，不经过客服。草稿不扣库存，点确认才提交。'}}</view>
+        <view class="meta">{{sample ? '演示数据。生成草稿不会连接服务器，确认时会写明这是演示订单。' : '选好餐别和份数后核对草稿，确认后提交订单。'}}</view>
         <view class="choice-row">
-          <button size="mini" class="chip {{bookSlot === 'lunch' ? 'selected' : ''}}" data-slot="lunch" bindtap="pickSlot">午餐</button>
-          <button size="mini" class="chip {{bookSlot === 'dinner' ? 'selected' : ''}}" data-slot="dinner" bindtap="pickSlot">晚餐</button>
+          <button wx:for="{{bookSlots}}" wx:key="id" size="mini" class="chip {{bookSlot===item.id?'selected':''}}" data-slot="{{item.id}}" bindtap="pickSlot">{{item.label}}</button>
         </view>
         <view class="between">
           <text>份数 {{bookQty}}</text>
           <view class="row">
-            <button size="mini" class="compact" data-delta="-1" bindtap="changeQty">－</button>
-            <button size="mini" class="compact" data-delta="1" bindtap="changeQty">＋</button>
+            <button size="mini" disabled="{{bookQty<=1}}" class="compact" data-delta="-1" bindtap="changeQty">－</button>
+            <button size="mini" disabled="{{bookQty>=bookMax}}" class="compact" data-delta="1" bindtap="changeQty">＋</button>
           </view>
         </view>
-        <button class="primary" disabled="{{saving}}" bindtap="bookManual">生成预订草稿</button>
+        <button class="primary" disabled="{{saving || !bookMax || !bookSlot}}" bindtap="bookManual">{{bookMax?'生成预订草稿':'已订完'}}</button>
+        </block>
       </view>
       <view wx:if="{{post.photoCount}}" class="photo-grid">
         <image wx:for="{{post.thumbnails}}" wx:key="index" class="thumb" mode="aspectFill"
-          src="data:image/jpeg;base64,{{item.thumb}}" data-index="{{index}}" bindtap="openPhoto"/>
+          src="{{item.src}}" data-index="{{index}}" bindtap="openPhoto"/>
       </view>
     </view>
     <view wx:if="{{admin || ((sample || post.mine) && post.status==='open')}}" class="row post-actions">
@@ -47,7 +50,7 @@
       <button size="mini" wx:if="{{post.mine ? post.status==='open' : false}}" class="compact" bindtap="moderate" data-action="close" disabled="{{saving}}">{{post.category==='idle'?'标记已出':'结束此帖'}}</button>
       <button size="mini" wx:if="{{admin}}" class="compact danger" data-action="hide" bindtap="moderate" disabled="{{saving}}">管理员下架</button>
     </view>
-    <view wx:if="{{!sample && post.mine && post.status==='open'}}" class="form">
+    <view wx:if="{{!javaMode && !sample && post.mine && post.status==='open'}}" class="form">
       <view class="between"><text>微信留言提醒</text><button size="mini" class="compact" bindtap="toggleReminder" disabled="{{saving || !(post.templateId || post.reminderOn)}}">{{post.reminderOn?'关闭提醒':'订阅一次'}}</button></view>
       <view class="meta">{{post.reminderOn?'等待本帖下一条邻居留言。':post.templateId?'如需接收下一条留言的微信通知，请订阅一次。':'当前暂未配置微信提醒。'}}</view>
     </view>
@@ -72,6 +75,7 @@
       <view wx:if="{{item.privateOnly}}" class="meta">仅留言者、帖主和管理员可见</view>
       <view wx:elif="{{item.anonymous}}" class="meta">匿名留言</view>
       <view class="body">{{item.body}}</view>
+      <button wx:if="{{javaMode}}" class="compact" data-id="{{item.id}}" bindtap="showIdentity">查看留言信息</button>
       <view wx:if="{{item.building || item.room}}" class="meta">
         <text wx:if="{{item.building}}">楼栋：{{item.building}}　</text><text wx:if="{{item.room}}">房间号：{{item.room}}</text>
       </view>
@@ -84,7 +88,7 @@
   <view wx:if="{{gallery}}" class="photo-viewer">
     <view class="between"><text>{{galleryIndex+1}} / {{post.photoCount}}</text><button size="mini" class="compact" bindtap="closeGallery">关闭</button></view>
     <swiper class="photo-swiper" current="{{galleryIndex}}" bindchange="changePhoto">
-      <swiper-item wx:for="{{post.thumbnails}}" wx:key="index"><image mode="aspectFit" class="large-photo" src="{{(index===galleryIndex ? fullSrc : '') || 'data:image/jpeg;base64,'+item.thumb}}"/></swiper-item>
+      <swiper-item wx:for="{{post.thumbnails}}" wx:key="index"><image mode="aspectFit" class="large-photo" src="{{(index===galleryIndex ? fullSrc : '') || item.src}}"/></swiper-item>
     </swiper>
     <view wx:if="{{imageMessage}}" class="viewer-status" bindtap="retryPhoto">{{imageMessage}}{{imageFailed?' · 点此重试':''}}</view>
   </view>
