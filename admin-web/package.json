@@ -13,6 +13,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "accept": "node scripts/accept.mjs",
+    "accept:accounts": "node scripts/accept-accounts.mjs",
     "accept:events": "node scripts/accept-events.mjs",
     "accept:supplier": "node scripts/accept-supplier.mjs",
     "accept:membership": "node scripts/accept-membership.mjs",

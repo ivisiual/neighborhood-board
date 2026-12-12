@@ -161,6 +161,7 @@ async function journey(host, sql) {
     assert.equal(countRows(sql, [event.eventId]).length, 1)
     return event.eventId
   }
+  await java.loginDev()
   const seller = await java.getMe()
   assert.equal(seller.status, 'approved')
   const board = openPage('board')
@@ -190,6 +191,7 @@ async function journey(host, sql) {
   chat.onUnload()
   java.reset()
   host.persona = 'approved'
+  await java.loginDev()
   const buyer = await java.getMe()
   assert.equal(buyer.status, 'approved')
   assert.equal(seller.communityId, buyer.communityId)

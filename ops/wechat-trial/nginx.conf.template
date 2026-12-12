@@ -3,8 +3,13 @@
 # Render __TRIAL_HOST__ as the DNS hostname before running nginx -t.
 map "$request_method:$uri" $neighborhood_wechat_allowed {
     default 0;
-    "~^POST:/api/v1/(auth/wechat|membership/applications|chat/messages|order-drafts)$" 1;
-    "~^GET:/api/v1/(me|offers|form-options/pickup|orders)$" 1;
+    "~^POST:/api/v1/(auth/(?:wechat|phone|password|logout)|membership/applications|chat/messages|order-drafts)$" 1;
+    "~^GET:/api/v1/(me|offers|form-options/pickup|orders|seller/orders|posts)$" 1;
+    "~^GET:/api/v1/(?:posts|photos|offers|comments)/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$" 1;
+    "~^GET:/api/v1/posts/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/comments$" 1;
+    "~^OPTIONS:/api/v1/posts$" 1;
+    "~^POST:/api/v1/(?:posts|photos|events/batch)$" 1;
+    "~^POST:/api/v1/posts/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(?:comments|offer|close)$" 1;
     "~^POST:/api/v1/order-drafts/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/confirm$" 1;
     "~^GET:/api/v1/knowledge/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/versions/[1-9][0-9]*$" 1;
 }

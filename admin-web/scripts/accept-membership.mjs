@@ -103,14 +103,16 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     config.communityCode = 'D001'
     const routes = []
     let dropNextConfirm = false
+    let loginCalls = 0
     global.wx = {
       getDeviceInfo: () => ({ platform:'devtools' }),
-      login({success}) { const code=randomUUID(); codes.add(code); success({code}) },
+      login({success}) { loginCalls++; const code=randomUUID(); codes.add(code); success({code}) },
       navigateTo({url}) { routes.push(url) },
+      reLaunch({url,complete}) { routes.push(url); complete?.() },
       async request({url,method,header,data,success,fail}) {
         try {
           const res = await fetch(url,{method,headers:header,body:data===undefined ? undefined : JSON.stringify(data)})
-          const reply = await res.json()
+          const reply = res.status === 204 ? '' : await res.json()
           if (dropNextConfirm && res.ok && method === 'POST' && new URL(url).pathname.endsWith('/confirm')) {
             dropNextConfirm = false
             fail({errMsg:'request:fail 验收模拟确认回包丢失'})
@@ -120,6 +122,14 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
         } catch (e) { fail({errMsg:e.message}) }
       },
     }
+    const entry = openPage('login', {source:'invite'})
+    await entry.onShow()
+    assert.equal(loginCalls, 0)
+    await entry.wechat()
+    assert.equal(loginCalls, 1)
+    assert.equal(codes.size, 0)
+    assert.equal(entry.data.error, '')
+    assert.equal(routes.pop(), '/pages/resident/index?source=invite')
     const resident = openPage('resident',{source:'invite'})
     await resident.onShow()
     assert.equal(resident.data.status,'new',resident.data.error)
@@ -176,7 +186,11 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     await verifyResidentFlags({ browser, webUrl, resident, meal, order, routes })
     assert.equal(stock(),after,'新草稿和查旧单均不扣库存')
     assert.deepEqual((await java.listOrders()).items.map(item=>item.orderId),[order.orderId])
-    java.reset()
+    await java.logout()
+    assert.equal(java.isLoggedIn(), false)
+    assert.equal(loginCalls, 1)
+    await java.loginWechat()
+    assert.equal(loginCalls, 2)
     const relogin=await java.getMe()
     assert.equal(relogin.memberId,me.memberId); assert.equal(relogin.status,'approved')
     const report = { wechat:'本机一次性 code 替身', residentUI:'原生页面逻辑宿主，wx.request 经真实 HTTP',
