@@ -2,10 +2,13 @@ import { reactive } from 'vue'
 import { api, currentEpoch, errorMessage, onEpochChange, StaleResponse } from '../api/client'
 import type { ApiErrorBody, EventMetrics, Metrics } from '../api/types'
 import { can } from '../session/session'
-import { rangeFor, type WindowDays } from './range'
+import { rangeFor, type DateRange, type RangeSelection } from './range'
+
+export type OrderSource = '' | 'agent' | 'manual'
 
 interface WindowState {
-  days: WindowDays
+  source: OrderSource
+  selection: RangeSelection
   requestId: number
   loading: boolean
   board: Metrics | null
@@ -16,7 +19,8 @@ interface WindowState {
 }
 
 export const metricsWindow = reactive<WindowState>({
-  days: 7,
+  selection: 7,
+  source: '',
   requestId: 0,
   loading: false,
   board: null,
@@ -32,6 +36,8 @@ export function isCurrentRequest(ticketEpoch: number, ticketId: number, epoch: n
 
 function resetWindow(): void {
   metricsWindow.requestId += 1
+  metricsWindow.source = ''
+  metricsWindow.selection = 7
   metricsWindow.loading = false
   metricsWindow.board = null
   metricsWindow.events = null
@@ -42,10 +48,21 @@ function resetWindow(): void {
 
 onEpochChange(resetWindow)
 
-export async function loadWindow(days: WindowDays): Promise<void> {
+function metricsQuery(range?: DateRange, source: OrderSource = ''): string {
+  const params = new URLSearchParams()
+  if (range) {
+    params.set('from', range.from)
+    params.set('to', range.to)
+  }
+  if (source) params.set('source', source)
+  return params.size ? '?' + params.toString() : ''
+}
+
+export async function loadWindow(selection: RangeSelection = metricsWindow.selection, source: OrderSource = metricsWindow.source): Promise<void> {
   const requestId = ++metricsWindow.requestId
   const ticket = currentEpoch()
-  metricsWindow.days = days
+  metricsWindow.selection = selection
+  metricsWindow.source = source
   metricsWindow.loading = true
   metricsWindow.board = null
   metricsWindow.events = null
@@ -63,7 +80,8 @@ export async function loadWindow(days: WindowDays): Promise<void> {
   }
 
   try {
-    const probe = await api<Metrics | ApiErrorBody>(ticket, 'GET', '/api/v1/admin/metrics')
+    const initialQuery = metricsQuery(typeof selection === 'number' ? undefined : selection, source)
+    const probe = await api<Metrics | ApiErrorBody>(ticket, 'GET', '/api/v1/admin/metrics' + initialQuery)
     if (!active()) return
     if (probe.status === 403) {
       metricsWindow.forbidden = errorMessage(probe.body, '缺少所需权限')
@@ -75,8 +93,8 @@ export async function loadWindow(days: WindowDays): Promise<void> {
       metricsWindow.loading = false
       return
     }
-    const range = rangeFor(probe.body.asOf, days)
-    const query = `?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`
+    const range = typeof selection === 'number' ? rangeFor(probe.body.asOf, selection) : selection
+    const query = metricsQuery(range, source)
     let board = probe
     if (probe.body.from !== range.from || probe.body.to !== range.to) {
       board = await api<Metrics | ApiErrorBody>(ticket, 'GET', `/api/v1/admin/metrics${query}`)
@@ -92,6 +110,11 @@ export async function loadWindow(days: WindowDays): Promise<void> {
       metricsWindow.loading = false
       return
     }
+    if (board.body.from !== range.from || board.body.to !== range.to) {
+      metricsWindow.boardError = '统计区间不一致，请重试。'
+      metricsWindow.loading = false
+      return
+    }
     metricsWindow.board = board.body
     committed = true
     if (!can('events.read')) {
@@ -99,7 +122,7 @@ export async function loadWindow(days: WindowDays): Promise<void> {
       metricsWindow.loading = false
       return
     }
-    const events = await api<EventMetrics | ApiErrorBody>(ticket, 'GET', `/api/v1/admin/metrics/events${query}`)
+    const events = await api<EventMetrics | ApiErrorBody>(ticket, 'GET', '/api/v1/admin/metrics/events' + metricsQuery(range))
     if (!active()) return
     if (events.status === 200 && events.body && 'daily' in events.body) {
       if (events.body.from === board.body.from && events.body.to === board.body.to) metricsWindow.events = events.body

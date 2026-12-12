@@ -3,11 +3,11 @@ import { computed, onMounted } from 'vue'
 import ActivityPanel from '../components/ActivityPanel.vue'
 import RangePicker from '../components/RangePicker.vue'
 import { formatCount, formatRate } from '../metrics/format'
-import { periodLabel, type WindowDays } from '../metrics/range'
+import { periodLabel, type RangeSelection } from '../metrics/range'
 import { loadWindow, metricsWindow } from '../metrics/window'
 
 onMounted(() => {
-  void loadWindow(metricsWindow.days)
+  void loadWindow()
 })
 
 const board = computed(() => metricsWindow.board)
@@ -42,23 +42,25 @@ function cell(value: number | null | undefined, rate = false): string {
   return formatCount(value)
 }
 
-function select(days: WindowDays) {
-  void loadWindow(days)
+function select(range?: RangeSelection) {
+  void loadWindow(range)
 }
 </script>
 
 <template>
   <section class="ops-page">
-    <div class="page-toolbar">
+    <div class="page-toolbar metrics-toolbar">
       <h1 tabindex="-1">每日明细</h1>
-      <RangePicker :days="metricsWindow.days" @select="select" />
+      <RangePicker :selection="metricsWindow.selection" :displayed="board" :source="metricsWindow.source"
+        @select="select" @source="loadWindow(metricsWindow.selection, $event)" />
     </div>
     <div
       id="daily"
       :data-ready="ready ? 'true' : 'false'"
-      :data-days="metricsWindow.days"
+      :data-days="typeof metricsWindow.selection === 'number' ? metricsWindow.selection : 'custom'"
       :data-from="board?.from ?? ''"
       :data-to="board?.to ?? ''"
+      :data-order-source="metricsWindow.source"
       :data-as-of="board?.asOf ?? ''"
     >
       <div v-if="metricsWindow.forbidden" class="dash-state" role="alert">
@@ -66,7 +68,7 @@ function select(days: WindowDays) {
       </div>
       <div v-else-if="metricsWindow.boardError" class="dash-state" role="alert">
         <p>{{ metricsWindow.boardError }}</p>
-        <button type="button" @click="select(metricsWindow.days)">重试</button>
+        <button type="button" @click="select()">重试</button>
       </div>
       <div v-else-if="!ready" class="dash-state" role="status">正在读取看板…</div>
       <template v-else>
@@ -74,7 +76,7 @@ function select(days: WindowDays) {
         <section class="dash-card">
           <div class="dash-head">
             <h3>逐日明细</h3>
-            <span class="dash-note">订单与去重活跃同一区间</span>
+            <span class="dash-note">订单和份数按来源筛选，住户活跃和规则咨询按全小区统计。</span>
           </div>
           <div class="dash-table-scroll" tabindex="0" role="region" aria-label="逐日明细">
             <table id="daily-table" aria-label="逐日明细">

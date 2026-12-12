@@ -12,7 +12,7 @@ const turns = computed(() => events.value?.daily.reduce((sum, day) => sum + day.
 const trend = computed(() => events.value?.daily.map(day => ({ day: day.day, value: day.activeMembers })) ?? [])
 
 function retry() {
-  void loadWindow(metricsWindow.days)
+  void loadWindow()
 }
 </script>
 
@@ -25,7 +25,7 @@ function retry() {
     <section v-else-if="events" class="dash-card">
       <div class="dash-head">
         <h3>住户活跃趋势</h3>
-        <span class="dash-note">每日按住户去重</span>
+        <span class="dash-note">全小区每日按住户去重</span>
       </div>
       <div class="dash-summary">
         <span class="dash-note">规则咨询<strong>{{ formatCount(turns) }} 次</strong></span>

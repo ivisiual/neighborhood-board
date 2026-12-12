@@ -4,12 +4,12 @@ import ActivityPanel from '../components/ActivityPanel.vue'
 import RangePicker from '../components/RangePicker.vue'
 import TrendChart from '../components/TrendChart.vue'
 import { formatCount, formatRate, sourceLabel } from '../metrics/format'
-import { periodLabel, type WindowDays } from '../metrics/range'
+import { periodLabel, type RangeSelection } from '../metrics/range'
 import { loadWindow, metricsWindow } from '../metrics/window'
 import { can } from '../session/session'
 
 onMounted(() => {
-  void loadWindow(metricsWindow.days)
+  void loadWindow()
 })
 
 const board = computed(() => metricsWindow.board)
@@ -35,29 +35,31 @@ const cards = computed(() => {
   ]
 })
 
-function select(days: WindowDays) {
-  void loadWindow(days)
+function select(range?: RangeSelection) {
+  void loadWindow(range)
 }
 </script>
 
 <template>
   <section class="ops-page">
-    <div class="page-toolbar">
+    <div class="page-toolbar metrics-toolbar">
       <h1 tabindex="-1">运营看板</h1>
-      <RangePicker :days="metricsWindow.days" @select="select" />
+      <RangePicker :selection="metricsWindow.selection" :displayed="board" :source="metricsWindow.source"
+        @select="select" @source="loadWindow(metricsWindow.selection, $event)" />
     </div>
     <div
       id="board"
       :data-ready="ready ? 'true' : 'false'"
-      :data-days="metricsWindow.days"
+      :data-days="typeof metricsWindow.selection === 'number' ? metricsWindow.selection : 'custom'"
       :data-from="board?.from ?? ''"
       :data-to="board?.to ?? ''"
+      :data-order-source="metricsWindow.source"
       :data-as-of="board?.asOf ?? ''"
     >
       <div v-if="denied" class="dash-state" role="alert">{{ metricsWindow.forbidden || '缺少所需权限' }}</div>
       <div v-else-if="metricsWindow.boardError" class="dash-state" role="alert">
         <p>{{ metricsWindow.boardError }}</p>
-        <button type="button" @click="select(metricsWindow.days)">重试</button>
+        <button type="button" @click="select()">重试</button>
       </div>
       <div v-else-if="!ready" class="dash-state" role="status">正在读取看板…</div>
       <template v-else-if="board">
@@ -103,7 +105,7 @@ function select(days: WindowDays) {
           <section class="dash-card">
             <div class="dash-head">
               <h3>订单来源</h3>
-              <span class="dash-note">占总提交订单比例</span>
+              <span class="dash-note">占当前筛选结果的比例</span>
             </div>
             <template v-for="row in board.sources" :key="row.source">
               <div class="dash-source-line" :data-source="row.source">
