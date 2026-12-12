@@ -39,6 +39,8 @@ class AgentHTTP(unittest.TestCase):
         file_settings = "LLM_PROVIDER=openai\nLLM_MODEL=file-model\nLLM_API_KEY="
         config.write_text(file_settings)
         del os.environ["LLM_PROVIDER"]  # setUp isolates os.environ from the machine.
+        # A bare follow-up still needs planning; an explicit menu query is resolved locally.
+        ambiguous_question = "我想看看今晚的"
         calls = []
 
         async def responses(client, url, *, headers, json):
@@ -51,16 +53,16 @@ class AgentHTTP(unittest.TestCase):
         with patch("agent_cli.__file__", str(self.path / "src" / "agent_cli.py")), \
                 patch.object(httpx.AsyncClient, "post", responses):
             with TestClient(service_app()) as self.client:
-                self.assertEqual(self.send("empty", "今晚有什么饭").json()["kind"], "offers")
+                self.assertEqual(self.send("empty", ambiguous_question).json()["kind"], "offers")
                 config.write_text(file_settings + "fake-file-key")
-                self.assertEqual(self.send("filled", "今晚有什么饭").json()["kind"], "orders")
+                self.assertEqual(self.send("filled", ambiguous_question).json()["kind"], "orders")
                 config.write_text(file_settings)
-                self.assertEqual(self.send("cleared", "今晚有什么饭").json()["kind"], "offers")
+                self.assertEqual(self.send("cleared", ambiguous_question).json()["kind"], "offers")
 
             config.write_text(file_settings + "fake-file-key")
             with patch.dict(os.environ, {"LLM_PROVIDER": "openai", "LLM_MODEL": "env-model",
                                          "LLM_API_KEY": "fake-env-key"}), TestClient(service_app()) as self.client:
-                self.assertEqual(self.send("environment", "今晚有什么饭").json()["kind"], "orders")
+                self.assertEqual(self.send("environment", ambiguous_question).json()["kind"], "orders")
 
         endpoint = "https://api.openai.com/v1/responses"
         self.assertEqual(calls, [
