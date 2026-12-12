@@ -47,7 +47,7 @@ public class DelegationTokens {
         payload.put("sub", memberId.toString());
         payload.put("communityId", communityId.toString());
         payload.put("conversationId", conversationId.toString());
-        payload.put("scope", "actor.turn offers.read orders.self.read drafts.create");
+        payload.put("scope", "actor.turn offers.read orders.self.read drafts.create posts.read");
         payload.put("iat", now);
         payload.put("nbf", now);
         payload.put("exp", now + settings.ttlSeconds());

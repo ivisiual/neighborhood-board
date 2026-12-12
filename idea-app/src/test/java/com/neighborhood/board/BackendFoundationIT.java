@@ -103,6 +103,8 @@ class BackendFoundationIT {
                 "SELECT script FROM board.flyway_schema_history WHERE version = '003'", String.class));
         assertEquals("V005__post_subtypes.sql", jdbc.queryForObject(
                 "SELECT script FROM board.flyway_schema_history WHERE success AND version = '005'", String.class));
+        assertEquals("V006__conversation_ownership.sql", jdbc.queryForObject(
+                "SELECT script FROM board.flyway_schema_history WHERE success AND version = '006'", String.class));
         for (String relation : List.of(
                 "board.community", "board.wx_identity", "board.member", "board.member_session",
                 "board.post", "board.post_photo", "board.comment", "board.meal_offer",
@@ -480,23 +482,12 @@ class BackendFoundationIT {
             List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
             assertEquals(List.of(
                     "V001__community.sql", "V002__orders.sql", "V003__administration.sql", "V004__chat.sql",
-                    "V005__post_subtypes.sql"), names);
+                    "V005__post_subtypes.sql", "V006__conversation_ownership.sql"), names);
+            for (String name : names) {
+                assertEquals(Files.readString(Path.of("../Requirement/database/migrations", name)),
+                        Files.readString(Path.of("src/main/resources/db/migration", name)), name);
+            }
         }
-        assertEquals(
-                Files.readString(Path.of("../Requirement/database/migrations/V001__community.sql")),
-                Files.readString(Path.of("src/main/resources/db/migration/V001__community.sql")));
-        assertEquals(
-                Files.readString(Path.of("../Requirement/database/migrations/V002__orders.sql")),
-                Files.readString(Path.of("src/main/resources/db/migration/V002__orders.sql")));
-        assertEquals(
-                Files.readString(Path.of("../Requirement/database/migrations/V003__administration.sql")),
-                Files.readString(Path.of("src/main/resources/db/migration/V003__administration.sql")));
-        assertEquals(
-                Files.readString(Path.of("../Requirement/database/migrations/V004__chat.sql")),
-                Files.readString(Path.of("src/main/resources/db/migration/V004__chat.sql")));
-        assertEquals(
-                Files.readString(Path.of("../Requirement/database/migrations/V005__post_subtypes.sql")),
-                Files.readString(Path.of("src/main/resources/db/migration/V005__post_subtypes.sql")));
         assertEquals(
                 Files.readString(Path.of("../Requirement/database/dev/seed.sql")),
                 Files.readString(Path.of("src/main/resources/db/dev/seed.sql")));

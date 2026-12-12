@@ -5,6 +5,8 @@ import com.neighborhood.board.feature.FeatureGate;
 import com.neighborhood.board.security.ApiException;
 import com.neighborhood.board.security.TokenHasher;
 import com.neighborhood.board.support.TcpProxy;
+import io.swagger.v3.core.util.Yaml;
+import io.swagger.v3.oas.models.OpenAPI;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -306,6 +308,10 @@ class AdminOperationsIT {
         UUID offerId = cloneOffer(3);
         Placed placed = place(offerId, "dinner", 1);
         UUID postId = jdbc().queryForObject("SELECT post_id FROM board.meal_offer WHERE id = ?", UUID.class, offerId);
+        String offerPath = "/api/v1/offers/" + offerId;
+        HttpResult visibleOffer = member("GET", offerPath, null, buyer, null);
+        assertEquals(200, visibleOffer.status);
+        assertFalse(visibleOffer.json.path("pickupNote").asText().isBlank());
         HttpResult pinned = call("POST", "/api/v1/admin/posts/" + postId + "/pin",
                 "{\"pinned\":true,\"version\":1}", opsDesk, key(), null);
         assertEquals(200, pinned.status, pinned.body);
@@ -316,6 +322,16 @@ class AdminOperationsIT {
         assertEquals(200, hidden.status, hidden.body);
         assertEquals("hidden", hidden.json.path("state").asText());
         assertFalse(hidden.json.path("pinned").asBoolean());
+        HttpResult unavailable = member("GET", offerPath, null, buyer, null);
+        assertError(unavailable, 404, "NOT_FOUND", "对象不存在、跨小区或调用人不可见。");
+        assertFalse(unavailable.json.has("pickupNote"));
+        HttpResult retained = member("GET", "/api/v1/orders/" + placed.orderId, null, buyer, null);
+        assertEquals(200, retained.status, retained.body);
+        assertEquals(visibleOffer.json.path("title"), retained.json.path("title"));
+        assertEquals(visibleOffer.json.path("pickupNote"), retained.json.path("pickupNote"));
+        HttpResult managed = call("GET", "/api/v1/admin/posts/" + postId, null, opsDesk, null, null);
+        assertEquals(200, managed.status, managed.body);
+        assertEquals(offerId.toString(), managed.json.path("offer").path("offerId").asText());
         assertError(member("POST", "/api/v1/order-drafts", draft(offerId, "dinner", 1), buyer, key()),
                 409, "TERMS_CHANGED", "请重新核对报价");
         HttpResult fulfilled = call("POST", "/api/v1/admin/orders/" + placed.orderId + "/complete",
@@ -467,12 +483,24 @@ class AdminOperationsIT {
                 "{\"version\":" + version + "}", superDesk, retryKey, null);
         assertEquals(202, replay.status, replay.body);
         assertEquals(1, count("SELECT count(*) FROM board.admin_audit WHERE object_id = ? AND action = 'knowledge.retry'", docId.toString()));
+        String retryPath = "/api/v1/admin/knowledge/" + docId + "/retry";
+        String readyVersion = "{\"version\":" + published.json.path("version").asLong() + "}";
+        assertError(call("POST", retryPath, readyVersion, viewerDesk, key(), null),
+                403, "FORBIDDEN", "缺少所需权限");
+        assertError(call("POST", retryPath, "{\"version\":" + version + "}", superDesk, key(), null),
+                409, "VERSION_CONFLICT", "版本已经变化");
+        assertError(call("POST", retryPath, readyVersion, superDesk, key(), null),
+                503, "SERVICE_UNAVAILABLE", "未配置智能体知识索引，无法重新同步。");
+        assertEquals(published.json, call("GET", "/api/v1/admin/knowledge/" + docId, null, superDesk, null, null).json);
         HttpResult withdrawn = call("POST", "/api/v1/admin/knowledge/" + docId + "/withdraw",
                 "{\"version\":" + published.json.path("version").asLong() + "}", superDesk, key(), null);
         assertEquals(200, withdrawn.status, withdrawn.body);
         assertEquals("withdrawn", withdrawn.json.path("status").asText());
         assertTrue(withdrawn.json.path("publishedVersion").isNull(), withdrawn.body);
         assertError(call("POST", "/api/v1/admin/knowledge/" + docId + "/retry",
+                "{\"version\":" + withdrawn.json.path("version").asLong() + "}", superDesk, key(), null),
+                422, "VALIDATION_ERROR", "字段、枚举、条件依赖或业务选择无效。");
+        assertError(call("POST", "/api/v1/admin/knowledge/" + docId + "/publish",
                 "{\"version\":" + withdrawn.json.path("version").asLong() + "}", superDesk, key(), null),
                 422, "VALIDATION_ERROR", "字段、枚举、条件依赖或业务选择无效。");
         assertError(call("GET", "/api/v1/admin/knowledge?limit=5", null, viewerDesk, null, null),
@@ -501,6 +529,20 @@ class AdminOperationsIT {
         assertEquals(OTHER.toString(), outsider.me.path("communityId").asText());
         assertError(call("GET", "/api/v1/admin/orders/" + placed.orderId, null, outsider, null, null),
                 404, "NOT_FOUND", "对象不存在、跨小区或调用人不可见。");
+    }
+
+    @Test
+    void everyPublicContractRouteHasARegisteredOperation() throws Exception {
+        HttpResult spec = call("GET", "/v3/api-docs/public-admin", null, new Desk(), null, null);
+        assertEquals(200, spec.status);
+        try (var input = getClass().getResourceAsStream("/openapi/public-admin.yaml")) {
+            assertNotNull(input);
+            var design = Yaml.mapper().readValue(input, OpenAPI.class);
+            design.getPaths().forEach((path, item) -> item.readOperationsMap().forEach((method, operation) -> {
+                var actual = spec.json.path("paths").path(path).path(method.toString().toLowerCase(java.util.Locale.ROOT));
+                assertEquals(operation.getOperationId(), actual.path("operationId").asText(""), method + " " + path);
+            }));
+        }
     }
 
     @Test
@@ -550,12 +592,91 @@ class AdminOperationsIT {
         assertEquals("NB_ADMIN_SESSION", spec.json.path("components").path("securitySchemes").path("AdminCookie").path("name").asText());
         assertEquals("凭据缺失、无效、过期或账号会话失效。",
                 spec.json.path("components").path("responses").path("E401").path("description").asText());
+        JsonNode schemas = spec.json.path("components").path("schemas");
+        for (String type : List.of("DictCreate", "DictEdit")) {
+            assertEquals(240, schemas.path(type).path("properties").path("reason").path("maxLength").asInt());
+            assertFalse(names(schemas.path(type).path("required")).contains("reason"));
+        }
+        for (String field : List.of("type", "code", "sortOrder")) {
+            assertTrue(schemas.path("AuditSummary").path("properties").has(field), field);
+        }
         assertFalse(spec.json.path("paths").has("/admin.html"));
         JsonNode enableOffer = operation(spec.json, "enableExistingMealOffer");
         assertTrue(enableOffer.path("security").get(0).has("MemberBearer"));
         for (String code : List.of("201", "400", "401", "403", "404", "409", "422")) {
             assertTrue(enableOffer.path("responses").has(code), code);
         }
+    }
+
+    @Test
+    @Order(11)
+    void dictionaryAuditKeepsSortReasonsAndLegacyReplay() throws Exception {
+        String collection = "/api/v1/admin/dictionaries/pickup/items";
+        String create = "{\"code\":\"ENTRY_A\",\"label\":\"A 栋门口\",\"sortOrder\":40,\"enabled\":true}";
+        for (var desk : List.of(opsDesk, viewerDesk)) {
+            assertEquals(403, call("GET", collection, null, desk, null, null).status);
+            assertEquals(403, call("POST", collection, create, desk, key(), null).status);
+        }
+        String options = "/api/v1/admin/form-options/pickup";
+        assertEquals(200, call("GET", options, null, opsDesk, null, null).status);
+        assertEquals(403, call("GET", options, null, viewerDesk, null, null).status);
+        String createKey = key();
+        HttpResult created = call("POST", collection, create, superDesk, createKey, null);
+        assertEquals(201, created.status, created.body);
+        String id = created.json.path("id").asText();
+        String item = collection + "/" + id;
+        String auditPath = "/api/v1/admin/audit?objectId=" + id + "&action=";
+
+        assertEquals(id, call("POST", collection, create, superDesk, createKey, null).json.path("id").asText());
+        String createWithReason = JSON.writeValueAsString(Map.of("code", "ENTRY_A", "label", "A 栋门口",
+                "sortOrder", 40, "enabled", true, "reason", "新增取餐点"));
+        assertEquals(409, call("POST", collection, createWithReason, superDesk, createKey, null).status);
+        String reasonCollection = collection.replace("/pickup/", "/reason/");
+        String withReasonKey = key();
+        HttpResult withReason = call("POST", reasonCollection, createWithReason, superDesk, withReasonKey, null);
+        assertEquals(201, withReason.status, withReason.body);
+        String newAuditPath = "/api/v1/admin/audit?action=dict.create&objectId=" + withReason.json.path("id").asText();
+        JsonNode withReasonAudit = call("GET", newAuditPath, null, superDesk, null, null).json.path("items").get(0);
+        assertEquals("新增取餐点", withReasonAudit.path("reason").asText());
+        assertEquals("reason", withReasonAudit.path("afterSummary").path("type").asText());
+        assertEquals(409, call("POST", collection, createWithReason, superDesk, withReasonKey, null).status);
+
+        JsonNode creation = call("GET", auditPath + "dict.create", null, superDesk, null, null).json.path("items");
+        assertEquals(1, creation.size());
+        assertEquals("新增字典项", creation.get(0).path("reason").asText());
+        assertEquals(0, creation.get(0).path("beforeSummary").size());
+        JsonNode initial = creation.get(0).path("afterSummary");
+        assertEquals("pickup", initial.path("type").asText());
+        assertEquals("ENTRY_A", initial.path("code").asText());
+        assertEquals(40, initial.path("sortOrder").asInt());
+
+        String change = "{\"label\":\"A 栋门口\",\"sortOrder\":9,\"enabled\":true,\"version\":1,\"reason\":\"按楼栋顺序展示\"}";
+        String changeKey = key();
+        for (int i = 0; i < 2; i++) {
+            assertEquals(200, call("PATCH", item, change, superDesk, changeKey, null).status);
+        }
+        assertEquals(409, call("PATCH", item, change.replace("按楼栋顺序展示", "另一个理由"), superDesk, changeKey, null).status);
+        assertEquals(409, call("PATCH", item.replace("/pickup/", "/reason/"), change, superDesk, changeKey, null).status);
+        JsonNode audit = call("GET", auditPath + "dict.update", null, superDesk, null, null).json.path("items");
+        assertEquals(1, audit.size());
+        assertEquals("按楼栋顺序展示", audit.get(0).path("reason").asText());
+        assertEquals(initial, audit.get(0).path("beforeSummary"));
+        JsonNode updated = audit.get(0).path("afterSummary");
+        assertEquals(9, updated.path("sortOrder").asInt());
+        assertEquals(2, updated.path("version").asInt());
+
+        String legacy = "{\"label\":\"A 栋门口\",\"sortOrder\":10,\"enabled\":false,\"version\":2}";
+        String legacyKey = key();
+        assertEquals(200, call("PATCH", item, legacy, superDesk, legacyKey, null).status);
+        byte[] previousHash = app.getBean(TokenHasher.class).sha256(id + "\nA 栋门口\n10\nfalse\n2");
+        byte[] storedHash = jdbc().queryForObject("SELECT request_hash FROM board.idempotency_record WHERE request_key = ?",
+                byte[].class, legacyKey);
+        assertTrue(java.util.Arrays.equals(previousHash, storedHash));
+        assertEquals(200, call("PATCH", item, legacy, superDesk, legacyKey, null).status);
+        assertEquals(409, call("PATCH", item.replace("/pickup/", "/reason/"), legacy, superDesk, legacyKey, null).status);
+        assertEquals(422, call("PATCH", item, change.replace("按楼栋顺序展示", "　 "), superDesk, key(), null).status);
+        assertEquals(422, call("POST", collection, createWithReason.replace("新增取餐点", "长".repeat(241)),
+                superDesk, key(), null).status);
     }
 
     private static void assertModerationAudit(String action, UUID objectId, String label, String reason) throws Exception {

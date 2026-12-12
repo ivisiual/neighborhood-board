@@ -78,6 +78,9 @@ public class ServiceAuthFilter extends OncePerRequestFilter {
         if ("/internal/tools/offers".equals(path) && "GET".equals(method)) {
             return "offers.read";
         }
+        if ("/internal/tools/posts".equals(path) && "GET".equals(method)) {
+            return "posts.read";
+        }
         if ("/internal/tools/my-orders".equals(path) && "GET".equals(method)) {
             return "orders.self.read";
         }

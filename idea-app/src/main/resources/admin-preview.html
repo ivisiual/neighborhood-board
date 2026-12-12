@@ -37,6 +37,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 input, select, textarea {border: 1px solid #cbd5c9; border-radius: 7px; background: white; min-width: 0; max-width: 100%; padding: 8px 10px; min-height: 38px}
 textarea {resize: vertical}
 a {color: var(--pine)}
+.vue-entry {display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px 18px; padding:11px 15px; color:var(--fg); background:#f6efd9; border-bottom:1px solid #ddce9e}
+.vue-entry a {font-weight:650; text-underline-offset:3px}
 button.primary, #login, #review, #complete, #publish, #save-account {background: var(--pine); border-color: var(--pine); color: white}
 button.primary:hover, #login:hover, #review:hover, #complete:hover, #publish:hover, #save-account:hover {background: #153c2f}
 canvas.shell-icon {width: 18px; height: 18px; display: block; flex: none}
@@ -217,6 +219,12 @@ canvas.shell-icon {width: 18px; height: 18px; display: block; flex: none}
 
 </head>
 <body>
+<nav class="vue-entry" id="vue-entry" aria-label="Vue 管理台入口" hidden>
+  <strong>Java 接口联调页</strong>
+  <a id="vue-home">打开 Vue 管理台</a>
+  <a id="vue-dictionaries">维护数据字典（超级管理员）</a>
+  <a id="vue-rules">管理社区规则与客服知识</a>
+</nav>
 
 <div id="auth-view" class="auth-view">
   <div class="auth-card">
@@ -356,6 +364,13 @@ canvas.shell-icon {width: 18px; height: 18px; display: block; flex: none}
 <details class="ops-debug" id="request-details"><summary>接口调试记录</summary><div class="debug-body"><h2>操作记录</h2><pre id="log"></pre><h2>请求记录</h2><pre id="calls"></pre></div></details>
 </main></div></div>
 <script>
+if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+  const vueUrl = new URL("http://127.0.0.1:5173/admin/");
+  document.getElementById("vue-home").href = vueUrl.href;
+  document.getElementById("vue-dictionaries").href = new URL("dictionaries", vueUrl).href;
+  document.getElementById("vue-rules").href = new URL("rules", vueUrl).href;
+  document.getElementById("vue-entry").hidden = false;
+}
 let sessionEpoch = 0;
 let csrfToken = "";
 let role = "";

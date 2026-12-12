@@ -173,6 +173,61 @@ paths:
         '403':
           $ref: '#/components/responses/E403'
       description: 每次按受托成员、小区与当前资格查询可订餐食；消息重试可能读到新的余量、条款，或已下架的餐食从列表消失。
+  /internal/tools/posts:
+    get:
+      operationId: agentListVisiblePosts
+      summary: 分页读取受托住户所在小区的可见帖子
+      description: 按发布时间及帖子 ID 降序返回。每页重新检查服务令牌、受托成员资格和小区。历史包含已关闭和已截止的可见帖。两种模式均排除隐藏和未来发布的帖子。
+      tags: [Java 工具]
+      x-stage: I01
+      x-owner: java
+      security:
+      - ServiceBearer: []
+        ActorDelegation: []
+      x-required-scope: posts.read
+      servers:
+      - url: http://backend:8080
+      parameters:
+      - name: mode
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [current, history]
+        description: current 限仍开放且未截止的帖子，history 查询仍能打开详情的历史帖子。
+      - name: sinceDate
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: 按亚洲上海时区从此日零时起筛选发布时间，含当天。
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 本小区可见帖子，末页 nextCursor 为 null。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResidentPostEvidencePage'
+              example:
+                items:
+                - postId: 00000000-0000-4000-8000-000000000911
+                  title: 闲置塑料杯可转让
+                  body: 有一包闲置塑料杯可转让，可以在原帖留言。
+                  category: idle
+                  state: open
+                  createdAt: '2026-12-05T09:00:00+08:00'
+                  serviceDate: null
+                  cutoffAt: null
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
   /internal/tools/my-orders:
     get:
       operationId: agentListMyOrders
@@ -682,6 +737,29 @@ components:
       - cutoffAt
       - termsVersion
       - pickupNote
+    ResidentPostEvidence:
+      type: object
+      additionalProperties: false
+      required: [postId, title, body, category, state, createdAt, serviceDate, cutoffAt]
+      properties:
+        postId: {type: string, format: uuid}
+        title: {type: string, minLength: 1, maxLength: 100}
+        body: {type: string, maxLength: 1200}
+        category: {type: string, enum: [idle, meal, sams]}
+        state: {type: string, enum: [open, closed]}
+        createdAt: {type: string, format: date-time}
+        serviceDate: {type: string, format: date, nullable: true}
+        cutoffAt: {type: string, format: date-time, nullable: true}
+    ResidentPostEvidencePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResidentPostEvidence'
+        nextCursor: {type: string, minLength: 1, maxLength: 1024, nullable: true}
     OfferPage:
       type: object
       additionalProperties: false
@@ -1007,6 +1085,25 @@ components:
       - kind
       - text
       - citations
+    PostReference:
+      type: object
+      additionalProperties: false
+      required: [postId, title, createdAt, quote]
+      properties:
+        postId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        createdAt:
+          type: string
+          format: date-time
+        quote:
+          type: string
+          minLength: 1
+          maxLength: 500
     ReplyText:
       type: object
       additionalProperties: false
@@ -1029,6 +1126,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Citation'
+        postReferences:
+          type: array
+          maxItems: 3
+          description: 本轮找到的住户可见原帖，打开时按当前权限重新读取。
+          items:
+            $ref: '#/components/schemas/PostReference'
       required:
       - conversationId
       - messageId

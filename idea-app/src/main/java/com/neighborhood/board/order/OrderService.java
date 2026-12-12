@@ -23,6 +23,8 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
@@ -136,6 +138,7 @@ public class OrderService {
         return page(member, "seller", null, parseUuid(offerId), status, cursor, limit);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OrderDetailResponse detail(UUID memberId, UUID orderId) {
         MemberRow member = requireApproved(memberId);
         OrderRow order = orders.findVisibleOrder(member.communityId(), orderId, member.memberId())

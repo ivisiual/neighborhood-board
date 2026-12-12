@@ -383,7 +383,7 @@ public class OrderRepository {
                 SELECT to_status, created_at, member_actor_id, admin_actor_id
                   FROM board.order_action
                  WHERE community_id = :communityId AND order_id = :orderId
-                 ORDER BY created_at, id
+                 ORDER BY created_at, CASE WHEN to_status = 'SUBMITTED' THEN 0 ELSE 1 END, id
                 """, params, (rs, row) -> new OrderHistoryItemRow(
                 rs.getString("to_status"),
                 shanghai(rs.getObject("created_at", OffsetDateTime.class)),

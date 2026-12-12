@@ -2003,6 +2003,7 @@ paths:
             example:
               code: OFF_TOPIC
               label: 与社区无关
+              reason: 供运营处置偏离主题的内容时选择
               sortOrder: 10
               enabled: true
       responses:
@@ -2223,6 +2224,7 @@ paths:
     patch:
       operationId: editKnowledge
       summary: 保存新版知识内容
+      description: 仅未提交索引的草稿可原位编辑。已提交过索引的内容即使失败，编辑后也使用新内容版本。
       tags:
       - 客服知识
       x-stage: B03
@@ -2272,7 +2274,7 @@ paths:
       security:
       - AdminCookie: []
         CsrfHeader: []
-      description: 索引完成后激活新版本；失败保留上次可用版本。
+      description: 索引完成后激活新版本。失败保留上次可用版本。已撤回的就绪版本不可直接重发，返回 422。编辑生成新草稿后可发布。
       x-roles:
       - super
       - ops
@@ -2307,7 +2309,7 @@ paths:
   /api/v1/admin/knowledge/{id}/retry:
     post:
       operationId: retryKnowledge
-      summary: 重试失败的索引任务
+      summary: 重试失败任务或重新同步已发布的规则
       tags:
       - 客服知识
       x-stage: B03
@@ -2315,7 +2317,7 @@ paths:
       security:
       - AdminCookie: []
         CsrfHeader: []
-      description: 仅当前失败的待发布版本可重试。
+      description: 重试当前失败的待发布版本，或将最新内容与当前发布版本一致的已就绪规则重新同步到智能体。重新同步保留现有版本号，远程索引未配置或暂不可用时返回 503。
       x-roles:
       - super
       - ops
@@ -2347,6 +2349,8 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+        '503':
+          $ref: '#/components/responses/E503'
   /api/v1/admin/knowledge/{id}/withdraw:
     post:
       operationId: withdrawKnowledge
@@ -2814,6 +2818,16 @@ components:
           maxLength: 48
         enabled:
           type: boolean
+        type:
+          type: string
+          enum: [reason, pickup]
+        code:
+          type: string
+          maxLength: 64
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
         role:
           type: string
           enum:
@@ -3159,6 +3173,13 @@ components:
           minimum: 0
         enabled:
           type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 240
+          pattern: '\S'
+          nullable: true
+          description: 操作原因。旧客户端可省略，审计会注明新增或编辑字典项。
       required:
       - code
       - label
@@ -3182,6 +3203,13 @@ components:
           type: integer
           format: int64
           minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 240
+          pattern: '\S'
+          nullable: true
+          description: 操作原因。旧客户端可省略，审计会注明新增或编辑字典项。
       required:
       - label
       - sortOrder
@@ -4781,6 +4809,25 @@ components:
       - kind
       - text
       - citations
+    PostReference:
+      type: object
+      additionalProperties: false
+      required: [postId, title, createdAt, quote]
+      properties:
+        postId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        createdAt:
+          type: string
+          format: date-time
+        quote:
+          type: string
+          minLength: 1
+          maxLength: 500
     ReplyText:
       type: object
       additionalProperties: false
@@ -4803,6 +4850,12 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Citation'
+        postReferences:
+          type: array
+          maxItems: 3
+          description: 本轮找到的住户可见原帖，打开时按当前权限重新读取。
+          items:
+            $ref: '#/components/schemas/PostReference'
       required:
       - conversationId
       - messageId

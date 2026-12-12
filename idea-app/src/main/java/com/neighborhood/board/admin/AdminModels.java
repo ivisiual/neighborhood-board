@@ -112,11 +112,13 @@ public final class AdminModels {
 
     public record DictCreate(@NotBlank @Size(max = 64) @Pattern(regexp = "^[A-Z][A-Z0-9_]{0,63}$") String code,
                              @NotBlank @Size(max = 80) String label, @NotNull @Min(0) Integer sortOrder,
-                             @NotNull Boolean enabled) {
+                             @NotNull Boolean enabled,
+                             @Size(max = 240) @Pattern(regexp = "(?Us).*\\S.*") String reason) {
     }
 
     public record DictEdit(@NotBlank @Size(max = 80) String label, @NotNull @Min(0) Integer sortOrder,
-                           @NotNull Boolean enabled, @NotNull @Min(1) Long version) {
+                           @NotNull Boolean enabled, @NotNull @Min(1) Long version,
+                           @Size(max = 240) @Pattern(regexp = "(?Us).*\\S.*") String reason) {
     }
 
     public record KnowledgeSection(@NotBlank @Size(max = 160) String section, @NotBlank @Size(max = 6000) String text) {

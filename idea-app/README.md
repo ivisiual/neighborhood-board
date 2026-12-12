@@ -73,6 +73,14 @@ Java 启动环境需要以下三个值。本机 IDEA 的 BoardApplication 从 Gi
 
 微信换码调用官方 HTTPS 接口，缺少配置时登录返回 503。本地完整验收在 test 配置下使用一次性 code 替身。[微信登录服务端文档](https://developers.weixin.qq.com/miniprogram/dev/server/API/user-login/api_code2session.html)
 
+## 住户图片与留言详情
+
+已审核住户通过 `POST /api/v1/photos` 上传单个名为 `file` 的 multipart 文件，并携带 `Idempotency-Key`。返回 `201 {"photoId":"…"}`。后端按文件实际内容读取 JPEG、PNG 或 WebP，单张最多 8 MiB、2400 万像素且最长边不超过 16384 像素。上传内容不同须换用新键。原件和长边最多 320 像素的 JPEG 缩略图保存在 Java 私有目录；可用 `PHOTO_STORAGE_ROOT` 指定。默认目录为 `~/.neighborhood-board/private-photos`，应与数据库一同备份。
+
+`GET /api/v1/photos/{id}` 默认返回缩略图，`?variant=original` 返回原文件。未绑定图片仅上传者在 24 小时内能读，发布绑定后按小区及原帖可见性读取。图片响应禁止客户端缓存。Java 后台定期分批清理到期未绑定的文件。上传、绑定和图片读取均需使用同一小区的有效住户身份。
+
+`GET /api/v1/comments/{id}` 在留言和所属帖子可见时返回上下文。留言者和帖主可见 `privateAuthor` 的昵称以及该留言自行填写的楼栋、房号，其他住户响应中省略此字段。历史私密留言仅对原有范围开放；隐藏留言、已下架帖子及跨区资源返回 404。本机验收可在此目录运行 `./mvnw -Dit.test=ResidentMediaIT verify`，测试会创建隔离的 PostgreSQL 与图片目录。
+
 ## 查询示例
 
 健康检查：

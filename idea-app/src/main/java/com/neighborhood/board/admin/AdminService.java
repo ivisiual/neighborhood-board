@@ -72,6 +72,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -292,6 +294,7 @@ public class AdminService {
         return new OrderPageResponse(rows.stream().map(AdminService::order).toList(), next);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OrderDetailResponse order(AdminPrincipal principal, UUID orderId) {
         AdminPrincipal actor = AdminAccess.require(principal, "orders.read");
         OrderRow order = orders.findInCommunity(actor.communityId(), orderId).orElseThrow(ApiException::notFound);
@@ -526,7 +529,8 @@ public class AdminService {
         AdminPrincipal actor = AdminAccess.require(principal, "dictionaries.write");
         requireDict(type);
         UUID id = UUID.randomUUID();
-        byte[] hash = hasher.sha256(type + "\n" + body.code() + "\n" + body.label() + "\n" + body.sortOrder() + "\n" + body.enabled());
+        String payload = type + "\n" + body.code() + "\n" + body.label() + "\n" + body.sortOrder() + "\n" + body.enabled();
+        byte[] hash = dictHash(type, payload, body.reason());
         return retry(() -> {
             Optional<UUID> replay = claim(actor, "dict-create", requestKey, hash, id);
             if (replay.isPresent()) {
@@ -539,20 +543,23 @@ public class AdminService {
             } catch (DataIntegrityViolationException ex) {
                 throw ApiException.validation();
             }
-            audit(actor, "dict.create", "dictionary", id.toString(), requestKey, body.label(), at,
-                    map(),
-                    map("label", body.label(), "enabled", body.enabled(), "version", 1L));
-            return dict(admins.lockDict(actor.communityId(), type, id).orElseThrow());
+            DictRow created = admins.lockDict(actor.communityId(), type, id).orElseThrow();
+            audit(actor, "dict.create", "dictionary", id.toString(), requestKey,
+                    body.reason() == null ? "新增字典项" : body.reason(), at, map(), dictSummary(type, created));
+            return dict(created);
         });
     }
 
     public DictionaryItem updateDict(AdminPrincipal principal, String type, UUID id, DictEdit body, String requestKey) {
         AdminPrincipal actor = AdminAccess.require(principal, "dictionaries.write");
         requireDict(type);
-        byte[] hash = hasher.sha256(id + "\n" + body.label() + "\n" + body.sortOrder() + "\n" + body.enabled() + "\n" + body.version());
+        String payload = id + "\n" + body.label() + "\n" + body.sortOrder() + "\n" + body.enabled() + "\n" + body.version();
+        byte[] hash = dictHash(type, payload, body.reason());
         return retry(() -> {
             if (claim(actor, "dict-update", requestKey, hash, id).isPresent()) {
-                return dict(admins.lockDict(actor.communityId(), type, id).orElseThrow(ApiException::notFound));
+                // Old clients omit the reason; their stored hash predates the type binding.
+                return dict(admins.lockDict(actor.communityId(), type, id).orElseThrow(() ->
+                        ApiException.conflict("IDEMPOTENCY_CONFLICT", "同一键已用于其他请求")));
             }
             DictRow current = admins.lockDict(actor.communityId(), type, id).orElseThrow(ApiException::notFound);
             if (current.version() != body.version()) {
@@ -564,9 +571,8 @@ public class AdminService {
                 throw ApiException.conflict("VERSION_CONFLICT", "版本已经变化");
             }
             DictRow updated = admins.lockDict(actor.communityId(), type, id).orElseThrow();
-            audit(actor, "dict.update", "dictionary", id.toString(), requestKey, body.label(), at,
-                    map("label", current.label(), "enabled", current.enabled(), "version", current.version()),
-                    map("label", updated.label(), "enabled", updated.enabled(), "version", updated.version()));
+            audit(actor, "dict.update", "dictionary", id.toString(), requestKey,
+                    body.reason() == null ? "编辑字典项" : body.reason(), at, dictSummary(type, current), dictSummary(type, updated));
             return dict(updated);
         });
     }
@@ -643,7 +649,9 @@ public class AdminService {
             VersionRow latest = admins.latestVersion(actor.communityId(), docId).orElseThrow(ApiException::notFound);
             OffsetDateTime at = now();
             int contentVersion = latest.version();
-            boolean replace = "draft".equals(latest.indexState()) || "failed".equals(latest.indexState());
+            // A failed acknowledgement can follow a successful remote write.
+            // Retry keeps its version, but a content edit needs a new Agent digest key.
+            boolean replace = "draft".equals(latest.indexState());
             if (!replace) {
                 contentVersion = latest.version() + 1;
             }
@@ -814,12 +822,20 @@ public class AdminService {
                 throw ApiException.conflict("VERSION_CONFLICT", "版本已经变化");
             }
             VersionRow latest = admins.latestVersion(actor.communityId(), docId).orElseThrow(ApiException::notFound);
-            if (retryOnly && (doc.withdrawnAt() != null || !"failed".equals(latest.indexState()))) {
+            // An Agent withdrawal is final for this content version, including in local mode.
+            if (doc.withdrawnAt() != null && "ready".equals(latest.indexState())) {
                 throw ApiException.validation();
             }
-            if (!retryOnly && "ready".equals(latest.indexState())
-                    && latest.version() == (doc.publishedVersion() == null ? -1 : doc.publishedVersion())) {
+            boolean currentReady = "ready".equals(latest.indexState()) && doc.publishedVersion() != null
+                    && latest.version() == doc.publishedVersion() && doc.withdrawnAt() == null;
+            if (currentReady && !retryOnly) {
                 return knowledge(actor.communityId(), docId);
+            }
+            if (retryOnly && !currentReady && (doc.withdrawnAt() != null || !"failed".equals(latest.indexState()))) {
+                throw ApiException.validation();
+            }
+            if (currentReady && !indexer.remoteConfigured()) {
+                throw ApiException.status(503, "SERVICE_UNAVAILABLE", "未配置智能体知识索引，无法重新同步。");
             }
             OffsetDateTime at = now();
             String auditAction = "knowledge-retry".equals(operation) ? "knowledge.retry" : "knowledge.publish";
@@ -829,6 +845,16 @@ public class AdminService {
                         .map(row -> new KnowledgeSection(row.section(), row.text()))
                         .toList();
                 failed = !indexer.ensureIndexed(actor.communityId(), docId, latest.version(), latest.title(), sections);
+            }
+            if (currentReady) {
+                if (failed) {
+                    throw ApiException.status(503, "SERVICE_UNAVAILABLE", "知识索引同步失败，已发布版本保持不变，请稍后重试。");
+                }
+                Map<String, Object> unchanged = map("state", latest.indexState(), "version", doc.version(),
+                        "publishedVersion", doc.publishedVersion());
+                audit(actor, auditAction, "knowledge", docId.toString(), requestKey, "重新同步已发布知识索引", at,
+                        unchanged, unchanged);
+                return knowledge(actor.communityId(), docId);
             }
             if (failed) {
                 admins.markIndex(actor.communityId(), docId, latest.version(), "failed", at);
@@ -1165,6 +1191,17 @@ public class AdminService {
         }
         String combined = label + "：" + note;
         return combined.length() <= 240 ? combined : combined.substring(0, 240);
+    }
+
+    private byte[] dictHash(String type, String payload, String reason) {
+        // Keep the exact digest used by clients that predate audit reasons.
+        if (reason == null) return hasher.sha256(payload);
+        return hasher.sha256(json.writeValueAsString(List.of(type, payload, reason)));
+    }
+
+    private static Map<String, Object> dictSummary(String type, DictRow row) {
+        return map("type", type, "code", row.code(), "label", row.label(), "sortOrder", row.sortOrder(),
+                "enabled", row.enabled(), "version", row.version());
     }
 
     private static String dictSort(DictRow row) {

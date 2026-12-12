@@ -450,6 +450,9 @@ class IntelligentServiceIT {
                         + published.json.path("version").asLong() + "}",
                 desk, key(), null);
         assertEquals(200, edited.status, edited.body);
+        assertError(call("POST", "/api/v1/admin/knowledge/" + docId + "/retry",
+                        "{\"version\":" + edited.json.path("version").asLong() + "}", desk, key(), null),
+                422, "VALIDATION_ERROR", "字段、枚举、条件依赖或业务选择无效。");
         HttpResult failed = call("POST", "/api/v1/admin/knowledge/" + docId + "/publish",
                 "{\"version\":" + edited.json.path("version").asLong() + "}",
                 desk, key(), java.util.Map.of("X-Knowledge-Index", "fail"));
@@ -474,8 +477,51 @@ class IntelligentServiceIT {
         UUID firstKey = FaqIds.businessKey(COMMUNITY, BUYER, conversationId, ruleMessage);
         assertEquals(1, count("SELECT count(*) FROM board.business_event WHERE business_key = ? AND name = 'faq_answered'", firstKey));
         assertEquals(0, count("SELECT count(*) FROM board.business_event WHERE business_key = ? AND name = 'faq_unanswered'", firstKey));
+        // A failed response may hide a completed remote write. Edits must use a fresh version.
+        HttpResult replacement = call("PATCH", "/api/v1/admin/knowledge/" + docId,
+                "{\"title\":\"取餐与公共交接\",\"sections\":[{\"section\":\"取餐地点\",\"text\":\"在新交接点取餐。\"}],\"version\":"
+                        + withdrawn.json.path("version").asLong() + "}", desk, key(), null);
+        assertEquals(200, replacement.status, replacement.body);
+        HttpResult restored = call("POST", "/api/v1/admin/knowledge/" + docId + "/publish",
+                "{\"version\":" + replacement.json.path("version").asLong() + "}", desk, key(), null);
+        assertEquals(3, restored.json.path("publishedVersion").asInt(), restored.body);
+        assertEquals(1, count("SELECT count(*) FROM board.knowledge_version WHERE doc_id=? AND version=2 AND index_state='failed'", docId));
+        assertEquals(200, call("POST", "/api/v1/admin/knowledge/" + docId + "/withdraw",
+                "{\"version\":" + restored.json.path("version").asLong() + "}", desk, key(), null).status);
         evidence.put("buyerRateAfterRules", rate(BUYER));
         saveEvidence();
+    }
+
+    @Test
+    @Order(6)
+    void withdrawnContentRequiresANewVersionBeforePublishingAgain() throws Exception {
+        Desk desk = login("demo-super");
+        String base = "/api/v1/admin/knowledge";
+        HttpResult created = call("POST", base,
+                "{\"title\":\"门禁卡办理\",\"sections\":[{\"section\":\"办理处\",\"text\":\"在东门登记。\"}]}",
+                desk, key(), null);
+        assertEquals(201, created.status, created.body);
+        String doc = base + "/" + created.json.path("docId").asText();
+        HttpResult published = call("POST", doc + "/publish", "{\"version\":1}", desk, key(), null);
+        assertEquals(1, published.json.path("publishedVersion").asInt(), published.body);
+        HttpResult withdrawn = call("POST", doc + "/withdraw",
+                "{\"version\":" + published.json.path("version").asLong() + "}", desk, key(), null);
+        assertEquals(200, withdrawn.status, withdrawn.body);
+        long version = withdrawn.json.path("version").asLong();
+        HttpResult rejected = call("POST", doc + "/publish", "{\"version\":" + version + "}", desk, key(), null);
+        assertEquals(422, rejected.status, rejected.body);
+        HttpResult next = call("PATCH", doc,
+                "{\"title\":\"门禁卡办理\",\"sections\":[{\"section\":\"办理处\",\"text\":\"在西门登记。\"}],\"version\":"
+                        + version + "}", desk, key(), null);
+        assertEquals(200, next.status, next.body);
+        HttpResult republished = call("POST", doc + "/publish",
+                "{\"version\":" + next.json.path("version").asLong() + "}", desk, key(), null);
+        assertEquals(2, republished.json.path("publishedVersion").asInt(), republished.body);
+        String rules = "/api/v1/knowledge/" + created.json.path("docId").asText() + "/versions/";
+        assertEquals(404, exchange("GET", rules + "1", null, buyer, null, null, null).status);
+        assertEquals(200, exchange("GET", rules + "2", null, buyer, null, null, null).status);
+        assertEquals(200, call("POST", doc + "/withdraw",
+                "{\"version\":" + republished.json.path("version").asLong() + "}", desk, key(), null).status);
     }
 
     @Test
@@ -649,6 +695,126 @@ class IntelligentServiceIT {
             python.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         }
         python = null;
+    }
+
+    @Test
+    @Order(10)
+    void visiblePostFeedUsesResidentScopePublicationTimeAndBoundCursors() throws Exception {
+        String route = "/internal/tools/posts";
+        String recent = route + "?mode=history&sinceDate=" + day.minusDays(9);
+        UUID conversation = UUID.randomUUID();
+        String resident = tokens().issue(BUYER, COMMUNITY, conversation);
+        UUID otherMember = id(105);
+        String visitor = tokens().issue(otherMember, id(2), conversation);
+        assertEquals(401, exchange("GET", recent, null, null, null, null, null).status);
+        assertEquals(401, tool("GET", recent, null, null, null).status);
+        // Narrow the issued token to the previous set of scopes using the integration test signing key.
+        ObjectNode narrow = (ObjectNode) JSON.readTree(Base64.getUrlDecoder().decode(resident.split("\\.")[1]));
+        narrow.put("scope", "actor.turn offers.read");
+        assertEquals(403, tool("GET", recent, null, null, sign(narrow)).status);
+        assertEquals(403, tool("GET", recent, null, null, tokens().issue(BUYER, id(2), conversation)).status);
+        assertEquals(403, tool("GET", recent, null, null, tokens().issue(PENDING, COMMUNITY, conversation)).status);
+        assertError(tool("GET", route, null, null, resident), 400, "INVALID_REQUEST", "请求格式、筛选区间或游标无效。");
+        assertEquals(400, tool("GET", route + "?mode=other", null, null, resident).status);
+        assertEquals(400, tool("GET", recent + "&limit=101", null, null, resident).status);
+        assertEquals(400, tool("GET", recent + "&cursor=malformed", null, null, resident).status);
+
+        var start = day.minusDays(9).atStartOfDay(SHANGHAI).toOffsetDateTime();
+        UUID current = fixturePost(COMMUNITY, BUYER, "open", start, null);
+        UUID closed = fixturePost(COMMUNITY, BUYER, "closed", start, null);
+        UUID expired = fixturePost(COMMUNITY, BUYER, "open", start, start.plusDays(1));
+        UUID hidden = fixturePost(COMMUNITY, BUYER, "hidden", start, null);
+        UUID tooOld = fixturePost(COMMUNITY, BUYER, "open", start.minusNanos(1000), null);
+        UUID future = fixturePost(COMMUNITY, BUYER, "open", day.plusDays(1).atStartOfDay(SHANGHAI).toOffsetDateTime(), null);
+        UUID foreign = fixturePost(id(2), otherMember, "open", start, null);
+
+        HttpResult first = tool("GET", recent + "&limit=1", null, null, resident);
+        assertEquals(200, first.status, first.body);
+        String cursor = first.json.path("nextCursor").asText();
+        assertFalse(cursor.isBlank());
+        assertEquals(400, tool("GET", recent + "&limit=1&cursor=" + cursor, null, null, visitor).status);
+        assertEquals(400, tool("GET", recent.replace("history", "current") + "&cursor=" + cursor, null, null, resident).status);
+
+        var history = postIds(recent + "&limit=2", resident);
+        assertTrue(history.containsAll(List.of(current, closed, expired)));
+        assertTrue(java.util.Collections.disjoint(history, List.of(hidden, foreign, tooOld, future)));
+        var available = postIds(recent.replace("history", "current"), resident);
+        assertTrue(available.contains(current));
+        assertTrue(java.util.Collections.disjoint(available, List.of(closed, expired, hidden, foreign, tooOld, future)));
+        var other = postIds(recent, visitor);
+        assertTrue(other.contains(foreign));
+        assertTrue(java.util.Collections.disjoint(other, List.of(current, closed, expired, hidden, tooOld, future)));
+    }
+
+    @Test
+    @Order(11)
+    void adminCanRestorePublishedRuleAfterAgentLosesItsIndex() throws Exception {
+        startPython(false);
+        awaitPython();
+        Desk desk = login("demo-super");
+        HttpResult created = call("POST", "/api/v1/admin/knowledge",
+                "{\"title\":\"取餐与公共交接\",\"sections\":[{\"section\":\"取餐地点\",\"text\":\"请在北门公共交接点取餐。\"}]}",
+                desk, key(), null);
+        assertEquals(201, created.status, created.body);
+        String id = created.json.path("docId").asText();
+        String path = "/api/v1/admin/knowledge/" + id;
+        HttpResult published = call("POST", path + "/publish", "{\"version\":1}", desk, key(), null);
+        assertEquals(202, published.status, published.body);
+        assertEquals("ready", published.json.path("indexStatus").asText());
+        assertEquals(1, published.json.path("publishedVersion").asInt());
+        String body = "{\"version\":" + published.json.path("version").asLong() + "}";
+        String requestKey = key();
+        stopPython();
+        assertError(call("POST", path + "/retry", body, desk, requestKey, null),
+                503, "SERVICE_UNAVAILABLE", "知识索引同步失败，已发布版本保持不变，请稍后重试。");
+        assertEquals(published.json, call("GET", path, null, desk, null, null).json);
+
+        // Restart with an empty Agent data directory while keeping Java and PostgreSQL running.
+        startPython(false);
+        awaitPython();
+        String resident = insertSession(VISITOR, "member-reindex-" + UUID.randomUUID());
+        HttpResult missing = chat(resident, chatBody(null, UUID.randomUUID(), "怎么取餐"));
+        assertEquals("fallback", missing.json.path("kind").asText(), missing.body);
+        HttpResult synced = call("POST", path + "/retry", body, desk, requestKey, null);
+        assertEquals(202, synced.status, synced.body);
+        assertEquals(published.json, synced.json);
+        HttpResult replay = call("POST", path + "/retry", body, desk, requestKey,
+                java.util.Map.of("X-Knowledge-Index", "fail"));
+        assertEquals(202, replay.status, replay.body);
+        assertEquals(published.json, replay.json);
+        assertEquals(1, count("SELECT count(*) FROM board.admin_audit WHERE object_id = ? AND action = 'knowledge.retry'", id));
+        HttpResult restored = chat(resident, chatBody(null, UUID.randomUUID(), "怎么取餐"));
+        assertEquals("sources", restored.json.path("kind").asText(), restored.body);
+        JsonNode citation = restored.json.path("citations").get(0);
+        assertEquals(id, citation.path("docId").asText());
+        assertEquals(1, citation.path("version").asInt());
+        assertTrue(citation.path("quote").asText().contains("北门"), restored.body);
+    }
+
+    private static UUID fixturePost(UUID community, UUID owner, String state, java.time.OffsetDateTime created,
+                                    java.time.OffsetDateTime cutoff) {
+        UUID post = UUID.randomUUID();
+        jdbc().update("""
+                INSERT INTO board.post(id,community_id,owner_id,category,title,body,state,created_at,cutoff_at,request_key)
+                VALUES(?,?,?,'idle','住户证据测试','公开的帖子文本',?,?,?,?)
+                """, post, community, owner, state, created, cutoff, post.toString());
+        return post;
+    }
+
+    private static java.util.Set<UUID> postIds(String route, String token) throws Exception {
+        var ids = new java.util.HashSet<UUID>();
+        String cursor = null;
+        do {
+            HttpResult response = tool("GET", route + (cursor == null ? "" : "&cursor=" + cursor), null, null, token);
+            assertEquals(200, response.status, response.body);
+            for (JsonNode item : response.json.path("items")) {
+                assertEquals(java.util.Set.of("postId", "title", "body", "category", "state", "createdAt", "serviceDate",
+                        "cutoffAt"), item.propertyNames());
+                assertTrue(ids.add(UUID.fromString(item.path("postId").asText())), "duplicate post across pages");
+            }
+            cursor = response.json.path("nextCursor").asString(null);
+        } while (cursor != null);
+        return ids;
     }
 
     private static ObjectNode claims(String scope, List<String> audience, int ttlSeconds) {

@@ -196,8 +196,17 @@ class OrderTransactionIT {
         assertEquals(1, actions(orderId, "CANCELLED"));
         assertEquals(1, events("order_cancelled", orderId));
         assertEquals(0, events("order_completed", orderId));
+        // UUID order deliberately disagrees with business order at the same timestamp.
+        jdbc().update("""
+                UPDATE board.order_action SET created_at = '2026-12-02 07:30:00+08',
+                       id = CASE WHEN to_status = 'SUBMITTED' THEN 'ffffffff-ffff-4fff-8fff-fffffffffff1'::uuid
+                                 ELSE '00000000-0000-4000-8000-000000009990'::uuid END
+                 WHERE order_id = ?
+                """, orderId);
         HttpResult after = exchange("GET", "/api/v1/orders/" + orderId, null, buyer, null);
         assertEquals(2, after.json.path("history").size());
+        assertEquals("SUBMITTED", after.json.at("/history/0/status").asText());
+        assertEquals("CANCELLED", after.json.at("/history/1/status").asText());
         JsonNode cancelledItem = history(after.json.path("history"), "CANCELLED");
         assertEquals("buyer", cancelledItem.path("actorKind").asText());
         assertError(complete(seller, orderId, key()), 409, "ALREADY_FINAL", "该订单已有终态");
