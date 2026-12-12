@@ -108,6 +108,7 @@ public final class B01ContractCustomizer implements OpenApiCustomizer {
                 .responses(new ApiResponses()
                         .addApiResponse("200", json("返回当前结果。", ref("Session")))
                         .addApiResponse("400", error("请求格式、筛选区间或游标无效。"))
+                        .addApiResponse("403", error("仅允许本机直连。"))
                         .addApiResponse("404", error("对象不存在、跨小区或调用人不可见。"))
                         .addApiResponse("422", error("字段、枚举、条件依赖或业务选择无效。")));
         return new PathItem().post(operation);

@@ -5,6 +5,7 @@ import com.neighborhood.board.admin.AdminRepository;
 import com.neighborhood.board.chat.AgentSettings;
 import com.neighborhood.board.chat.DelegationTokens;
 import com.neighborhood.board.community.MemberRepository;
+import com.neighborhood.board.community.PhoneDemo;
 import com.neighborhood.board.community.SessionRepository;
 import com.neighborhood.board.security.MemberAuthFilter;
 import com.neighborhood.board.security.ServiceAuthFilter;
@@ -26,8 +27,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http, SessionRepository sessions, AdminRepository admins,
                                  TokenHasher hasher, Clock clock, AgentSettings agent, DelegationTokens tokens,
-                                 MemberRepository membersRepo) throws Exception {
-        MemberAuthFilter members = new MemberAuthFilter(sessions, hasher, clock);
+                                 MemberRepository membersRepo, PhoneDemo demo) throws Exception {
+        MemberAuthFilter members = new MemberAuthFilter(sessions, hasher, clock, demo);
         AdminAuthFilter admin = new AdminAuthFilter(admins, hasher, clock);
         ServiceAuthFilter internal = new ServiceAuthFilter(agent, tokens, membersRepo);
         return http
@@ -38,7 +39,7 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/actuator/health/readiness", "/actuator/health/liveness").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/sessions", "/api/v1/auth/wechat").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/dev/sessions", "/api/v1/auth/wechat", "/api/v1/auth/phone").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/admin/csrf").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/admin/session").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**", "/webjars/**").permitAll()

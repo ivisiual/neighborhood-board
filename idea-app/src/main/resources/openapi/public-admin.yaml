@@ -65,7 +65,7 @@ paths:
       x-stage: B01
       x-owner: java
       security: []
-      description: 只在 dev/test profile 注册，使用隔离测试库。生产不注册路由。revoked 对应既有已撤权成员，测试还须在发令牌后撤权并复查。
+      description: 只在 dev/test profile 注册，仅限回环地址直连且不得带转发头，使用隔离测试库。生产不注册路由。revoked 对应既有已撤权成员，测试还须在发令牌后撤权并复查。
       requestBody:
         required: true
         content:
@@ -87,6 +87,8 @@ paths:
                 expiresAt: '2026-12-03T17:30:00+08:00'
         '400':
           $ref: '#/components/responses/E400'
+        '403':
+          $ref: '#/components/responses/E403'
         '404':
           $ref: '#/components/responses/E404'
         '422':
@@ -124,6 +126,93 @@ paths:
           $ref: '#/components/responses/E429'
         '503':
           $ref: '#/components/responses/E503'
+  /api/v1/auth/phone:
+    post:
+      operationId: loginByPhone
+      summary: 使用已配置的手机号和密码登录
+      tags:
+      - 住户会话
+      x-stage: WX
+      x-owner: java
+      security: []
+      description: 仅匹配已关联身份及小区成员，不创建身份或成员。登录后通过 /api/v1/me 获取实际状态。账号、密码或小区不匹配统一 401。每 60 秒每手机号最多 8 次，每来源地址最多 60 次。独立手机号密钥未配置时返回 503，可使用微信登录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhoneLogin'
+      responses:
+        '200':
+          description: 返回与微信登录相同的住户会话。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '422':
+          $ref: '#/components/responses/E422'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
+  /api/v1/auth/logout:
+    post:
+      operationId: logoutMember
+      summary: 注销当前住户会话
+      tags:
+      - 住户会话
+      x-stage: WX
+      x-owner: java
+      security:
+      - MemberBearer: []
+      description: 允许尚未申请入区的微信用户退出。仅本次 Bearer 失效，其他会话保留。
+      responses:
+        '204':
+          description: 当前令牌已注销，响应无正文。
+        '401':
+          $ref: '#/components/responses/E401'
+  /api/v1/auth/password:
+    post:
+      operationId: changePhonePassword
+      summary: 用手机号会话修改登录密码
+      tags:
+      - 住户会话
+      x-stage: WX
+      x-owner: java
+      security:
+      - MemberBearer: []
+      description: 需要手机号登录。当前密码不正确返回 422 CURRENT_PASSWORD_INVALID，新旧相同或格式无效返回 422 VALIDATION_ERROR。每身份每 60 秒最多校验 8 次当前密码。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhonePasswordChange'
+      responses:
+        '204':
+          description: 密码已修改，同一身份所有小区和登录渠道的住户会话均已注销。需重新登录。
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          description: 非手机号会话，需重新用手机号登录。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: CURRENT_PASSWORD_INVALID 或 VALIDATION_ERROR，原会话仍有效。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/E429'
   /api/v1/me:
     get:
       operationId: getMe
@@ -4891,6 +4980,38 @@ components:
           minimum: 1
       required:
       - version
+    PhonePassword:
+      type: string
+      format: password
+      writeOnly: true
+      minLength: 8
+      maxLength: 32
+      pattern: '^[!-~]{8,32}$'
+      description: 仅可打印 ASCII，不含空格或其他空白。
+    PhoneLogin:
+      type: object
+      additionalProperties: false
+      required: [phone, password, communityCode]
+      properties:
+        phone:
+          type: string
+          pattern: '^1[3-9][0-9]{9}$'
+          writeOnly: true
+        password:
+          $ref: '#/components/schemas/PhonePassword'
+        communityCode:
+          type: string
+          minLength: 1
+          maxLength: 48
+    PhonePasswordChange:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          $ref: '#/components/schemas/PhonePassword'
+        newPassword:
+          $ref: '#/components/schemas/PhonePassword'
     WechatLogin:
       type: object
       additionalProperties: false

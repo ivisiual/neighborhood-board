@@ -1,5 +1,6 @@
 package com.neighborhood.board.security;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -16,19 +17,35 @@ import java.util.UUID;
 public class TokenHasher {
 
     private final byte[] key;
+    private final byte[] phoneKey;
     private final SecureRandom random = new SecureRandom();
 
-    public TokenHasher(@Value("${app.security.session-key:}") String sessionKey) {
+    public TokenHasher(String sessionKey) {
+        this(sessionKey, "");
+    }
+
+    @Autowired
+    public TokenHasher(@Value("${app.security.session-key:}") String sessionKey,
+                       @Value("${app.security.phone-key:}") String phoneKey) {
         if (sessionKey == null || sessionKey.isBlank()) {
             throw new IllegalStateException("缺少 app.security.session-key");
         }
         this.key = sessionKey.getBytes(StandardCharsets.UTF_8);
+        this.phoneKey = phoneKey == null || phoneKey.isBlank() || phoneKey.equals(sessionKey)
+                ? null : phoneKey.getBytes(StandardCharsets.UTF_8);
     }
 
     public String newToken() {
         byte[] raw = new byte[32];
         random.nextBytes(raw);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+    }
+
+    public byte[] phone(String digits) {
+        if (phoneKey == null) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "手机号登录暂不可用，请使用微信登录。");
+        }
+        return mac(phoneKey, "member-phone-v1\n" + digits);
     }
 
     public byte[] hash(String token) {
@@ -54,6 +71,10 @@ public class TokenHasher {
     }
 
     private byte[] mac(String message) {
+        return mac(key, message);
+    }
+
+    private static byte[] mac(byte[] key, String message) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(key, "HmacSHA256"));

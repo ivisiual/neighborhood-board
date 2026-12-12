@@ -59,6 +59,23 @@ export APP_SEED_NOW=2026-12-02T12:00:00+08:00
 
 默认端口 `8080`。`dev`/`test` 打开 Swagger 和 `POST /api/v1/dev/sessions`。`prod` 不注册演示会话，并关闭 `/swagger-ui.html`、`/v3/api-docs` 及其分组；会话密钥为空、过短或等于 `dev-only-not-for-production`、`test-only-session-key-32b`、`change-me` 时拒绝启动。微信换码的三项独立配置见下节。固定时钟 `2026-12-02T12:00:00+08:00` 时，「番茄牛腩饭」截单为 `2026-12-02T14:00:00+08:00`，两份草稿合计 3600 分，有效期到 `2026-12-02T12:10:00+08:00`。
 
+## 手机号登录与账号管理
+
+手机号密码登录使用已分配的住户身份。客户端向 `POST /api/v1/auth/phone` 提交 phone、password 和 communityCode，再通过 `GET /api/v1/me` 获取该小区的当前资格。未开放手机号自助注册、自动绑定或短信验证码。微信和手机号登录都可通过 `POST /api/v1/auth/logout` 退出当前会话。使用手机号登录后可以向 `POST /api/v1/auth/password` 提交 currentPassword、newPassword，成功后同一身份在各小区的现有登录均需重新验证。
+
+本机 D001 已有开发种子时，在仅启用 dev 的 Java 进程设置 `APP_PHONE_DEMO_ENABLED=true`。首次补种通过环境变量 `APP_PHONE_DEMO_PASSWORD` 提供初始密码。四个凭据落库后移除该变量，后续重启保留改过的密码。仅支持本机数据库和本机直连，代理转发和非开发环境禁用测试凭据。已有日常库可保留 `--app.seed.enabled=false`。
+
+| 开发手机号 | D001 身份 |
+| --- | --- |
+| 13900001001 | 已审核住户 |
+| 13900001002 | 供餐住户 |
+| 13900001003 | 待审核 |
+| 13900001004 | 资格已撤销 |
+
+用独立、保密、稳定的 `APP_SECURITY_PHONE_KEY` 计算手机号查询摘要。轮换会话密钥不会影响账号查找。切勿直接替换手机号密钥，已有摘要无法从库内还原号码。正式环境缺少独立密钥时手机号登录不可用。勿提交本机配置、密码和令牌。
+
+在 admin-web 运行 `npm run accept:accounts` 进行隔离库改密验收，`npm run accept:membership` 使用本机微信换码替身验证入区、审核及重新登录。前置环境同其他后台集成测试。
+
 ## 微信登录与入区
 
 `POST /api/v1/auth/wechat` 接收 `code` 和 `communityCode`，返回住户 Bearer 会话。`GET /api/v1/me` 读取实时审核状态；`POST /api/v1/membership/applications` 接收 `nickname`、可选的 `building` 与 `source`（direct 或 invite）。管理员使用现有 Vue 住户审核页。开发种子的小区编码为 D001、D002。

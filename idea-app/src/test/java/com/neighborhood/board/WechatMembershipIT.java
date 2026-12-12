@@ -1,6 +1,8 @@
 package com.neighborhood.board;
 
 import com.neighborhood.board.admin.AdminDemo;
+import com.neighborhood.board.security.TokenHasher;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
@@ -113,6 +115,52 @@ class WechatMembershipIT {
         call("POST", EXCHANGE, Map.of("openid", "client-field", "communityCode", "D001"), Map.of()).expect(422);
         assertEquals(before, count("SELECT count(*) FROM board.wx_identity"));
         call("POST", APPLY, application("无会话"), Map.of()).expect(401);
+    }
+
+    @Test
+    void prelinkedIdentityUsesEachMembershipAndRevokesWechatAcrossCommunities() throws Exception {
+        String wxA = login("prelinked-identity", "D001");
+        String wxB = login("prelinked-identity", "D002");
+        String memberA = apply(wxA, "共用身份甲").expect(200).path("memberId").asText();
+        String phone = "13900001009";
+        String old = UUID.randomUUID().toString().replace("-", "");
+        String next = UUID.randomUUID().toString().replace("-", "");
+        var hasher = app.getBean(TokenHasher.class);
+        var encoder = app.getBean(PasswordEncoder.class);
+        assertEquals(1, jdbc.update("""
+                INSERT INTO board.phone_credential (identity_id,phone_hmac,password_hash)
+                SELECT identity_id,?,? FROM board.member WHERE id=?::uuid
+                """, hasher.phone(phone), encoder.encode(old), memberA));
+        String path = "/api/v1/auth/phone";
+        var a = Map.of("phone", phone, "password", old, "communityCode", "D001");
+        var b = Map.of("phone", phone, "password", old, "communityCode", "D002");
+        call("POST", path, b, Map.of()).error(401, "UNAUTHENTICATED");
+        assertEquals("new", get(ME, wxB).expect(200).path("status").asText());
+        String memberB = apply(wxB, "共用身份乙").expect(200).path("memberId").asText();
+        review(memberA, 1, "approve").expect(200);
+        String byPhoneA = call("POST", path, a, Map.of()).expect(200).path("accessToken").asText();
+        String byPhoneB = call("POST", path, b, Map.of()).expect(200).path("accessToken").asText();
+        assertEquals(memberA, get(ME, byPhoneA).expect(200).path("memberId").asText());
+        assertEquals(memberB, get(ME, byPhoneB).expect(200).path("memberId").asText());
+        get(OFFERS, byPhoneB).error(403, "MEMBER_PENDING");
+        get(OFFERS, byPhoneA).expect(200);
+        var change = Map.of("currentPassword", old, "newPassword", next);
+        call("POST", "/api/v1/auth/password", change, bearer(wxB)).error(403, "PHONE_LOGIN_REQUIRED");
+        call("POST", "/api/v1/auth/password", change, bearer(byPhoneA)).expect(204);
+        for (String token : List.of(wxA, wxB, byPhoneA, byPhoneB)) {
+            get(ME, token).error(401, "UNAUTHENTICATED");
+        }
+        call("POST", path, a, Map.of()).error(401, "UNAUTHENTICATED");
+        call("POST", path, Map.of("phone", phone, "password", next, "communityCode", "D001"), Map.of()).expect(200);
+        assertEquals(memberA, get(ME, login("prelinked-identity", "D001")).expect(200).path("memberId").asText());
+    }
+
+    @Test
+    void newWechatSessionCanLogoutBeforeApplying() throws Exception {
+        String token = login("logout-before-application", "D001");
+        assertEquals("new", get(ME, token).expect(200).path("status").asText());
+        call("POST", "/api/v1/auth/logout", null, bearer(token)).expect(204);
+        get(ME, token).error(401, "UNAUTHENTICATED");
     }
 
     @Test

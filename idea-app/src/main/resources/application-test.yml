@@ -23,4 +23,5 @@ app:
   dev-session:
     enabled: true
   security:
+    phone-key: ${APP_SECURITY_PHONE_KEY:test-only-phone-lookup-not-for-production}
     session-key: test-only-session-key-32b

@@ -25,10 +25,14 @@ public class MemberSessionIssuer {
     }
 
     public SessionResponse issue(UUID communityId, UUID identityId, UUID memberId) {
+        return issue(communityId, identityId, memberId, "standard");
+    }
+
+    SessionResponse issue(UUID communityId, UUID identityId, UUID memberId, String method) {
         String token = hasher.newToken();
         OffsetDateTime issuedAt = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS);
         OffsetDateTime expiresAt = issuedAt.plusHours(12);
-        sessions.insert(communityId, identityId, memberId, hasher.hash(token), issuedAt, expiresAt);
+        sessions.insert(communityId, identityId, memberId, hasher.hash(token), issuedAt, expiresAt, method);
         return new SessionResponse(token, "Bearer", expiresAt.atZoneSameInstant(SHANGHAI).toOffsetDateTime());
     }
 }

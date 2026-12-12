@@ -105,8 +105,10 @@ class BackendFoundationIT {
                 "SELECT script FROM board.flyway_schema_history WHERE success AND version = '005'", String.class));
         assertEquals("V006__conversation_ownership.sql", jdbc.queryForObject(
                 "SELECT script FROM board.flyway_schema_history WHERE success AND version = '006'", String.class));
+        assertEquals("V007__phone_credentials.sql", jdbc.queryForObject(
+                "SELECT script FROM board.flyway_schema_history WHERE success AND version = '007'", String.class));
         for (String relation : List.of(
-                "board.community", "board.wx_identity", "board.member", "board.member_session",
+                "board.phone_credential", "board.phone_auth_rate", "board.community", "board.wx_identity", "board.member", "board.member_session",
                 "board.post", "board.post_photo", "board.comment", "board.meal_offer",
                 "board.feature_flag", "board.order_draft", "board.meal_order",
                 "board.order_action", "board.idempotency_record", "board.business_event",
@@ -264,7 +266,7 @@ class BackendFoundationIT {
         assertOperation(spec.json, "/api/v1/dev/sessions", "post", "createDevSession", false);
         assertRequired(spec.json, "/api/v1/dev/sessions", "post", "200", "Session",
                 List.of("accessToken", "tokenType", "expiresAt"));
-        assertErrorRequired(spec.json, "/api/v1/dev/sessions", "post", "400", "404", "422");
+        assertErrorRequired(spec.json, "/api/v1/dev/sessions", "post", "400", "403", "404", "422");
 
         assertOperation(spec.json, "/api/v1/me", "get", "getMe", true);
         assertRequired(spec.json, "/api/v1/me", "get", "200", "Me",
@@ -323,6 +325,7 @@ class BackendFoundationIT {
                 .profiles("prod")
                 .run(commonArgs(
                         "app.security.session-key=" + sessionKey,
+                        "app.security.phone-key=",
                         "app.dev-session.enabled=false",
                         "app.seed.enabled=false",
                         "springdoc.api-docs.enabled=false",
@@ -345,6 +348,10 @@ class BackendFoundationIT {
             HttpResult authenticated = post(prodPort, "/api/v1/dev/sessions", "{\"persona\":\"approved\"}", token);
             assertNotToken(anonymous);
             assertNotToken(authenticated);
+            HttpResult mobile = post(prodPort, "/api/v1/auth/phone",
+                    "{\"communityCode\":\"D001\",\"phone\":\"13900001001\",\"password\":\"" +
+                            UUID.randomUUID().toString().replace("-", "") + "\"}", null);
+            assertEquals(503, mobile.status);
             HttpResult me = send(HTTP, prodPort, "/api/v1/me", null, token);
             assertEquals(200, me.status, me.body);
             assertEquals("approved", me.json.path("status").asText());
@@ -482,7 +489,8 @@ class BackendFoundationIT {
             List<String> names = files.map(path -> path.getFileName().toString()).sorted().toList();
             assertEquals(List.of(
                     "V001__community.sql", "V002__orders.sql", "V003__administration.sql", "V004__chat.sql",
-                    "V005__post_subtypes.sql", "V006__conversation_ownership.sql"), names);
+                    "V005__post_subtypes.sql", "V006__conversation_ownership.sql",
+                    "V007__phone_credentials.sql"), names);
             for (String name : names) {
                 assertEquals(Files.readString(Path.of("../Requirement/database/migrations", name)),
                         Files.readString(Path.of("src/main/resources/db/migration", name)), name);

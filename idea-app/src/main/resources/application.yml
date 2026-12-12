@@ -66,6 +66,7 @@ app:
   dev-session:
     enabled: false
   security:
+    phone-key: ${APP_SECURITY_PHONE_KEY:}
     session-key: ${APP_SECURITY_SESSION_KEY:}
   wechat:
     app-id: ${WECHAT_APP_ID:}
