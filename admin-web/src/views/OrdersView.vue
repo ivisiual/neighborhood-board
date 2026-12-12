@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { sourceLabel } from '../metrics/format'
-import { shanghaiClock, shanghaiDay, shiftDay } from '../metrics/range'
+import { isFutureShanghaiDay, shanghaiClock, shanghaiDay, shiftDay } from '../metrics/range'
 import { HttpError, read, useCursorList, write } from '../operations/client'
 import { can } from '../session/session'
 
@@ -182,7 +182,11 @@ onBeforeUnmount(() => { selection++ })
           <dt>取餐约定</dt><dd>{{ detail.pickupNote || '未填写' }}</dd><dt>下单来源</dt><dd>{{ sourceLabel(detail.source) }}</dd></dl>
         <h3>履约记录</h3><ol><li v-for="(event, index) in detail.history" :key="index">{{ time(event.at) }} · {{ actorLabels[event.actorKind] }} · {{ statusLabels[event.status] }}</li></ol>
         <form v-if="confirming" id="order-confirm" @submit.prevent="complete">
-          <p>请核对餐食和份数，确认已向住户完成交接。</p>
+          <p v-if="isFutureShanghaiDay(detail.serviceDate)" class="early-handover" role="alert">
+            <strong>尚未到供应日</strong> · {{ detail.serviceDate }} {{ slotLabel(detail.slot) }}<br>
+            请核对餐食和份数，确认已实际交接给住户后再登记。
+          </p>
+          <p v-else>请核对餐食和份数，确认已向住户完成交接。</p>
           <button class="op-primary" :disabled="sending">{{ sending ? '提交中…' : uncertain ? '重试本次操作' : '确认完成交接' }}</button>
         </form>
         <button v-else-if="detail.status === 'SUBMITTED' && can('orders.complete')" class="op-btn" @click="confirming = true">确认交接</button>
@@ -199,5 +203,6 @@ onBeforeUnmount(() => { selection++ })
 .order-dialog dt { color: var(--muted) }
 .order-dialog dd { margin: 0; overflow-wrap: anywhere }
 .order-dialog ol { padding-inline-start: 1.3em }
+.early-handover { padding: 10px 12px; border-left: 3px solid #b76820; border-radius: 4px; background: #fff5e5; color: #823f12 }
 .orders-table { min-width: 570px }
 </style>

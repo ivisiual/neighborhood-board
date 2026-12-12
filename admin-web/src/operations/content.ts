@@ -5,6 +5,7 @@ export interface Post {
   title: string
   body: string
   category: 'idle' | 'meal' | 'sams'
+  subtype?: string | null
   state: 'open' | 'closed' | 'hidden'
   pinned: boolean
   createdAt: string
@@ -35,6 +36,19 @@ export interface BoardComment {
 }
 
 export const categoryLabels = { idle: '闲置转让', meal: '邻里餐食', sams: '邻里拼单' }
+const subtypeLabels: Record<string, string> = {
+  furniture: '家具家电', digital: '数码', kids: '母婴玩具', books: '图书',
+  daily: '日用品', food: '食品生鲜', other: '其他',
+}
+
+export function postCategory(post: Post): string {
+  const category = categoryLabels[post.category]
+  if (post.category === 'meal') return category
+  let subtype = post.subtype ? subtypeLabels[post.subtype] ?? post.subtype : '未分类'
+  if (post.category === 'idle' && post.subtype === 'daily') subtype = '生活用品'
+  return category + ' · ' + subtype
+}
+
 export const postStateLabels = { open: '进行中', closed: '已结束', hidden: '已下架' }
 
 export function publicAuthor(comment: BoardComment): string {

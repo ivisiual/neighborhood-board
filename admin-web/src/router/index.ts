@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { localPage } from '../nav/items'
+import { dictionaryQuery, localPage } from '../nav/items'
 import AdminShell from '../layout/AdminShell.vue'
 import { restore, state } from '../session/session'
 import DailyView from '../views/DailyView.vue'
@@ -19,7 +19,8 @@ export const router = createRouter({
         { path: 'orders', name: 'orders', component: () => import('../views/OrdersView.vue'), meta: { title: '订单履约' } },
         { path: 'members', name: 'members', component: () => import('../views/MembersView.vue'), meta: { title: '住户审核' } },
         { path: 'content', name: 'content', component: () => import('../views/ContentView.vue'), meta: { title: '帖子与留言' } },
-        { path: 'knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '客服知识' } },
+        { path: 'rules', redirect: { name: 'knowledge' } },
+        { path: 'knowledge', name: 'knowledge', component: () => import('../views/KnowledgeView.vue'), meta: { title: '社区规则与客服知识' } },
         { path: 'accounts', name: 'accounts', component: () => import('../views/AccountsView.vue'), meta: { title: '账号与权限' } },
         { path: 'dictionaries', name: 'dictionaries', component: () => import('../views/DictionariesView.vue'), meta: { title: '数据字典' } },
         { path: 'flags', name: 'flags', component: () => import('../views/FlagsView.vue'), meta: { title: '功能开关' } },
@@ -39,7 +40,7 @@ router.beforeEach(async (to) => {
   }
   if (state.status !== 'authenticated') {
     const redirect = localPage(to.path) ? to.path : undefined
-    return { name: 'login', query: redirect ? { redirect } : {} }
+    return { name: 'login', query: redirect ? { redirect, ...dictionaryQuery(to.path, to.query.type) } : {} }
   }
   return true
 })

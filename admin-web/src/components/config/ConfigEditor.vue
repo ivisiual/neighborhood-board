@@ -15,7 +15,7 @@ const props = defineProps<{
   command: () => Command | null
   danger?: boolean
 }>()
-const emit = defineEmits<{ close: [refresh: boolean]; done: [notice: string] }>()
+const emit = defineEmits<{ close: [refresh: boolean]; done: [notice: string, saved: boolean] }>()
 const dialog = ref<HTMLDialogElement>()
 const busy = ref(false)
 const uncertain = ref(false)
@@ -32,9 +32,9 @@ function close() {
   emit('close', uncertain.value)
 }
 
-function done(message: string) {
+function done(message: string, saved = false) {
   dialog.value?.close()
-  emit('done', message)
+  emit('done', message, saved)
 }
 
 async function submit() {
@@ -51,7 +51,7 @@ async function submit() {
   error.value = ''
   try {
     await write(pending.path, pending.body, pending.key, pending.method)
-    if (mounted) done(props.title + '成功。')
+    if (mounted) done(props.title + '成功。', true)
   } catch (cause) {
     if (!mounted || cause instanceof StaleResponse) return
     if (cause instanceof HttpError && [403, 404, 409].includes(cause.status)) {

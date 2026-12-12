@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { createRequire } from 'node:module'
+import { mini, openPage } from './wechat-page-fixture.mjs'
 import { mkdir,writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import puppeteer from 'puppeteer-core'
@@ -10,7 +10,6 @@ import { login, button, statusAfter } from './browser-helpers.mjs'
 import { toggleFlag } from './verify-config.mjs'
 import { withEnvironment } from './operations-fixture.mjs'
 
-const mini = createRequire(new URL('../../wechat-miniprogram/miniprogram/app.js', import.meta.url))
 const java = mini('./java-client')
 const config = mini('./config')
 const codes = new Set()
@@ -22,18 +21,6 @@ const stub = createServer((request, response) => {
   response.setHeader('Content-Type','application/json')
   response.end(JSON.stringify(accepted ? { openid:'fixture-resident',session_key:'fixture-session' } : { errcode:40029 }))
 })
-
-const definitions = new Map()
-function openPage(name, params) {
-  if (!definitions.has(name)) {
-    global.Page = definition => definitions.set(name, definition)
-    mini('./pages/' + name + '/index')
-  }
-  const definition = definitions.get(name)
-  const page = { ...definition, data:structuredClone(definition.data), setData(patch) { Object.assign(this.data,patch) } }
-  page.onLoad(params)
-  return page
-}
 
 async function verifyResidentFlags({ browser, webUrl, resident, meal, order, routes }) {
   const context = await browser.createBrowserContext()
@@ -67,12 +54,12 @@ async function verifyResidentFlags({ browser, webUrl, resident, meal, order, rou
       }
       if (!booking && !assistant) {
         resident.openOrders()
-        assert.equal(routes.at(-1), '/pages/chat/index?view=orders')
-        const history = openPage('chat', { view: 'orders' })
+        assert.equal(routes.at(-1), '/pages/orders/index')
+        const history = openPage('orders', {})
         await history.onShow()
         assert.equal(history.data.error, '')
-        assert.equal(history.data.canChat, false)
-        const orders = history.data.turns.find(turn => turn.kind === 'orders')?.orders
+        assert.equal(history.data.restricted, false)
+        const orders = history.data.items
         assert.ok(orders?.some(item => item.orderId === order.orderId && item.totalFen === order.totalFen),
           '两项开关关闭后仍可从「我的订单」读回同一笔订单')
         history.onUnload()
@@ -115,6 +102,7 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     config.javaBase = javaUrl
     config.communityCode = 'D001'
     const routes = []
+    let dropNextConfirm = false
     global.wx = {
       getDeviceInfo: () => ({ platform:'devtools' }),
       login({success}) { const code=randomUUID(); codes.add(code); success({code}) },
@@ -122,7 +110,13 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
       async request({url,method,header,data,success,fail}) {
         try {
           const res = await fetch(url,{method,headers:header,body:data===undefined ? undefined : JSON.stringify(data)})
-          success({ statusCode:res.status,header:Object.fromEntries(res.headers),data:await res.json() })
+          const reply = await res.json()
+          if (dropNextConfirm && res.ok && method === 'POST' && new URL(url).pathname.endsWith('/confirm')) {
+            dropNextConfirm = false
+            fail({errMsg:'request:fail 验收模拟确认回包丢失'})
+            return
+          }
+          success({ statusCode:res.status,header:Object.fromEntries(res.headers),data:reply })
         } catch (e) { fail({errMsg:e.message}) }
       },
     }
@@ -170,8 +164,9 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     assert.equal(chat.data.turns[0].draft.totalFen,3600)
     assert.equal(stock(),before)
     assert.equal((await java.listOrders()).items.length,0)
-    chat.toggleDrop()
+    dropNextConfirm = true
     await chat.submitOrder({currentTarget:{dataset:{index:0}}})
+    assert.equal(dropNextConfirm,false,'确认已经由 Java 处理，客户端未收到成功回包')
     assert.equal(chat.data.recoverIndex,0)
     await chat.lookupOrder({currentTarget:{dataset:{index:0}}})
     const order=chat.data.turns[0].order

@@ -4,7 +4,7 @@ import { StaleResponse } from '../api/client'
 import { can } from '../session/session'
 import { HttpError, read, useCursorList, write } from '../operations/client'
 import {
-  categoryLabels, enabledReasons, postStateLabels, publicAuthor,
+  categoryLabels, enabledReasons, postCategory, postStateLabels, publicAuthor,
   type BoardComment, type Post, type PostDetail, type Reason,
 } from '../operations/content'
 
@@ -201,7 +201,7 @@ onBeforeUnmount(() => { ++dialogSequence })
           <tbody>
             <tr v-for="p in posts.rows" :key="p.postId" :data-row-id="p.postId">
               <td class="content-subject">{{ p.title }} <span v-if="p.pinned" class="op-badge">已置顶</span></td>
-              <td>{{ categoryLabels[p.category] }}</td><td>{{ postStateLabels[p.state] }}</td><td>{{ date(p.createdAt) }}</td>
+              <td>{{ postCategory(p) }}</td><td>{{ postStateLabels[p.state] }}</td><td>{{ date(p.createdAt) }}</td>
               <td><div class="op-actions">
                 <button type="button" class="op-btn" @click="open({kind:'post',row:p,action:'detail'})">查看详情</button>
                 <button v-if="can('comments.read')" type="button" class="op-btn" @click="showPostComments(p)">查看留言</button>
@@ -248,7 +248,7 @@ onBeforeUnmount(() => { ++dialogSequence })
           <p v-if="target.kind === 'comment'" class="op-note">原帖编号 {{ target.row.postId }}</p>
           <template v-if="detail">
             <h3 v-if="target.kind === 'comment'">原帖 · {{ detail.title }}</h3>
-            <p class="op-note">{{ categoryLabels[detail.category] }} · {{ postStateLabels[detail.state] }} · {{ detail.authorLabel }} · {{ date(detail.createdAt) }}</p>
+            <p class="op-note">{{ postCategory(detail) }} · {{ postStateLabels[detail.state] }} · {{ detail.authorLabel }} · {{ date(detail.createdAt) }}</p>
             <p class="content-text">{{ detail.body }}</p>
             <section v-if="detail.category === 'meal'" aria-label="预订报价">
               <h3>预订报价</h3>

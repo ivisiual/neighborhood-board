@@ -18,6 +18,7 @@ async function shot(page, filename) {
 
 async function fixtureData({ sql, javaUrl, marker }) {
   const post = sql(`SELECT id FROM board.post WHERE title = '${marker}';`)
+  sql(`UPDATE board.post SET subtype='books' WHERE id='${post}';`)
   const comment = sql(`INSERT INTO board.comment (community_id,post_id,author_id,body,visibility,building,room,request_key)
     VALUES ('${id(1)}','${post}','${id(101)}','验收匿名留言','anonymous','验收私有楼栋','验收私有房号','accept') RETURNING id;`)
   sql(`WITH identities AS (
@@ -159,6 +160,7 @@ async function verifyContent(page, webUrl, env, data) {
   const row = value => 'tr[data-row-id="' + value + '"]'
   const confirm = 'dialog[open] [data-testid=confirm-action]'
   await page.waitForSelector(row(data.post))
+  await textAppears(page, row(data.post), '闲置转让 · 图书')
   await page.type('input[placeholder="搜索标题"]', env.marker)
   await button(page,'查询','.op-filters')
   await page.waitForFunction(() => document.querySelectorAll('tr[data-row-id]').length === 1)
@@ -213,6 +215,7 @@ async function verifyContent(page, webUrl, env, data) {
   await shot(page,'comments-mobile.png')
   await button(page,'查看详情',row(data.comment))
   await textAppears(page,'dialog[open]',env.marker)
+  await textAppears(page,'dialog[open]','闲置转让 · 图书')
   assert.ok(!(await page.$eval('dialog[open]',n=>n.innerText)).includes('验收私有'))
   await button(page,'关闭','dialog[open]')
   async function hide(type, object, label) {

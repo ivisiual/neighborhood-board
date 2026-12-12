@@ -14,7 +14,11 @@ npm ci
 npm run dev
 ```
 
-打开 <http://127.0.0.1:5173/admin/>。各页面均支持直接打开或刷新。系统管理入口包括 `/admin/accounts`、`/admin/dictionaries`、`/admin/flags`、`/admin/audit`，客服知识入口为 `/admin/knowledge`。
+打开 <http://127.0.0.1:5173/admin/>。各页面均支持直接打开或刷新。系统管理入口包括 `/admin/accounts`、`/admin/dictionaries`、`/admin/flags`、`/admin/audit`。
+
+在「社区运营 → 社区规则与客服知识」维护住户问答的规则。`/admin/rules` 和 `/admin/knowledge` 打开同一页面。「新增规则」可分章节撰写并保存草稿，预览后点击「发布」。新版索引成功后才替换当前生效版本。住户可从客服引用点开对应版本的原文，撤回后无法再打开。若已发布的规则未被客服检索到，且没有待发布的改动，可点击「重新同步」将原版本重新写入客服索引，不会生成新版本。
+
+在「系统管理 → 数据字典」维护[公共取餐点](http://127.0.0.1:5173/admin/dictionaries?type=pickup)和[内容处置原因](http://127.0.0.1:5173/admin/dictionaries?type=reason)。可新增、编辑名称及排序、启用或停用，点击「新表单预览」核对启用项。看不到菜单时，可在侧栏「需要切换账号」选择目标页面，确认退出后用有权限的账号登录，返回原页面。
 
 开发账号 `demo-viewer`、`demo-ops`、`demo-super`，口令与 `idea-app/README.md` 里的本地种子相同。口令只从登录表单提交，不写进接口客户端。
 

@@ -29,7 +29,7 @@ const objects: Record<string, string> = {
 }
 const fields: Record<string, string> = {
   state: '状态', enabled: '启用', role: '角色', label: '名称', pinned: '置顶',
-  version: '版本', reasonLabel: '原因标签', publishedVersion: '发布版本',
+  type: '字典类型', code: '业务编码', sortOrder: '排序', version: '版本', reasonLabel: '原因标签', publishedVersion: '发布版本',
 }
 const selected = shallowRef<Audit | null>(null)
 const dialog = ref<HTMLDialogElement>()
@@ -57,8 +57,10 @@ function open(row: Audit) {
 function summaryFields(row: Audit) {
   return Object.keys(fields).filter(key => key in row.beforeSummary || key in row.afterSummary)
 }
-function value(input: string | number | boolean | null | undefined) {
+function value(key: string, input: string | number | boolean | null | undefined) {
   if (input == null) return '—'
+  if (key === 'type' && input === 'pickup') return '公共取餐点'
+  if (key === 'type' && input === 'reason') return '内容处置原因'
   if (typeof input === 'boolean') return input ? '是' : '否'
   return input
 }
@@ -114,7 +116,7 @@ onMounted(query)
         </dl>
         <table v-if="summaryFields(selected).length" class="op-table"><thead><tr><th>字段</th><th>变更前</th><th>变更后</th></tr></thead>
           <tbody><tr v-for="key in summaryFields(selected)" :key="key"><th scope="row">{{ fields[key] }}</th>
-            <td>{{ value(selected.beforeSummary[key]) }}</td><td>{{ value(selected.afterSummary[key]) }}</td>
+            <td>{{ value(key, selected.beforeSummary[key]) }}</td><td>{{ value(key, selected.afterSummary[key]) }}</td>
           </tr></tbody>
         </table>
         <p v-else class="op-note">此记录没有变更摘要。</p>

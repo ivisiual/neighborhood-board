@@ -38,6 +38,18 @@ async function verifyAccess(browser, webUrl) {
           assert.equal(status, 403, role + ' API ' + endpoint)
         }
       }
+      const target = role === 'viewer' ? 'knowledge' : 'dictionaries'
+      const account = role === 'viewer' ? 'demo-ops' : 'demo-super'
+      if (role === 'viewer') await page.click('.role-help a[href$="/knowledge"]')
+      else await page.goto(webUrl + '/admin/dictionaries?type=pickup')
+      await button(page, '退出并切换账号')
+      await page.waitForSelector('#username')
+      assert.equal(await page.$eval('#username', node => node.value), account)
+      await page.type('#password', 'demo-local-only')
+      await page.click('#login')
+      await textAppears(page, 'main', role === 'viewer' ? '新增规则' : '新增取餐点')
+      assert.equal(new URL(page.url()).pathname, '/admin/' + target)
+      if (role === 'ops') assert.equal(new URL(page.url()).searchParams.get('type'), 'pickup')
     } finally { await context.close() }
   }
   return { viewerDenied: Object.keys(modules), opsDenied: ['accounts','dictionaries','flags','audit'] }

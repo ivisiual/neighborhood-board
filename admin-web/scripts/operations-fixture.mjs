@@ -33,7 +33,7 @@ async function ready(url, child, logFile) {
   throw child.spawnError ?? new Error('服务未就绪。' + (await readFile(logFile, 'utf8')).slice(-2500))
 }
 
-export async function withEnvironment(run, { prepareAgent, backendEnv = {} } = {}) {
+export async function withEnvironment(run, { prepareAgent, backendEnv = {}, clock = '2026-01-15T12:00:00+08:00' } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'neighborhood-v02-'))
   const dbDir = join(directory, 'db')
   const javaPort = await freePort()
@@ -75,7 +75,7 @@ export async function withEnvironment(run, { prepareAgent, backendEnv = {} } = {
       SPRING_DATASOURCE_URL: `jdbc:postgresql://${host}:${dbPort}/postgres`,
       SPRING_DATASOURCE_USERNAME: 'postgres', SPRING_DATASOURCE_PASSWORD: password,
       ...javaEnv, ...backendEnv,
-      APP_SEED_NOW: '2026-01-15T12:00:00+08:00', APP_CLOCK: '2026-01-15T12:00:00+08:00',
+      APP_SEED_NOW: clock, APP_CLOCK: clock,
     }, javaLog)
     await ready(javaUrl + '/actuator/health/readiness', backend, javaLog)
     const viteLog = join(directory, 'vite.log')

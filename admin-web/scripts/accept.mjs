@@ -362,7 +362,7 @@ async function main() {
         assert(roleText === account.label, `角色名 ${roleText}`)
         const nav = await page.$$eval('#ops-nav a', nodes => nodes.map(node => node.textContent.trim()))
         const expectedNav = ['运营看板', '每日明细']
-        if (account.role !== 'viewer') expectedNav.push('订单履约', '住户审核', '帖子与留言', '客服知识')
+        if (account.role !== 'viewer') expectedNav.push('订单履约', '住户审核', '帖子与留言', '社区规则与客服知识')
         if (account.role === 'super') expectedNav.push('账号与权限', '数据字典', '功能开关', '操作审计')
         assert(JSON.stringify(nav) === JSON.stringify(expectedNav), `导航 ${nav.join(',')}`)
         const visibleCookie = await page.evaluate(() => document.cookie)
@@ -381,6 +381,23 @@ async function main() {
         assert(directMetrics.status === 200, '直连 Java 看板失败')
         assert(directMetrics.body.submittedOrders === browserApi.metrics.submittedOrders, '代理看板和 Java 原端口不一致')
         assert(directMetrics.body.draftConversion === browserApi.metrics.draftConversion, '转化率代理不一致')
+        if (account.role === 'viewer') {
+          const filtered = {}
+          for (const source of ['agent', 'manual', '']) {
+            await page.select('[name=orderSource]', source)
+            await waitReady(page, '#board', '7')
+            const query = new URLSearchParams({ from: seven.from, to: seven.to })
+            if (source) query.set('source', source)
+            const expected = await direct.call('GET', '/api/v1/admin/metrics?' + query)
+            assert(expected.status === 200, 'Java 来源筛选读取失败')
+            await reconcile(page, '#board', expected.body, browserApi.events)
+            const eventRequests = trace.requests.filter(row => row.path.startsWith('/api/v1/admin/metrics/events'))
+            assert(eventRequests.every(row => !new URL(row.path, BASE).searchParams.has('source')), '活跃统计误传订单来源')
+            filtered[source || 'all'] = expected.body.submittedOrders
+          }
+          assert(filtered.agent + filtered.manual === filtered.all, '手动与智能来源加总与总量不一致')
+          item.filteredOrders = filtered
+        }
         await direct.call('DELETE', '/api/v1/admin/session', { csrf: direct.csrf })
 
         await page.click('[data-range="30"]')
@@ -415,10 +432,18 @@ async function main() {
           })))
           const empty = rateCells.filter(cell => cell.kind === 'empty')
           const zero = rateCells.filter(cell => cell.kind === 'value' && cell.text === '0%')
-          assert(empty.length > 0 && empty.every(cell => cell.text === '无数据'), '分母为空时没有显示无数据')
-          assert(zero.length > 0, '有分母的 0 没有显示 0%')
+          const days = browserApi.events.daily
+          assert(rateCells.length === days.length, '日引用率行数与接口不一致')
+          for (const [index, day] of days.entries()) {
+            const expected = day.ruleAnswers ? day.citedRuleAnswers / day.ruleAnswers : null
+            const cell = rateCells[index]
+            assert(cell.kind === (expected === null ? 'empty' : 'value') && cell.text === formatRate(expected),
+              day.day + ' 引用率与规则答复数量不一致')
+          }
+          const turns = days.reduce((total, day) => total + day.ruleAnswers, 0)
+          const cited = days.reduce((total, day) => total + day.citedRuleAnswers, 0)
           const summary = await text(page, '[data-citation="summary"]')
-          assert(summary === '0%' || summary === '无数据', `汇总引用率 ${summary}`)
+          assert(summary === formatRate(turns ? cited / turns : null), '每日明细汇总引用率与接口不一致')
           const shot = path.join(outDir, 'daily-desktop-viewer.png')
           await page.screenshot({ path: shot, fullPage: true })
           report.screenshots.push(path.basename(shot))

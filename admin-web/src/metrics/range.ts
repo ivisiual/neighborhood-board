@@ -1,6 +1,8 @@
 const SHANGHAI = 'Asia/Shanghai'
 
 export type WindowDays = 7 | 30
+export interface DateRange { from: string; to: string }
+export type RangeSelection = WindowDays | DateRange
 
 function part(parts: Intl.DateTimeFormatPart[], type: Intl.DateTimeFormatPartTypes): string {
   const value = parts.find(item => item.type === type)?.value
@@ -19,21 +21,35 @@ export function shanghaiDay(iso: string): string {
   return `${part(parts, 'year')}-${part(parts, 'month')}-${part(parts, 'day')}`
 }
 
+export function isFutureShanghaiDay(day: string, now = new Date().toISOString()): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false
+  const date = new Date(day + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day && day > shanghaiDay(now)
+}
+
 export function shiftDay(day: string, days: number): string {
-  const [year, month, date] = day.split('-').map(Number)
-  if (!year || !month || !date) throw new Error('日期无效')
-  const utc = new Date(Date.UTC(year, month - 1, date))
+  const utc = new Date(day + 'T00:00:00Z')
+  if (!Number.isFinite(utc.getTime())) throw new Error('日期无效。')
   utc.setUTCDate(utc.getUTCDate() + days)
-  const nextMonth = String(utc.getUTCMonth() + 1).padStart(2, '0')
-  const nextDate = String(utc.getUTCDate()).padStart(2, '0')
-  return `${utc.getUTCFullYear()}-${nextMonth}-${nextDate}`
+  return utc.toISOString().split('T')[0]
+}
+
+/** The picker includes both endpoints, while Java accepts [from, to). */
+export function customRange(from: string, through: string): DateRange {
+  for (const day of [from, through]) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || shiftDay(day, 0) !== day) throw new Error('请填写有效的开始和结束日期。')
+  }
+  if (through < from) throw new Error('结束日期应等于或晚于开始日期。')
+  const span = (Date.parse(through) - Date.parse(from)) / 86_400_000 + 1
+  if (span > 366) throw new Error('每次最多可查询 366 天。')
+  return { from, to: shiftDay(through, 1) }
 }
 
 /**
  * Half-open Beijing window ending the day after the server's asOf.
  * The page shows `to` minus one day as the last included date.
  */
-export function rangeFor(asOf: string, days: WindowDays): { from: string; to: string } {
+export function rangeFor(asOf: string, days: WindowDays): DateRange {
   const today = shanghaiDay(asOf)
   return { from: shiftDay(today, 1 - days), to: shiftDay(today, 1) }
 }

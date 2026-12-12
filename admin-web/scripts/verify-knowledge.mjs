@@ -20,11 +20,16 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     const page = await context.newPage()
     page.setDefaultTimeout(12000)
     await login(page, webUrl, 'ops')
-    await page.goto(webUrl + '/admin/knowledge')
+    await textAppears(page, '#ops-nav a[href$="/knowledge"]', '社区规则')
+    await page.click('#ops-nav a[href$="/knowledge"]')
+    await textAppears(page, 'main h1', '社区规则')
+    await textAppears(page, 'main', '已发布且当前对住户可见')
+    await page.select('main .op-filters select', 'published')
+    await button(page, '查询')
     const title = marker + ' 取餐与公共交接'
     const text = '请在北门公共交接点取餐，不要上门。'
     const newText = '请在南门公共交接点取餐，不要上门。'
-    await button(page, '新建知识')
+    await button(page, '新增规则')
     await page.type(dialog + ' [name=title]', title)
     await page.type(dialog + ' [name=section]', '取餐地点')
     await page.type(dialog + ' [name=text]', text)
@@ -41,6 +46,13 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
       await page.waitForSelector(dialog, { hidden: true })
       return response.json()
     }
+    async function assertNoSync() {
+      const labels = await page.$$eval(row + ' button', nodes => nodes.map(n => n.textContent.trim()))
+      assert.ok(labels.length && !labels.includes('重新同步'))
+    }
+    await textAppears(page, row, '待发布')
+    await assertNoSync()
+    assert.equal(await page.$eval('main .op-filters select', el => el.value), '')
     const first = await action('发布', '确认发布', 'publish')
     assert.equal(first.indexStatus, 'ready')
     assert.equal(first.publishedVersion, 1)
@@ -71,6 +83,8 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     const saved = await edited.json()
     assert.equal(saved.publishedVersion, 1)
     assert.equal(saved.indexStatus, 'draft')
+    await textAppears(page, row, '待发布')
+    await assertNoSync()
 
     // Only this isolated dev request receives Java's built-in transient index fault.
     await page.setExtraHTTPHeaders({ 'X-Knowledge-Index': 'fail' })
@@ -80,6 +94,7 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     assert.equal(failed.indexStatus, 'failed')
     assert.equal(failed.publishedVersion, 1)
     await textAppears(page, row, '索引失败')
+    await assertNoSync()
     await shot(page, 'knowledge-index-retry.png')
     await assertCited(1, '北门')
     const second = await action('重试索引', '确认重试', 'retry')
@@ -93,9 +108,23 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     await textAppears(page, dialog, newText)
     await shot(page, 'knowledge-preview.png')
     await button(page, '关闭', dialog)
+    await page.goto(webUrl + '/admin/rules')
+    await textAppears(page, row, 'v2')
+    await button(page, '重新同步', row)
+    await textAppears(page, dialog, '已发布的 v2')
+    await textAppears(page, dialog, '不会生成新版本')
+    const sync = await statusAfter(page, 'POST', path + '/retry', 202, () => button(page, '确认同步', dialog))
+    assert.deepEqual(JSON.parse(sync.request().postData()), { version: second.version })
+    const synced = await sync.json()
+    assert.equal(synced.publishedVersion, 2)
+    assert.equal(synced.indexStatus, 'ready')
+    await textAppears(page, 'main [role=status]', '已重新同步 · v2')
+    await assertCited(2, '南门')
     const withdrawn = await action('撤回', '确认撤回', 'withdraw', 200)
     assert.equal(withdrawn.publishedVersion, null)
     assert.equal(withdrawn.status, 'withdrawn')
+    await textAppears(page, row, '已撤回')
+    await assertNoSync()
     assert.equal((await residentRequest(javaUrl, original + '2', token.data.accessToken)).status, 404)
     const after = await ask()
     assert.equal(after.kind, 'fallback', JSON.stringify(after))
@@ -104,8 +133,8 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
       const response = await fetch('/api/v1/admin/audit?' + new URLSearchParams({ objectType: 'knowledge', objectId: id, limit: '20' }))
       return (await response.json()).items.map(row => row.action).sort()
     }, id)
-    assert.deepEqual(audit, ['knowledge.create', 'knowledge.edit', 'knowledge.publish','knowledge.publish','knowledge.retry','knowledge.withdraw'])
+    assert.deepEqual(audit, ['knowledge.create', 'knowledge.edit', 'knowledge.publish','knowledge.publish','knowledge.retry','knowledge.retry','knowledge.withdraw'])
     return { docId: id, role: 'ops', agent: 'Python + SQLite, mock text planner', firstVersion: 1, keptOnFailure: 1,
-      retriedVersion: 2, afterWithdrawal: after.kind, auditRows: audit.length }
+      retriedVersion: 2, resyncedVersion: synced.publishedVersion, afterWithdrawal: after.kind, auditRows: audit.length }
   } finally { await context.close() }
 }

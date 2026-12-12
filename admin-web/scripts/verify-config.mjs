@@ -42,11 +42,14 @@ export async function toggleFlag(page, code, enabled, reason) {
   await textAppears(page, row, enabled ? '已启用' : '已停用')
 }
 
-async function createItem(page, kind, code, label) {
-  await button(page, kind === 'reason' ? '内容处置原因' : '公共取餐点', '[aria-label="字典类型"]')
-  await button(page, '新增字典项')
+export async function createItem(page, kind, code, label) {
+  const selector = '[data-kind="' + kind + '"]'
+  await page.waitForSelector(selector, { visible: true })
+  await page.click(selector)
+  await button(page, kind === 'pickup' ? '新增取餐点' : '新增处置原因')
   await page.type(dialog + ' input[name=code]', code)
   await page.type(dialog + ' input[name=label]', label)
+  await page.type(dialog + ' [name=reason]', '为本轮联调新增选项')
   const response = await statusAfter(page, 'POST', dictionaries + kind + '/items', 201, () => button(page, '保存', dialog))
   await textAppears(page, '[data-code="' + code + '"]', label)
   return response.json()
@@ -54,8 +57,8 @@ async function createItem(page, kind, code, label) {
 
 async function changeItem(page, kind, item, change, value) {
   const row = '[data-code="' + item.code + '"]'
-  await button(page, change === 'label' ? '编辑' : '停用', row)
-  let confirmation = '确认停用'
+  await button(page, change === 'enabled' ? (value ? '启用' : '停用') : '编辑', row)
+  let confirmation = value ? '确认启用' : '确认停用'
   if (change === 'label') {
     assert.ok(await page.$eval(dialog + ' input[name=code]', e => e.readOnly), '业务编码保持不可编辑')
     await page.$eval(dialog + ' input[name=label]', e => {
@@ -64,9 +67,16 @@ async function changeItem(page, kind, item, change, value) {
     })
     await page.type(dialog + ' input[name=label]', value)
     confirmation = '保存'
+  } else if (change === 'sortOrder') {
+    await page.$eval(dialog + ' input[name=sortOrder]', (node, order) => {
+      node.value = String(order)
+      node.dispatchEvent(new Event('input', { bubbles: true }))
+    }, value)
+    confirmation = '保存'
   }
+  await page.type(dialog + ' [name=reason]', '本轮调整 ' + item.code)
   await statusAfter(page, 'PATCH', dictionaries + kind + '/items/' + item.id, 200, () => button(page, confirmation, dialog))
-  await textAppears(page, row, change === 'label' ? value : '已停用')
+  await textAppears(page, row, change === 'enabled' ? (value ? '已启用' : '已停用') : String(value))
 }
 
 // Drop only the first response after Java has processed the submission.
@@ -83,7 +93,7 @@ async function recoveryCases(page, webUrl, sql) {
 
   await page.goto(webUrl + '/admin/dictionaries')
   const target = dictionaries + 'reason/items'
-  await button(page, '新增字典项')
+  await button(page, '新增处置原因')
   const input = name => dialog + ' input[name="' + name + '"]'
   async function replace(name, value) {
     await page.$eval(input(name), node => { node.value = ''; node.dispatchEvent(new Event('input', {bubbles: true})) })
@@ -96,6 +106,7 @@ async function recoveryCases(page, webUrl, sql) {
   await replace('sortOrder', '-1')
   assert.equal(await page.$eval(input('sortOrder'), node => node.validity.rangeUnderflow), true)
   await replace('sortOrder', '1')
+  await page.type(dialog + ' [name=reason]', '核对重试后审计记录')
   const rejected = await statusAfter(page, 'POST', target, 422, () => button(page, '保存', dialog))
   const initialKey = rejected.request().headers()['idempotency-key']
   await page.waitForSelector(dialog + ' [role=alert]')
@@ -196,6 +207,12 @@ export async function verifyConfig({ page, webUrl, javaUrl, sql, marker, shot })
   const audit = await adminGet(page, '/api/v1/admin/audit?action=comment.hide&objectId=' + secondComment.commentId)
   assert.equal(audit.items[0].afterSummary.reasonLabel, reason.label)
 
+  await page.click('[data-kind="pickup"]')
+  await textAppears(page, '.dict-head', '新增取餐点')
+  await page.type('main .op-filters input[type=search]', 'V03_NO_SUCH_PICKUP')
+  await button(page, '查询')
+  await textAppears(page, 'main [role=status]', '没有符合条件的公共取餐点')
+  await button(page, '清除筛选')
   const pickup = await createItem(page, 'pickup', 'V03_PICKUP', '验收公共取餐点')
   const pickupPath = '/form-options/pickup?limit=100'
   assert.ok((await call('GET', pickupPath, undefined, 200)).items.some(row => row.code === pickup.code && row.label === pickup.label))
@@ -203,10 +220,19 @@ export async function verifyConfig({ page, webUrl, javaUrl, sql, marker, shot })
   assert.ok((await call('GET', pickupPath, undefined, 200)).items.some(row => row.code === pickup.code && row.label === '新取餐点名称'))
   await changeItem(page, 'pickup', pickup, 'enabled', false)
   assert.ok(!(await call('GET', pickupPath, undefined, 200)).items.some(row => row.code === pickup.code))
+  await changeItem(page, 'pickup', pickup, 'sortOrder', 17)
+  await changeItem(page, 'pickup', pickup, 'enabled', true)
+  const restored = (await call('GET', pickupPath, undefined, 200)).items.find(row => row.code === pickup.code)
+  assert.equal(restored?.label, '新取餐点名称')
+  assert.equal(restored.sortOrder, 17)
+  const changes = (await adminGet(page, '/api/v1/admin/audit?action=dict.update&objectId=' + pickup.id)).items
+  assert.ok(changes.some(event => event.reason === '本轮调整 ' + pickup.code &&
+    event.beforeSummary.sortOrder === 0 && event.afterSummary.sortOrder === 17 &&
+    event.afterSummary.type === 'pickup' && event.afterSummary.code === pickup.code))
   await button(page, '新表单预览')
   await page.waitForSelector('[aria-label="新表单可用选项"] ul')
   await shot(page, 'dictionaries.png')
   return { flags: ['booking','assistant','comments'], creationBlocked: ['draft','confirm','chat','comment'],
     recovery: '版本过期重读，422 后保留输入并换键，丢失成功回包后同键同体且仅一笔审计', pastOrder: 'COMPLETED', pastCommentReadable: true, switchesRestored: true,
-    reasonSnapshot: audit.items[0].afterSummary.reasonLabel, pickupPublicOptions: '新增、改名、停用均已核对' }
+    reasonSnapshot: audit.items[0].afterSummary.reasonLabel, pickupPublicOptions: '新增、改名、停用、排序、重新启用和审计均已核对' }
 }

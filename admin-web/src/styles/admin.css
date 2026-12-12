@@ -432,6 +432,18 @@ code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
 .op-details dt { color: var(--muted) }
 .op-details dd { margin: 0; overflow-wrap: anywhere }
 .op-details textarea { width: 100% }
+/* Keep configuration actions visible on narrow screens. */
+.config-list .op-filters label { grid-template-columns: minmax(0, 1fr) }
+@media (max-width: 960px) {
+  .config-list .op-table, .config-list tbody { display: block }
+  .config-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .config-list tr { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line) }
+  .config-list .op-table td { padding: 0; border: 0; min-width: 0 }
+  .config-list .op-table td:first-child { font-weight: 650; font-size: 15px }
+  .config-list td[data-label] { display: grid; grid-template-columns: 7em minmax(0, 1fr); justify-items: start }
+  .config-list td[data-label]::before { content: attr(data-label); color: var(--muted) }
+  .config-list .op-table td .op-actions { flex-wrap: wrap; margin-top: 4px }
+}
 @media (max-width: 600px) {
   .op-filters > label { flex: 1 1 120px }
   .op-table td, .op-table th { padding: 9px 8px }
