@@ -20,6 +20,7 @@
     <button wx:if="{{canPreview && !preview && !localTestResident}}" class="compact" bindtap="previewResident">只读预览菜单</button>
     <button wx:if="{{status !== 'new' && status !== 'rejected'}}" class="compact" bindtap="refresh" disabled="{{busy}}">{{preview ? '刷新数据' : '刷新资格'}}</button>
   </view>
+  <button wx:if="{{!preview && status!=='approved'}}" class="quiet-action" bindtap="openAccount">账号管理 · 退出或切换账号</button>
   <view wx:if="{{error}}" class="error request-error" role="alert">
     <text>{{error}}</text>
     <button wx:if="{{status==='approved'}}" class="quiet-action" disabled="{{busy}}" bindtap="refresh">刷新菜单</button>
@@ -43,6 +44,7 @@
     <view wx:if="{{servicesOpen}}" class="card services">
       <view class="service-actions">
         <button wx:if="{{!preview}}" bindtap="openBoard">小区信息板</button>
+        <button wx:if="{{!preview}}" bindtap="openAccount">账号管理</button>
         <button wx:if="{{canChat}}" bindtap="openChat">邻里小帮手</button>
         <button disabled="{{busy}}" bindtap="pickupPoints">{{pickupOpen?'收起取餐点':'公共取餐点'}}</button>
         <button disabled="{{busy}}" bindtap="refresh">刷新菜单</button>

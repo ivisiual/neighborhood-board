@@ -128,6 +128,7 @@ test('Java 翻页遇失效会话、撤权或已下架均收起已有资料', asy
     return { body: { postId: 'p1', category: 'idle', title: post.title, state: 'open' } };
   });
   for (const fields of [{ status: 401 }, { status: 403 }, { status: 404 }, { status: 410 }, { code: 'SESSION' }]) {
+    if (!java.isLoggedIn()) await java.loginDev();
     await page.onShow();
     assert.equal(page.data.post.id, 'p1');
     error = Object.assign(new Error('无法读取'), fields);
@@ -207,6 +208,7 @@ for (const first of ['留言断网', '帖子下架']) {
       }
       return {body:{postId:'p1',category:'idle',title:'旧书架',state:'open'}};
     });
+    await java.loginDev();
     await page.onShow();
     page.setData({...draft,gallery:true,fullSrc:'private'});
     paging = true;

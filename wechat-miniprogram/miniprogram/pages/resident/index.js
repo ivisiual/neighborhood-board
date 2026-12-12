@@ -27,10 +27,11 @@ Page({
     this.focusOffer = params.preview === '1' ? '' : params.offerId || '';
     this.source = params.source === 'invite' ? 'invite' : 'direct';
     this.reader = params.preview === '1' ? null : java;
-    this.setData({ singleOffer:!!this.focusOffer, canPreview: java.canPreview(), localTestResident: java.usingLocalTestResident(), preview: params.preview === '1' });
+    this.previewAllowed = params.preview === '1' && java.consumePreview();
+    this.setData({ singleOffer:!!this.focusOffer, canPreview: java.canPreview(), localTestResident: java.identity()?.method === 'dev', preview: params.preview === '1' });
   },
   previewResident() {
-    if (java.canPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
+    if (java.requestPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
   },
   onShow() { return this.refresh(); },
   onUnload() { this.closed = true; },
@@ -59,6 +60,7 @@ Page({
     if (this.data.busy || this.closed) return;
     this.setData({ status: 'loading', title: '正在查询住户资格', pickupOpen: false, pickup: [], pickupNext: '', canBook: false, canChat: false, busy: true, error: '', bookingError:'', offers: [], next: '', selected: null });
     try {
+      if (this.data.preview && !this.previewAllowed) throw Error('请在开发者工具中点选只读预览。');
       if (this.data.preview && !this.reader) this.reader = await java.openPreview();
       const me = await this.reader.getMe();
       if (this.closed) return;
@@ -93,7 +95,7 @@ Page({
       const me = await java.applyMembership(body);
       if (!this.closed) this.profile(me);
     } catch (err) {
-      if (this.closed) return;
+      if (this.closed || err.code === 'SESSION' || err.status === 401) return;
       // A lost reply or another device may leave an already-submitted application.
       try {
         const me = await java.getMe();
@@ -118,6 +120,7 @@ Page({
     if (this.data.busy || this.data.status !== 'approved') return;
     this.setData({servicesOpen:!this.data.servicesOpen, pickupOpen:false, pickup:[], pickupNext:''});
   },
+  openAccount() { if (!this.data.preview) wx.navigateTo({url:'/pages/account/index'}); },
   openBoard() {
     const pages = getCurrentPages();
     if (pages[pages.length - 2]?.route === 'pages/board/index') wx.navigateBack();

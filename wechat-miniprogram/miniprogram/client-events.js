@@ -33,9 +33,18 @@ function save() {
   try { wx.setStorageSync(STORAGE, queue); } catch (_) { /* Keep the in-memory queue. */ }
 }
 
-async function drain() {
+let revision = 0;
+function clear() {
+  revision++;
+  queue = [];
+  running = null;
+  wakeAgain = false;
+  try { wx.removeStorageSync(STORAGE); } catch (_) { save(); }
+}
+
+async function drain(version) {
   const session = await java.eventSession();
-  if (!session) return;
+  if (!session || version !== revision) return;
   let limit = BATCH_LIMIT;
   for (;;) {
     const batch = pending().filter(row => row.owner === session.owner).slice(0, limit);
@@ -50,6 +59,7 @@ async function drain() {
       // A removed post can invalidate one event. Isolate it before discarding anything.
       if (batch.length > 1) { limit = 1; continue; }
     }
+    if (version !== revision) return;
     const acknowledged = new Set(events.map(e => e.eventId));
     queue = pending().filter(row => !acknowledged.has(row.event.eventId));
     save();
@@ -59,14 +69,15 @@ async function drain() {
 function flush() {
   if (config.env || !pending().length) return Promise.resolve();
   if (running) { wakeAgain = true; return running; }
+  const version = revision;
   running = (async () => {
     try {
       do {
         wakeAgain = false;
-        try { await drain(); } catch (_) { /* Retry on the next visit, reconnect or foreground. */ }
-      } while (wakeAgain && pending().length);
+        try { await drain(version); } catch (_) { /* Retry on the next visit, reconnect or foreground. */ }
+      } while (version === revision && wakeAgain && pending().length);
     } finally {
-      running = null;
+      if (version === revision) running = null;
     }
   })();
   return running;
@@ -74,11 +85,12 @@ function flush() {
 
 async function track(name, postId) {
   if (config.env || !valid(name, postId)) return;
+  const version = java.sessionVersion();
   const event = { eventId:uuid(), name, schemaVersion:1, occurredAt:new Date().toISOString() };
   if (name === 'post_view') event.postId = postId;
   try {
     const session = await java.eventSession();
-    if (!session) return;
+    if (!session || java.sessionVersion() !== version) return;
     pending().push({ owner:session.owner, event });
     if (queue.length > QUEUE_LIMIT) queue.shift();
     save();
@@ -94,4 +106,4 @@ function listen() {
   } catch (_) { /* Foreground and page visits can still retry. */ }
 }
 
-module.exports = { track, flush, listen };
+module.exports = { clear, track, flush, listen };

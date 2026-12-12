@@ -50,6 +50,7 @@ function simulate(t) {
 
 test('开发工具、体验版和真机按环境选择 Java；体验版关闭本地样例和开发凭据', async t => {
   const env = simulate(t);
+  await java.loginDev();
   await java.getMe();
   assert.equal(samples.available(), false);
   assert.equal(env.requests[0].url, 'http://127.0.0.1:8080/api/v1/dev/sessions');
@@ -59,6 +60,8 @@ test('开发工具、体验版和真机按环境选择 Java；体验版关闭本
     env.platform = platform; env.version = version;
     assert.equal(samples.available(), false);
     assert.equal(java.canPreview(), false);
+    await assert.rejects(java.loginDev());
+    if (!java.isLoggedIn()) await java.loginWechat();
     await java.getMe();
     assert.equal(env.requests.at(-1).url, 'https://wx.example.org/api/v1/me');
     assert.equal(env.requests.at(-1).authorization, 'Bearer token-1');
@@ -68,6 +71,7 @@ test('开发工具、体验版和真机按环境选择 Java；体验版关闭本
   env.version = 'release';
   await assert.rejects(java.getMe(), /HTTPS/);
   config.javaBase = 'https://wx-release.example.org';
+  await java.loginWechat();
   await java.getMe();
   assert.equal(env.requests.at(-1).url, 'https://wx-release.example.org/api/v1/me');
   assert.equal(env.requests.at(-1).authorization, 'Bearer token-2');
@@ -95,9 +99,10 @@ test('换码进行中切换域名，旧凭据不能用于新的服务', async t 
       finishOld = () => req.success({statusCode: 200, data: {accessToken: 'stale'}});
     } else send(req);
   };
-  const pending = java.getMe();
+  const pending = java.loginWechat();
   await new Promise(done => setImmediate(done));
   trial.javaBase = 'https://another.example.org';
+  await java.loginWechat();
   await java.getMe();
   finishOld();
   await assert.rejects(pending, /登录环境已切换/);

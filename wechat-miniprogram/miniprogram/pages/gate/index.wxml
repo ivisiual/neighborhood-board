@@ -9,7 +9,7 @@
     <button wx:if="{{error}}" class="compact" bindtap="refresh" disabled="{{busy}}">重试进入</button>
   </view>
   <block wx:else>
-  <button class="primary" bindtap="openResident">{{localTestResident ? '免登录进入住户服务' : '微信登录与餐食预订'}}</button>
+  <button class="primary" bindtap="openResident">住户服务</button>
   <button wx:if="{{canPreview}}" bindtap="previewResident">只读预览菜单</button>
   <view wx:if="{{status === 'sample'}}" class="card">
     <view class="heading">先逛逛小区</view>

@@ -33,10 +33,8 @@ function residentService() {
 }
 
 function reset() {
-  eventOwner = undefined;
-  cachedToken = '';
-  loginInFlight = null;
-  binding = '';
+  clearSession();
+  redirecting = false;
   transport = null;
 }
 
@@ -132,89 +130,153 @@ function loginCode() {
   });
 }
 
-async function ensureSession(service = residentService()) {
-  const { base, communityCode, scope } = service;
-  if (scope !== binding) {
-    binding = scope;
-    cachedToken = '';
-    loginInFlight = null;
+let generation = 0;
+let account = null;
+let previewRequested = false;
+let redirecting = false;
+
+function sessionError() {
+  return fail('登录环境已切换或登录已过期，请重新登录。', {code:'SESSION'});
+}
+function clearSession(purge = false) {
+  generation++;
+  binding = '';
+  cachedToken = '';
+  loginInFlight = null;
+  eventOwner = undefined;
+  account = null;
+  previewRequested = false;
+  require('./chat-model').consume();
+  if (purge) require('./client-events').clear();
+}
+function isLoggedIn() {
+  if (!cachedToken) return false;
+  try { return binding === residentService().scope; } catch (_) { return false; }
+}
+function identity() { return isLoggedIn() ? {...account} : null; }
+function sessionVersion() { return generation; }
+function showLogin(reason = '') {
+  if (redirecting || typeof wx === 'undefined' || !wx.reLaunch) return;
+  redirecting = true;
+  wx.reLaunch({url:'/pages/login/index?source=direct' + (reason ? '&reason=' + reason : ''),
+    complete:()=>{redirecting=false;}});
+}
+function checkVersion(version, scope) {
+  if (version !== generation) throw sessionError();
+  checkService(scope);
+}
+function validPassword(value) {
+  return typeof value === 'string' && /^[!-~]{8,32}$/.test(value);
+}
+async function login(method, phone, password) {
+  const service = residentService();
+  const {base,communityCode,scope} = service;
+  if (method === 'dev' && !service.localTestResident) throw fail('仅限本机开发者工具。',{code:'CONFIG'});
+  if (method === 'phone' && (typeof phone !== 'string' || !/^1[3-9][0-9]{9}$/.test(phone) || !validPassword(password)))
+    throw fail('请检查手机号和密码格式。',{code:'INPUT'});
+  if (binding !== scope) clearSession();
+  if (cachedToken) throw fail('请先退出当前账号。',{code:'ACTIVE'});
+  if (loginInFlight) {
+    if (method === 'wechat' && loginInFlight.method === method) return loginInFlight.promise;
+    throw fail('登录中，请稍候。',{code:'BUSY'});
   }
-  if (cachedToken) return cachedToken;
-  if (loginInFlight) return loginInFlight;
-  const exchange = (async () => {
+  binding = scope;
+  redirecting = false;
+  const version = ++generation;
+  const promise = (async () => {
     let result;
-    if (service.localTestResident) {
-      result = await createDevSession(base);
-    } else {
-      const code = await loginCode();
-      if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
-      checkService(scope);
-      result = await http({ method: 'POST', path: '/api/v1/auth/wechat',
-        data: { code, communityCode }, header: { 'Content-Type': 'application/json' } }, base);
+    if (method === 'dev') result = await createDevSession(base);
+    else {
+      const data = method === 'wechat' ? {code:await loginCode(),communityCode} : {phone,password,communityCode};
+      checkVersion(version,scope);
+      result = await http({method:'POST',path:'/api/v1/auth/'+method,data,header:{'Content-Type':'application/json'}},base);
     }
-    if (loginInFlight !== exchange) throw fail('登录环境已切换，请重试。', { code: 'SESSION' });
-    checkService(scope);
-    if (!result.body || typeof result.body.accessToken !== 'string' || !result.body.accessToken)
-      throw fail(service.localTestResident ? '本机服务没有返回测试住户凭据。' : '微信登录没有返回住户凭据。', { code: 'SESSION' });
+    checkVersion(version,scope);
+    const token = result.body?.accessToken;
+    if (typeof token !== 'string' || !token) throw fail('未取得登录凭据，请重试。',{code:'SESSION'});
+    cachedToken = token;
     eventOwner = undefined;
-    cachedToken = result.body.accessToken;
-    return cachedToken;
+    account = {method, maskedPhone:method === 'phone' ? phone.slice(0,3)+'****'+phone.slice(-4) : ''};
   })();
-  loginInFlight = exchange;
-  try { return await exchange; } finally { if (loginInFlight === exchange) loginInFlight = null; }
+  loginInFlight = {method,promise};
+  try { await promise; } finally { if (loginInFlight?.promise === promise) loginInFlight = null; }
+}
+function cancelLogin(version) {
+  if (version === generation && loginInFlight) clearSession();
+}
+function loginWechat() { return login('wechat'); }
+function loginPhone(phone,password) { return login('phone',phone,password); }
+function loginDev() { return login('dev'); }
+async function ensureSession(service = residentService()) {
+  if (binding !== service.scope || !cachedToken) throw sessionError();
+  return cachedToken;
+}
+async function logout() {
+  const token = cachedToken;
+  const base = isLoggedIn() ? residentService().base : '';
+  clearSession(true);
+  if (!token || !base) return;
+  try {
+    await http({ method:'POST', path:'/api/v1/auth/logout', header:auth(token) },base);
+  } catch (err) {
+    if (err.status !== 401) throw err;
+  }
+}
+async function changePassword(currentPassword,newPassword) {
+  if (identity()?.method !== 'phone') throw fail('仅手机号登录可修改密码。',{code:'AUTH_METHOD'});
+  if (!validPassword(currentPassword) || !validPassword(newPassword))
+    throw fail('密码须为 8–32 位英文、数字或符号，不能含空格。',{code:'INPUT'});
+  if (currentPassword === newPassword) throw fail('新密码不能与原密码相同。',{code:'INPUT'});
+  const version = generation;
+  await request('POST','/api/v1/auth/password',{currentPassword,newPassword});
+  if (version !== generation) throw sessionError();
+  clearSession(true);
 }
 
-async function request(method, path, data, key, refreshSession = false, media = {}) {
+async function request(method, path, data, key, media = {}) {
+  if (!isLoggedIn()) showLogin();
   const service = residentService();
+  const version = generation;
   const token = await ensureSession(service);
-  checkService(service.scope);
+  checkVersion(version,service.scope);
   try {
-    const result = await http({ method, path, data, header: auth(token, key), ...media }, service.base);
-    checkService(service.scope);
-    if (method === 'GET' && path === '/api/v1/me' && cachedToken === token) {
+    const result = await http({ method,path,data,header:auth(token,key),...media },service.base);
+    checkVersion(version,service.scope);
+    if (method === 'GET' && path === '/api/v1/me') {
       const me = result.body;
       eventOwner = me?.status === 'approved' && me.memberId && me.communityId
         ? JSON.stringify([service.scope, me.communityId, me.memberId]) : null;
     }
     return result.body;
-  } catch (error) {
-    if (error.status === 401) {
-      checkService(service.scope);
-      if (cachedToken === token) cachedToken = '';
-      if (refreshSession) return request(method, path, data, key, false, media);
+  } catch (err) {
+    checkVersion(version,service.scope);
+    if (err.status === 401) {
+      clearSession();
+      showLogin('expired');
     }
-    throw error;
+    throw err;
   }
 }
-
-function getMe() { return request('GET', '/api/v1/me', undefined, undefined, true); }
-// The sender always uses the exact bearer for which /me verified the queue owner.
-// A refreshed session must verify its own identity before replaying offline events.
+function getMe() { return request('GET','/api/v1/me'); }
 async function eventSession() {
-  const service = residentService();
-  const token = await ensureSession(service);
-  function checkToken() {
-    checkService(service.scope);
-    if (cachedToken !== token) throw fail('登录身份已切换。', { code: 'SESSION' });
-  }
-  checkToken();
-  if (eventOwner === undefined) {
-    await request('GET', '/api/v1/me');
-    checkToken();
-  }
+  if (!isLoggedIn()) return null;
+  const scope = binding;
+  const version = generation;
+  if (eventOwner === undefined) await getMe();
+  checkVersion(version,scope);
   const owner = eventOwner;
   if (!owner) return null;
   return { owner, async send(events) {
-    checkToken();
-    if (eventOwner !== owner) throw fail('住户状态已变化。', { code: 'SESSION' });
-    try {
-      const result = await http({ method:'POST', path:'/api/v1/events/batch', data:{ events }, header:auth(token) }, service.base);
-      return result.body;
-    } catch (error) {
-      if (error.status === 401 && cachedToken === token) cachedToken = '';
-      throw error;
-    }
+    checkVersion(version,scope);
+    if (eventOwner !== owner) throw sessionError();
+    return request('POST','/api/v1/events/batch',{events});
   } };
+}
+function requestPreview() { previewRequested = canPreview(); return previewRequested; }
+function consumePreview() {
+  const allowed = previewRequested && canPreview();
+  previewRequested = false;
+  return allowed;
 }
 function applyMembership(body) { return request('POST', '/api/v1/membership/applications', body); }
 function collectionPath(path, cursor, serviceDate) {
@@ -245,18 +307,22 @@ function createDevSession(origin) {
 
 // A preview token belongs only to this page's read client, never to the WeChat login session.
 async function openPreview() {
+  const version = generation;
   const origin = baseUrl();
   function check() {
-    if (!canPreview() || baseUrl() !== origin) throw fail('此预览仅限连接本机 Java 的开发者工具。', { code: 'PREVIEW' });
+    if (generation !== version || !canPreview() || baseUrl() !== origin) throw fail('此预览仅限连接本机 Java 的开发者工具。', { code: 'PREVIEW' });
   }
   check();
   const { body } = await createDevSession(origin);
+  check();
   if (!body || typeof body.accessToken !== 'string' || !body.accessToken)
     throw fail('未取得测试住户凭据。', { code: 'SESSION' });
   const token = body.accessToken;
   async function read(path) {
     check();
-    return (await http({ method: 'GET', path, header: auth(token) }, origin)).body;
+    const result = await http({ method: 'GET', path, header: auth(token) }, origin);
+    check();
+    return result.body;
   }
   return {
     getMe: () => read('/api/v1/me'),
@@ -280,5 +346,6 @@ function knowledge(docId, revision) {
 }
 
 module.exports = {
+  loginWechat, loginPhone, loginDev, cancelLogin, identity, isLoggedIn, logout, changePassword, validPassword, sessionVersion, showLogin, requestPreview, consumePreview,
   request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, createDraft, knowledge
 };

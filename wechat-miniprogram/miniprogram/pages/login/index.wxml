@@ -1,0 +1,34 @@
+<view class="identity-page">
+  <view class="identity-hero">
+    <image class="identity-art" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
+    <view class="wash"></view>
+    <view class="identity-copy"><view class="eyebrow">邻 里 集</view><view class="identity-title">邻居，你好</view><view class="identity-tip">看看小区里的新鲜事</view></view>
+  </view>
+  <view class="identity-card">
+    <view wx:if="{{notice}}" class="notice" role="status">{{notice}}</view>
+    <block wx:if="{{signedIn}}">
+      <view class="identity-heading">{{busy?'正在进入小区…':'已登录'}}</view>
+      <button wx:if="{{!busy}}" class="primary" bindtap="enter">重新查询资格</button>
+      <button wx:if="{{!busy}}" class="link-btn" bindtap="account">账号管理</button>
+    </block>
+    <block wx:else>
+      <view class="identity-tabs">
+        <button wx:for="{{['wechat','phone']}}" wx:key="*this" data-method="{{item}}" class="login-tab {{method===item?'active':''}}" aria-pressed="{{method===item}}" disabled="{{busy}}" bindtap="choose">{{item==='wechat'?'微信登录':'手机号登录'}}</button>
+      </view>
+      <block wx:if="{{method==='wechat'}}">
+        <view class="intro">使用当前微信身份进入小区</view>
+        <button class="primary" bindtap="wechat" loading="{{busy}}" disabled="{{busy}}">微信登录</button>
+      </block>
+      <form wx:else bindsubmit="phone">
+        <text class="field-name">手机号</text>
+        <input aria-label="手机号" name="phone" type="number" maxlength="11" placeholder="请输入手机号" disabled="{{busy}}"/>
+        <text class="field-name">密码</text>
+        <input aria-label="密码" name="password" password="{{true}}" maxlength="64" placeholder="请输入登录密码" disabled="{{busy}}"/>
+        <button class="primary" form-type="submit" loading="{{busy}}" disabled="{{busy}}">登录</button>
+      </form>
+    </block>
+    <view wx:if="{{error}}" class="identity-error" role="alert">{{error}}</view>
+  </view>
+  <view class="identity-foot">住户通过入区审核后即可查看小区内容。</view>
+  <button wx:if="{{canDev && !signedIn}}" class="link-btn dev" bindtap="dev" disabled="{{busy}}">开发者工具专用 · 使用 D001 测试住户</button>
+</view>

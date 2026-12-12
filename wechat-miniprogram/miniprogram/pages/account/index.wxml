@@ -1,0 +1,24 @@
+<view class="identity-page">
+  <view class="identity-hero profile">
+    <image class="identity-art" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/>
+    <view class="wash"></view>
+    <view class="identity-copy"><view class="eyebrow">邻 里 集</view><view class="identity-title">{{nickname || '我的账号'}}</view><view class="identity-tip">{{statusLabel}}</view></view>
+  </view>
+  <view class="identity-card">
+    <view class="identity-row"><text>登录方式</text><text>{{identity}}</text></view>
+    <view wx:if="{{maskedPhone}}" class="identity-row"><text>手机号</text><text>{{maskedPhone}}</text></view>
+    <button wx:if="{{canChange}}" class="edit-link" bindtap="toggle" disabled="{{busy}}" aria-expanded="{{editing}}">{{editing?'取消修改':'修改密码'}}<text>{{editing?'−':'›'}}</text></button>
+    <form wx:if="{{editing}}" bindsubmit="change">
+      <text class="field-name">原密码</text>
+      <input name="currentPassword" password="{{true}}" maxlength="64" disabled="{{busy}}" placeholder="请输入原密码" aria-label="原密码"/>
+      <text class="field-name">新密码</text>
+      <input name="newPassword" password="{{true}}" maxlength="64" disabled="{{busy}}" placeholder="8–32 位，不含空格" aria-label="新密码"/>
+      <text class="field-name">确认新密码</text>
+      <input name="confirmPassword" password="{{true}}" maxlength="64" disabled="{{busy}}" placeholder="请再输入一次新密码" aria-label="确认新密码"/>
+      <view class="identity-tip">支持英文、数字和符号。修改后需重新登录。</view>
+      <button class="primary" form-type="submit" disabled="{{busy}}" loading="{{busy}}">确认修改</button>
+    </form>
+    <view wx:if="{{error}}" class="identity-error" role="alert">{{error}}</view>
+  </view>
+  <button class="sign-out" bindtap="logout" disabled="{{busy}}">退出登录 / 切换账号</button>
+</view>

@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const java = require('../miniprogram/java-client');
 const config = require('../miniprogram/config');
 
-function board(t, { request, cloud } = {}) {
+async function board(t, { request, cloud } = {}) {
   const redirects = [];
   const scrolls = [];
   const uiPath = require.resolve('../miniprogram/ui');
@@ -46,6 +46,7 @@ function board(t, { request, cloud } = {}) {
     delete global.Page;
     delete global.wx;
   });
+  if (!cloud) await java.loginDev();
   return {page, redirects, scrolls};
 }
 
@@ -66,7 +67,7 @@ test('大厅翻页错误提示可读屏，重新加载下一页与首屏重新�
 test('筛选结果翻页断网保留帖子和原游标，重试只取下一页并去除同页与跨页重复', async t => {
   const paths = [];
   let rejectPage;
-  const {page,scrolls} = board(t, {request(path) {
+  const {page,scrolls} = await board(t, {request(path) {
     paths.push(path);
     if (!path.includes('cursor=')) return {items:[post('a'),post('a')], nextCursor:'p2'};
     if (paths.length === 2) return new Promise((resolve,reject) => { rejectPage = reject; });
@@ -98,7 +99,7 @@ test('筛选结果翻页断网保留帖子和原游标，重试只取下一页�
 test('Java 失去身份或资格时清除已有帖子、翻页与住户入口', async t => {
   for (const error of [{status:401}, {status:403}, {code:'SESSION'}]) {
     await t.test(String(error.status || error.code), async t => {
-      const {page} = board(t, {request(path) {
+      const {page} = await board(t, {request(path) {
         if (!path.includes('cursor=') && !path.includes('/photos/')) return {items:[post('a')], nextCursor:'p2'};
         if (error.code && path.includes('cursor=')) return {items:[{...post('b'),photos:[{photoId:'photo'}]}]};
         throw Object.assign(new Error('身份已变更'),error);
@@ -119,7 +120,7 @@ test('云端迟到的会员错误不能打断新栏目或已离开的页面，�
   for (const change of ['category','hide','unload','current']) {
     await t.test(change, async t => {
       let release;
-      const {page,redirects} = board(t, {cloud(action, query) {
+      const {page,redirects} = await board(t, {cloud(action, query) {
         if (action === 'session') return {ok:true, data:{status:'approved', admin:true}};
         if (query.cursor) return new Promise(resolve => { release = resolve; });
         return {ok:true, data:{items:[{id:query.category || 'a',category:'idle',price:'1'}], next:'p2'}};
@@ -151,7 +152,7 @@ test('首屏断网重试后进入餐食降级，过滤空页，翻页失败重�
   let postRead = 0;
   let offerRetry = false;
   const meal = (id,slot) => ({offerId:id,title:id,slots:[slot],unitPriceFen:1800,remainingQty:1});
-  const {page} = board(t, {request(path) {
+  const {page} = await board(t, {request(path) {
     paths.push(path);
     if (path.startsWith('/api/v1/posts')) {
       if (!postRead++) throw new Error('网络已断开');
@@ -182,7 +183,7 @@ test('首屏断网重试后进入餐食降级，过滤空页，翻页失败重�
 
 test('帖子翻页遇到路由故障时保留帖子，重试不会把帖子游标用于餐食接口', async t => {
   const paths = [];
-  const {page} = board(t, {request(path) {
+  const {page} = await board(t, {request(path) {
     paths.push(path);
     if (paths.length === 1) return {items:[post('a')], nextCursor:'posts-2'};
     if (paths.length === 2) throw Object.assign(new Error('帖子路由未开放'), {status:404});
@@ -199,7 +200,7 @@ test('帖子翻页遇到路由故障时保留帖子，重试不会把帖子游�
 });
 
 test('其他云端调用仍然按默认行为回到入区页', async t => {
-  const {redirects} = board(t, {cloud:() => ({ok:false, code:'MEMBERSHIP', message:'资格已变更'})});
+  const {redirects} = await board(t, {cloud:() => ({ok:false, code:'MEMBERSHIP', message:'资格已变更'})});
   const {api} = require('../miniprogram/ui');
   await assert.rejects(api('feed'), {code:'MEMBERSHIP'});
   assert.deepEqual(redirects,['/pages/gate/index']);
@@ -207,7 +208,7 @@ test('其他云端调用仍然按默认行为回到入区页', async t => {
 
 test('重复分页游标停在已有列表，并允许从首屏刷新', async t => {
   const calls=[];
-  const {page} = board(t,{request(path){
+  const {page} = await board(t,{request(path){
     calls.push(path);
     return {items:[post('a')],nextCursor:'same'};
   }});
@@ -222,7 +223,7 @@ test('重复分页游标停在已有列表，并允许从首屏刷新', async t 
 });
 
 test('重新查询资格失败时收起上次的管理入口', async t=>{
-  const {page} = board(t,{request:()=>({items:[post('a')]})});
+  const {page} = await board(t,{request:()=>({items:[post('a')]})});
   await page.onShow();
   assert.ok(page.data.admin);
   t.mock.method(java,'getMe',async()=>{throw Object.assign(Error('无法查询资格'),{code:'NETWORK'});});

@@ -31,7 +31,7 @@ function environment(t, transport) {
   java.setTransport(transport);
   t.after(() => { config.communityCode = old; java.reset(); delete global.wx; delete global.Page; });
 }
-test('并发微信登录只兑换一次，401 后刷新身份，旧请求不会清掉新会话', async t => {
+test('并发微信登录只兑换一次，401 后显式重登，旧请求不会清掉新会话', async t => {
   const logins = [];
   let rejectOld;
   environment(t, async req => {
@@ -46,9 +46,14 @@ test('并发微信登录只兑换一次，401 后刷新身份，旧请求不会�
     }
     assert.fail(req.path);
   });
+  await Promise.all([java.loginWechat(),java.loginWechat()]);
   assert.deepEqual(await Promise.all([java.ensureSession(), java.ensureSession()]), ['s1','s1']);
   const stale = java.listOrders();
   await new Promise(done => setImmediate(done));
+  await assert.rejects(java.getMe(),{status:401});
+  assert.equal(logins.length,1);
+  await assert.rejects(java.ensureSession(),{code:'SESSION'});
+  await java.loginWechat();
   assert.equal((await java.getMe()).status, 'pending');
   rejectOld(Object.assign(new Error('过期'), { status: 401 }));
   // 查询订单不会被重新写入，旧响应无法作废刚取得的 s2。
@@ -76,6 +81,7 @@ test('住户申请、待审刷新、批准后手动建单，撤权后订单入�
     assert.fail(req.path);
   });
   global.wx.navigateTo = opt => { route=opt.url; };
+  await java.loginWechat();
   const entry=page('resident');
   entry.onLoad({ source:'invite' }); await entry.onShow();
   assert.equal(entry.data.status,'new');
@@ -99,7 +105,7 @@ test('登录失败保留重试入口，不使用开发身份', async t => {
   const calls = [];
   environment(t, async req => { calls.push(req.path); throw Error('意外请求'); });
   global.wx.login = ({ fail }) => fail({});
-  const entry = page('resident'); entry.onLoad({}); await entry.onShow();
+  const entry = page('login'); entry.onLoad({}); await entry.onShow(); await entry.wechat();
   assert.match(entry.data.error,/微信登录/); assert.deepEqual(calls,[]);
 });
 
@@ -128,6 +134,7 @@ test('指定未来供应日后保留过滤条件翻页，公共点改名不改�
   });
   const routes = [];
   global.wx.navigateTo = ({url}) => routes.push(url);
+  await java.loginWechat();
   const entry = page('resident');
   entry.onLoad({}); await entry.onShow();
   assert.equal(entry.data.canChat, false); // Existing Java versions omit chat.send.
@@ -200,10 +207,12 @@ test('明确打开测试住户预览后只读本机数据，预览凭据与微�
   assert.equal(entry.data.status, 'approved');
   assert.equal(previewCount,2);
   assert.deepEqual(seen.filter(([method]) => method !== 'GET').map(([,path]) => path),[sessions,sessions]);
+  await java.loginDev();
   assert.equal(await java.ensureSession(),'preview-3'); // Interactive and read-only clients acquired separate sessions.
   const previousMode = config.localTestResident;
   t.after(() => { config.localTestResident = previousMode; });
   config.localTestResident = false;
+  await java.loginWechat();
   assert.equal(await java.ensureSession(),'real');
   assert.equal(seen.at(-1)[1],'/api/v1/auth/wechat');
 });
@@ -247,6 +256,7 @@ test('客服和预订关闭时，住户直接查单，不发送聊天或提交�
   const board = page('board'); board.setData({admitted:true}); board.openOrders();
   assert.deepEqual(routes, ['/pages/orders/index','/pages/orders/index']);
   assert.deepEqual(seen, []);
+  await java.loginWechat();
   const orders = page('orders'); await orders.onShow();
   assert.equal(orders.data.error,''); assert.deepEqual(orders.data.items,[]);
   const chat = page('chat'); chat.onLoad({}); await chat.onShow();
@@ -283,6 +293,7 @@ test('本人订单显示后端金额与状态，翻页失败可重试，撤权�
     if (++moreAttempts === 1) throw Error('网络中断');
     return {body:{items:[order,{...order,orderId:'b',status:'COMPLETED'}],nextCursor:null}};
   });
+  await java.loginWechat();
   const orders = page('orders');
   await orders.onShow(); let first = orders.data.items[0];
   assert.deepEqual([first.title,first.slotLabel,first.totalLabel,first.statusLabel,first.pickupNote],
@@ -308,6 +319,7 @@ test('订单空态按资格前往住户服务，加载与错误期间不跳转',
     if (offline) throw Error('网络中断');
     return { body: { items: [], nextCursor: null } };
   });
+  await java.loginWechat();
   const orders = page('orders');
   const stack = [orders], routes = [];
   global.getCurrentPages = () => stack;
@@ -352,6 +364,7 @@ test('离开订单页后到达的旧响应不会在返回时恢复旧订单', as
     assert.equal(req.path,'/api/v1/orders');
     return new Promise(done=>{finish=done;});
   });
+  await java.loginWechat();
   const orders=page('orders'); const first=orders.onShow();
   await new Promise(done=>setImmediate(done));
   orders.onHide(); status='pending'; await orders.onShow();
@@ -359,7 +372,7 @@ test('离开订单页后到达的旧响应不会在返回时恢复旧订单', as
   assert.equal(orders.data.restricted,true); assert.deepEqual(orders.data.items,[]); assert.equal(orders.data.next,'');
 });
 
-test('本机开发者工具直接以 D001 测试住户查餐和聊天，切回微信时重新取证', async t => {
+test('本机开发者工具显式选择 D001 测试住户查餐和聊天，切回微信时重新取证', async t => {
   const seen = [];
   let wxLogins = 0;
   environment(t, async req => {
@@ -379,6 +392,7 @@ test('本机开发者工具直接以 D001 测试住户查餐和聊天，切回�
   t.after(() => { config.localTestResident = previous; });
   global.wx.getAccountInfoSync = () => ({ miniProgram: { envVersion: 'develop' } });
   global.wx.login = ({success}) => { wxLogins++; success({code:'wx-code'}); };
+  await java.loginDev();
   const entry = page('resident');
   entry.onLoad({});
   await Promise.all([entry.onShow(), java.getMe()]);
@@ -393,11 +407,13 @@ test('本机开发者工具直接以 D001 测试住户查餐和聊天，切回�
   chat.onLoad({}); await chat.onShow(); await chat.send('怎么取餐？');
   assert.equal(chat.data.turns.at(-1).text, '可以取餐');
   config.localTestResident = false;
+  await java.loginWechat();
   await java.getMe();
   assert.equal(wxLogins, 1);
   assert.equal(seen.at(-1).header.Authorization, 'Bearer wechat-resident');
   config.localTestResident = true;
   config.communityCode = 'D002';
+  await java.loginWechat();
   await java.getMe();
   assert.equal(wxLogins, 2);
   assert.equal(seen.filter(req => req.path === '/api/v1/dev/sessions').length, 1);
@@ -417,6 +433,7 @@ test('菜单按分即时计算合计，限制份数并保留弱网重试的选�
     return {body:{draftId:'test-draft'}};
   });
   wx.navigateTo=({url})=>routes.push(url);
+  await java.loginWechat();
   const entry=page('resident');entry.onLoad({});await entry.onShow();
   entry.selectOffer(tap({id:'sold'}));assert.equal(entry.data.selected,null);
   entry.selectOffer(tap({id:'chicken'}));assert.equal(entry.data.totalLabel,'16.85 元');
@@ -489,6 +506,7 @@ test('我供应的只读本人供餐订单，切换清空游标、单号并保�
     if (!attempts++) throw Error('断网');
     return {body:{items:[meal,{...meal,orderId:'seller-2',status:'CANCELLED'}]}};
   });
+  await java.loginWechat();
   const orders = page('orders');
   await orders.onShow();
   assert.equal(orders.data.side,'buyer');
@@ -524,6 +542,7 @@ test('供餐与预订快速切换时旧列表、旧失败及延迟复制回调�
     const seller = req.path.includes('/seller/');
     return {body:{items:[{orderId:seller?'s':'b'}],nextCursor:seller?'late':null}};
   });
+  await java.loginWechat();
   const orders = page('orders');
   const buyer = orders.onShow();
   await new Promise(done=>setImmediate(done));
@@ -555,6 +574,7 @@ test('供餐空态不跳去买餐，待审不读单，翻页撤权清除订单�
     if (req.path.endsWith('cursor=next')) throw Object.assign(Error('资格已撤销'),{status:403});
     return {body:empty ? {items:[]} : {items:[{orderId:'s'}],nextCursor:'next'}};
   });
+  await java.loginWechat();
   const orders = page('orders');
   await orders.switchSide(tap({side:'seller'}));
   assert.equal(orders.data.side,'seller');

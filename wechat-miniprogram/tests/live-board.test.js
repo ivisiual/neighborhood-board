@@ -7,7 +7,7 @@ function view(name, params = {}) {
   const file = require.resolve('../miniprogram/pages/' + name + '/index');
   delete require.cache[file]; require(file); page.onLoad?.(params); return page;
 }
-function host(t, route) {
+async function host(t, route) {
   global.wx = {pageScrollTo:()=>{}, getDeviceInfo:()=>({platform:'devtools'}), getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}})};
   java.reset();
   java.setTransport(async q => {
@@ -17,10 +17,11 @@ function host(t, route) {
     return {body:await route(q)};
   });
   t.after(()=>{java.reset();delete global.wx;delete global.Page;});
+  await java.loginDev();
 }
 test('本机普通大厅和历史示例入口读取同一份实时帖子，筛选和我的发布交给后端',async t=>{
   const paths=[];
-  host(t,q=>{paths.push(q.path);return {items:[{postId:'p1',category:'idle',title:'书柜',state:'open',displayPriceFen:1250,photos:[],slots:[],createdAt:'2026-12-04T00:00:00Z'}],nextCursor:null};});
+  await host(t,q=>{paths.push(q.path);return {items:[{postId:'p1',category:'idle',title:'书柜',state:'open',displayPriceFen:1250,photos:[],slots:[],createdAt:'2026-12-04T00:00:00Z'}],nextCursor:null};});
   const board=view('board',{sample:'1'});await board.reload();
   assert.equal(board.data.sample,false);assert.equal(board.data.items[0].title,'书柜');assert.equal(board.data.items[0].priceLabel,'¥12.5 / 件');
   board.setData({mine:true,category:'idle'});await board.reload();
@@ -28,7 +29,7 @@ test('本机普通大厅和历史示例入口读取同一份实时帖子，筛�
 });
 test('帖子路由未上线时仅大厅和餐食可读取实时菜单；我的发布与无权限响应不混入菜单',async t=>{
   const seen=[];let status=404;
-  host(t,q=>{seen.push(q.path);if(q.path.startsWith('/api/v1/posts'))throw Object.assign(Error('帖子请求失败'),{status});if(q.path.startsWith('/api/v1/offers'))return {items:[{offerId:'o1',title:'实时菜名',slots:['dinner'],serviceDate:'2026-12-06',unitPriceFen:2300,remainingQty:4,cutoffAt:'2026-12-06T00:00:00Z'}],nextCursor:null};assert.fail(q.path);});
+  await host(t,q=>{seen.push(q.path);if(q.path.startsWith('/api/v1/posts'))throw Object.assign(Error('帖子请求失败'),{status});if(q.path.startsWith('/api/v1/offers'))return {items:[{offerId:'o1',title:'实时菜名',slots:['dinner'],serviceDate:'2026-12-06',unitPriceFen:2300,remainingQty:4,cutoffAt:'2026-12-06T00:00:00Z'}],nextCursor:null};assert.fail(q.path);});
   const page=view('board');await page.reload();
   assert.equal(page.data.items[0].offerId,'o1');assert.equal(page.data.menuOnly,true);
   for(const patch of [{mine:true},{mine:false,category:'sams'}]){seen.length=0;page.setData(patch);await page.reload();assert.equal(page.data.items.length,0);assert.ok(!seen.some(p=>p.includes('/offers')));}
@@ -41,7 +42,7 @@ test('实时详情、匿名留言、发帖和我的发布使用同一服务，�
   const dto = {postId:'meal-post',category:'meal',title:'一荤一素',state:'open',body:'交接点门口取餐',
     displayPriceFen:1800,serviceDate:'2099-01-03',slots:['lunch'],photos:[],createdAt:'2026-12-05T00:00:00Z',
     cutoffAt:'2099-01-03T00:00:00Z',version:2,mine:true,offer:{offerId:'right-offer',slots:['lunch'],remainingQty:1}};
-  host(t,q=>{
+  await host(t,q=>{
     calls.push(q.path);
     if (q.path==='/api/v1/posts/meal-post') return dto;
     if (q.path==='/api/v1/posts/meal-post/comments') {
@@ -70,7 +71,7 @@ test('实时详情、匿名留言、发帖和我的发布使用同一服务，�
 
 test('空帖子列表保留为空，正常入口和旧演示链接都不会带入演示聊天',async t=>{
   const calls=[];
-  host(t,q=>{calls.push(q.path);return {items:[],nextCursor:null};});
+  await host(t,q=>{calls.push(q.path);return {items:[],nextCursor:null};});
   let url;wx.navigateTo=wx.redirectTo=route=>{url=route.url;};
   const gate=view('gate');await gate.onShow();assert.match(url,/^\/pages\/board\/index\?/);
   const board=view('board',{sample:'1'});await board.reload();board.openHelper();assert.equal(url,'/pages/chat/index');
@@ -100,6 +101,7 @@ test('照片以住户会话上传，读取时保留真实媒体类型，凭据�
     }
   };
   t.after(()=>{delete global.wx;java.reset();});
+  await java.loginDev();
   const media=require('../miniprogram/resident-board');
   const ref=await media.stagePhoto('wxfile://preview.jpg','photo-key');assert.equal(ref.photoId,'img-1');
   const src=await media.photo(ref.photoId,'thumbnail');assert.equal(src,'data:image/png;base64,iVA=');
@@ -108,7 +110,7 @@ test('照片以住户会话上传，读取时保留真实媒体类型，凭据�
 
 test('帖子接口只开放读时，发布页显示服务状态且不会提交或写入模拟器', async t=>{
   const seen=[];
-  host(t,q=>{seen.push(q.method);assert.equal(q.path,'/api/v1/posts');return 'GET,HEAD,OPTIONS';});
+  await host(t,q=>{seen.push(q.method);assert.equal(q.path,'/api/v1/posts');return 'GET,HEAD,OPTIONS';});
   const compose=view('compose');await compose.onShow();
   assert.equal(compose.data.publishUnavailable,true);
   compose.setData({title:'柜子',body:'自取'});await compose.submit();
@@ -119,7 +121,7 @@ const tap = dataset => ({currentTarget:{dataset}});
 const field = (name, value) => ({currentTarget:{dataset:{field:name}},detail:{value}});
 test('三栏各自保存价格日期和类型，翻页、切换和重置沿用正确的请求',async t=>{
   const paths=[];
-  host(t,q=>{paths.push(new URL(q.path,'http://local').searchParams);return {items:[],nextCursor:q.path.includes('cursor=')?null:'page2'};});
+  await host(t,q=>{paths.push(new URL(q.path,'http://local').searchParams);return {items:[],nextCursor:q.path.includes('cursor=')?null:'page2'};});
   const board=view('board');
   for(const [category,type,param] of [['meal','lunch','slot'],['idle','books','subtype'],['sams','unclassified','subtype']]){
     await board.filter(tap({id:category}));board.toggleFilters();
@@ -141,7 +143,7 @@ test('三栏各自保存价格日期和类型，翻页、切换和重置沿用�
 
 test('供餐表单从取餐点字典选址，重试复用幂等键，发布普通帖子时可选择细分类型',async t=>{
   let route,fail=true;const writes=[];
-  host(t,q=>{
+  await host(t,q=>{
     if(q.method==='OPTIONS')return 'GET, POST';
     if(q.path.startsWith('/api/v1/form-options/pickup'))return q.path.includes('cursor=')
       ?{items:[{code:'east',label:'东门取餐架'}]}:{items:[{code:'north',label:'北门'}],nextCursor:'n+2'};
@@ -165,7 +167,7 @@ test('供餐表单从取餐点字典选址，重试复用幂等键，发布普�
 test('发布长表单定位第一处错误，保留图片和已填项，修正后可原地重试', async t => {
   const writes = [];
   const anchors = [];
-  host(t, q => {
+  await host(t, q => {
     if (q.method === 'OPTIONS') return 'GET, POST';
     if (q.path === '/api/v1/form-options/pickup') return {items:[{code:'east', label:'东门取餐架'}]};
     assert.equal(q.path, '/api/v1/posts');
@@ -232,7 +234,7 @@ test('发布长表单定位第一处错误，保留图片和已填项，修正�
 });
 
 test('发布字段错误按栏目和已显示控件定位', async t => {
-  host(t, q => q.method === 'OPTIONS' ? 'GET, POST' : {items:[]});
+  await host(t, q => q.method === 'OPTIONS' ? 'GET, POST' : {items:[]});
   const anchors = [];
   wx.pageScrollTo = opt => anchors.push(opt.selector);
   const page = view('compose');
@@ -255,7 +257,7 @@ test('发布字段错误按栏目和已显示控件定位', async t => {
 test('取餐点在填写期间被停用，保留发餐内容、重读字典并要求重新选址', async t => {
   let point = null;
   const writes = [];
-  host(t, request => {
+  await host(t, request => {
     if (request.method === 'OPTIONS') return 'GET, POST';
     if (request.path === '/api/v1/form-options/pickup') return {items:point ? [point] : []};
     if (request.method === 'POST' && request.path === '/api/v1/posts') {
@@ -316,7 +318,7 @@ test('价格区间包含端点，面议与零元分开，三个日期使用各�
 
 test('筛选异步返回时只展示当前栏目的结果',async t=>{
   let release;
-  host(t, q=>{
+  await host(t, q=>{
     if(q.path.includes('category=idle'))return new Promise(done=>{release=()=>done({items:[{postId:'old',category:'idle',title:'旧结果',state:'open'}]});});
     return {items:[{postId:'now',category:'sams',title:'本栏结果',state:'open'}]};
   });
@@ -329,7 +331,7 @@ test('筛选异步返回时只展示当前栏目的结果',async t=>{
 test('已发餐帖开订复用原供应安排，保留微秒级截单时间，其他住户不能开订',async t=>{
   const cutoff='2099-12-01T10:00:11.123456+08:00';
   let mine=true,request;
-  host(t,q=>{
+  await host(t,q=>{
     if(q.path==='/api/v1/posts/existing')return {mine,state:'open',title:'午晚餐',category:'meal',serviceDate:'2099-12-01',cutoffAt:cutoff,slots:['lunch','dinner'],displayPriceFen:1000};
     if(q.path.endsWith('/pickup'))return {items:[{code:'yard',label:'中庭'}]};
     if(q.path.endsWith('/offer')){request=q;return {offerId:'opened'};}
@@ -344,7 +346,7 @@ test('已发餐帖开订复用原供应安排，保留微秒级截单时间，�
 
 test('筛选弹层在应用前保留原列表，取消丢弃草稿，重置只影响当前栏目', async t => {
   const calls=[];
-  host(t, req=>{calls.push(req.path);return {items:[],nextCursor:null};});
+  await host(t, req=>{calls.push(req.path);return {items:[],nextCursor:null};});
   const board=view('board');
   await board.filter(tap({id:'meal'}));
   board.toggleFilters();
@@ -378,7 +380,7 @@ function pageEvents(t) {
 
 test('大厅只统计成功进入，重复展示回调、筛选、翻页与刷新共用一次浏览', async t => {
   const calls = pageEvents(t);
-  host(t, q => ({
+  await host(t, q => ({
     items: [], nextCursor:q.path.includes('cursor=') ? null : 'next'
   }));
   wx.pageScrollTo = () => {};
@@ -401,7 +403,7 @@ test('大厅只统计成功进入，重复展示回调、筛选、翻页与刷�
 
 test('未获批大厅、示例和隐藏后的迟到响应都不记录大厅浏览', async t => {
   const calls = pageEvents(t);
-  host(t, () => ({ items:[], nextCursor:null }));
+  await host(t, () => ({ items:[], nextCursor:null }));
   const board = require('../miniprogram/resident-board');
   let resolve, release;
   const started = new Promise(done => { resolve = done; });
@@ -430,7 +432,7 @@ test('帖子实际显示后才记录其编号，分页、刷新不重计，重�
   const calls = pageEvents(t);
   const id = '10000000-1111-4000-8000-000000000001';
   let visible = false;
-  host(t, q => {
+  await host(t, q => {
     if (q.path.includes('/comments')) return {items:[], nextCursor:null};
     assert.equal(q.path, '/api/v1/posts/' + id);
     if (!visible) throw Object.assign(Error('帖子不可用'), {status:404});
@@ -450,7 +452,7 @@ test('帖子实际显示后才记录其编号，分页、刷新不重计，重�
 
 test('客服只统计可用的真实会话入口，手动确认、拒绝访问和隐藏时的回包均不计', async t => {
   const calls = pageEvents(t);
-  host(t, () => { throw Error('意外请求'); });
+  await host(t, () => { throw Error('意外请求'); });
   let actions = [], hold = false, release;
   t.mock.method(java, 'getMe', () => hold ? new Promise(done => { release = done; })
     : Promise.resolve({status:'approved', allowedActions:actions}));
@@ -482,7 +484,7 @@ test('客服只统计可用的真实会话入口，手动确认、拒绝访问�
 test('详情翻页断网保留正文和留言，原游标重试，撤销资格后清除内容', async t => {
   let fail = 503;
   const calls = [];
-  host(t, q => {
+  await host(t, q => {
     if (q.path === '/api/v1/posts/meal') return {postId:'meal',title:'香菇鸡饭',category:'meal',state:'open',slots:['lunch'],photos:[],
       offer:{offerId:'offer',slots:['lunch'],remainingQty:3,unitPriceFen:1685}};
     if (q.path.startsWith('/api/v1/posts/meal/comments')) {
@@ -514,7 +516,7 @@ test('详情翻页断网保留正文和留言，原游标重试，撤销资格�
 
 test('留言断网在输入处重试，匿名、住址和幂等键保留', async t => {
   const writes = [];
-  host(t, q => {
+  await host(t, q => {
     if(q.path === '/api/v1/posts/p') return {postId:'p',category:'idle',state:'open',title:'闲置书',photos:[]};
     if(q.path.endsWith('/comments') && q.method==='POST') {
       writes.push(q);
@@ -541,7 +543,7 @@ test('留言断网在输入处重试，匿名、住址和幂等键保留', async
 test('大厅继续翻页使用原游标，拒绝访问时收起旧帖子和导航', async t=>{
   let failure=503;
   const cursors=[];
-  host(t,q=>{
+  await host(t,q=>{
     cursors.push(q.path);
     if(q.path.includes('cursor=') && failure) throw Object.assign(Error('读取失败'),{status:failure});
     return {items:[{postId:'first',state:'open',category:'idle',title:'书架',photos:[]}],nextCursor:q.path.includes('cursor=')?'page-three':'page-two'};
@@ -560,7 +562,7 @@ test('大厅继续翻页使用原游标，拒绝访问时收起旧帖子和导�
 });
 
 test('审核确认期间连点只出现一次确认，取消后可以再次审核', async t=>{
-  host(t,q=>assert.fail(q.path));
+  await host(t,q=>assert.fail(q.path));
   let modalCount=0, respond;
   wx.showModal=opt=>{modalCount++;respond=opt.success;};
   const admin=view('admin');
@@ -579,7 +581,7 @@ test('审核确认期间连点只出现一次确认，取消后可以再次审�
 test('大厅、餐帖随 Java 的客服与预订开关更新，规则入口直接问社区规则',async t=>{
   let actions=['chat.send','drafts.create'];
   const routes=[];
-  host(t,q=>{
+  await host(t,q=>{
     if(q.path==='/api/v1/posts/meal')return {postId:'meal',title:'午餐',state:'open',category:'meal',offer:{offerId:'o',slots:['lunch'],remainingQty:3,unitPriceFen:1800}};
     if(q.method==='GET') return {items:[]};
     assert.fail(q.path);
@@ -603,7 +605,7 @@ test('大厅、餐帖随 Java 的客服与预订开关更新，规则入口直�
 });
 
 test('餐帖资格查询断网可保留公开正文，刷新后按权限恢复预订', async t => {
-  host(t,q=>{
+  await host(t,q=>{
     if(q.path==='/api/v1/posts/m')return {postId:'m',title:'午餐',state:'open',category:'meal',offer:{offerId:'o',slots:['lunch'],remainingQty:3,unitPriceFen:1800}};
     if(q.path.includes('/comments'))return {items:[]};
     assert.fail(q.path);

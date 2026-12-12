@@ -1,0 +1,36 @@
+.identity-page {max-width:460px;margin:0 auto;padding:24px 18px calc(28px + env(safe-area-inset-bottom));font-size:15px;line-height:1.55;color:#213d30}
+.identity-hero {position:relative;overflow:hidden;background:#f3ead7;min-height:154px;display:flex;align-items:center;border-radius:21px}
+.identity-art,.wash {position:absolute;right:0;top:0;width:75%;height:100%}
+.wash {background:linear-gradient(90deg,#f3ead7 0%,rgba(243,234,215,.94) 15%,rgba(243,234,215,0) 60%)}
+.identity-copy {position:relative;max-width:55%;padding:20px}
+.eyebrow {font-weight:650;color:#526745;font-size:12px}
+.identity-title {font-size:26px;line-height:1.3;font-weight:700;margin:8px 0 4px;overflow-wrap:anywhere}
+.identity-tip,.identity-foot {font-size:13px;color:#56675a}
+.identity-card {margin:16px 0;background:#fffefa;border:1px solid #dfe4d7;border-radius:20px;padding:20px;box-shadow:0 5px 18px rgba(36,61,42,.04)}
+.identity-page button {margin:0;width:100%;max-width:none;box-sizing:border-box;font-size:15px;line-height:1.45;min-height:46px;border-radius:12px;padding:12px;font-weight:600}
+.identity-page button.primary {margin-top:20px;background:#275b40;color:#fff}
+.identity-page button[disabled] {opacity:.6}
+.identity-tabs {display:flex;padding:4px;border-radius:14px;background:#edf0e6}
+.identity-tabs button.login-tab {flex:1;min-width:0;padding:9px 2px;min-height:42px;font-size:14px;background:transparent;color:#576858;font-weight:500}
+.identity-tabs button.active {font-weight:650;background:#fffefa;box-shadow:0 1px 5px rgba(35,59,44,.10);color:#214d36}
+.intro {text-align:center;margin:26px 0 0;color:#526656;font-size:14px}
+.field-name {display:block;margin:15px 0 7px;font-size:14px;font-weight:600}
+.identity-page input {height:46px;padding:0 12px;font-size:16px;border:1px solid #d9e0d3;background:#fafaf6;border-radius:11px}
+.identity-card .identity-tip {margin-top:10px}
+.identity-error,.notice {font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.identity-error {margin-top:12px;color:#983e2c}
+.notice {margin-bottom:15px;color:#4c6949}
+.identity-foot {text-align:center;padding:0 7px}
+.identity-page button.link-btn {background:transparent;color:#41654b;font-size:14px}
+.identity-page button.dev {margin-top:20px;color:#636e61;font-size:12px;font-weight:400}
+.identity-row,.identity-page button.edit-link {display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px}
+.identity-row text:last-child {font-weight:600}
+.identity-page button.edit-link {padding:10px 0;border-top:1px solid #e6eadf;border-radius:0;background:transparent}
+.identity-page button.sign-out {color:#28543d;background:#e6edde}
+@media (max-width:350px) {
+ .identity-page {padding:14px 12px 30px}
+ .identity-hero {min-height:128px}
+ .identity-card {padding:14px}
+ .identity-copy {padding:14px}
+ .identity-title {font-size:23px}
+}

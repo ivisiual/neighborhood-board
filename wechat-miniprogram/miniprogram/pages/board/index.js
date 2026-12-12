@@ -40,7 +40,7 @@ Page({
         wx.reLaunch({ url: config.env ? '/pages/gate/index' : '/pages/resident/index?source=' + this.source });
         return;
       }
-      this.setData({admin:!!profile.admin, admitted:true,
+      this.setData({admin:!!profile.admin, admitted:true, showAccount:!config.env, testMember:java.identity()?.method === 'dev',
         canChat:!config.env && (profile.allowedActions || []).includes('chat.send')});
       await this.fetchPage(v, '');
       if (v === this.version && this.viewEvent === 'pending' && !this.data.mine && !config.env
@@ -208,6 +208,7 @@ Page({
     wx.navigateTo({ url: this.data.menuOnly ? '/pages/resident/index?offerId=' + id
       : '/pages/detail/index?id=' + id + (this.data.sample ? '&sample=1' : '') });
   },
+  openAccount() { if (java.isLoggedIn()) wx.navigateTo({url:'/pages/account/index'}); },
   openResident() { wx.navigateTo({ url: '/pages/resident/index' }); },
   openOrders() {
     if (this.data.admitted && !this.data.sample) wx.navigateTo({ url: '/pages/orders/index' });

@@ -8,7 +8,7 @@ Page({
     wx.navigateTo({ url: '/pages/resident/index?source=' + (this.source || 'direct') });
   },
   previewResident() {
-    if (java.canPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
+    if (java.requestPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
   },
   preview() {
     if (available()) wx.navigateTo({ url: '/pages/board/index?sample=1' });
@@ -20,7 +20,7 @@ Page({
     }
     if (!require('../../config').env) {
       this.setData({status:'loading', error:''});
-      wx.redirectTo({ url: '/pages/board/index?source=' + (this.source || 'direct'),
+      wx.redirectTo({ url: (java.isLoggedIn() ? '/pages/board/index?source=' : '/pages/login/index?source=') + (this.source || 'direct'),
         fail:() => this.setData({error:'大厅暂时无法打开，请重试。'}) });
       return;
     }

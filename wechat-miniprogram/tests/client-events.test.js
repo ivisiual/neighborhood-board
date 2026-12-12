@@ -12,7 +12,7 @@ function reloadEvents() {
   return require(eventsPath);
 }
 
-function fixture() {
+async function fixture() {
   const disk = new Map();
   let reconnect;
   global.wx = {
@@ -41,6 +41,7 @@ function fixture() {
     if (fx.mode === 'lost') throw Error('reply lost');
     return { body:{accepted:fresh.length,duplicates:batch.length - fresh.length} };
   });
+  await java.loginDev();
   return fx;
 }
 
@@ -52,7 +53,7 @@ afterEach(() => {
 });
 
 test('a real new visit has a fresh ID; a lost receipt replays the identical event after restart', async () => {
-  const fx = fixture();
+  const fx = await fixture();
   let events = reloadEvents();
   await java.getMe();
   fx.mode = 'lost';
@@ -77,12 +78,13 @@ test('a real new visit has a fresh ID; a lost receipt replays the identical even
 });
 
 test('re-login, environment changes and an unapproved member cannot send another resident’s offline queue', async () => {
-  const fx = fixture();
+  const fx = await fixture();
   const events = reloadEvents();
   fx.mode = 'expired';
   await events.track('board_view');
   const old = fx.packets[0].batch[0];
   fx.actor = 'B';
+  await java.loginDev();
   fx.mode = 'up';
   await events.track('agent_open');
   assert.deepEqual(fx.packets.filter(p=>p.actor==='B').flatMap(p=>p.batch.map(e=>e.name)),['agent_open']);
@@ -90,10 +92,12 @@ test('re-login, environment changes and an unapproved member cannot send another
   const original = config.javaBase;
   config.javaBase = 'http://localhost:8080';
   fx.actor = 'A';
+  await java.loginDev();
   await events.flush();
   assert.ok(!fx.accepted.has(old.eventId));
   config.javaBase = original;
   fx.status = 'revoked';
+  await java.loginDev();
   await events.track('board_view');
   await events.flush();
   assert.ok(!fx.accepted.has(old.eventId));
@@ -105,7 +109,7 @@ test('re-login, environment changes and an unapproved member cannot send another
 });
 
 test('queued batches respect the server limit and one rejected post cannot discard valid visits', async () => {
-  const fx = fixture();
+  const fx = await fixture();
   const events = reloadEvents();
   fx.mode = 'down';
   await events.track('post_view',postId);
@@ -122,7 +126,7 @@ test('queued batches respect the server limit and one rejected post cannot disca
 });
 
 test('concurrent page visits append safely while a receipt is in flight', async () => {
-  const fx = fixture();
+  const fx = await fixture();
   const events = reloadEvents();
   await java.getMe();
   let release;

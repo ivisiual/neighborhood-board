@@ -1,6 +1,8 @@
 {
   "pages": [
     "pages/gate/index",
+    "pages/login/index",
+    "pages/account/index",
     "pages/resident/index",
     "pages/orders/index",
     "pages/board/index",

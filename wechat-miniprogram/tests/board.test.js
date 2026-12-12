@@ -933,6 +933,7 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
         return { body: { ...draft, source: 'manual', qty: options.data.qty, slot: options.data.slot, totalFen: 1800 * options.data.qty } };
       throw new Error('unexpected ' + options.path);
     });
+    await java.loginWechat();
     delete require.cache[require.resolve('../miniprogram/pages/chat/index')];
     require('../miniprogram/pages/chat/index');
     const chat = page;

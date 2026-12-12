@@ -8,7 +8,7 @@ function query(path, filters) {
 function postPath(id) { return '/api/v1/posts/' + encodeURIComponent(id); }
 function photo(photoId, variant) {
   return java.request('GET', '/api/v1/photos/' + encodeURIComponent(photoId) + '?variant=' + variant,
-    undefined, undefined, false, { responseType: 'arraybuffer' });
+    undefined, undefined, { responseType: 'arraybuffer' });
 }
 async function thumb(ref) {
   try { return await photo(ref.photoId, 'thumbnail'); }
@@ -88,7 +88,7 @@ function openOffer(id, terms, requestKey) {
 }
 function getPost(id) { return java.request('GET',postPath(id)); }
 async function stagePhoto(path, key) {
-  const ref = await java.request('POST','/api/v1/photos',undefined,key,false,{filePath:path});
+  const ref = await java.request('POST','/api/v1/photos',undefined,key,{filePath:path});
   if (!ref?.photoId) throw new Error('未收到图片编号，请重新上传。');
   return ref;
 }

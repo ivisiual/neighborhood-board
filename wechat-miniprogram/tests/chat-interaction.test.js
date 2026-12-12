@@ -102,6 +102,7 @@ test('获批住户按版本读取 sources 原文，撤回后收起旧正文，fa
     if (withdrawn) throw Object.assign(new Error('规则已撤回'), { status: 404 });
     return { body: { docId: cite.docId, version: 3, title: cite.title, sections: [{ section: cite.section, text: '请在约定的公共地点交接。' }] } };
   });
+  await java.loginWechat();
   const view = page();
   await view.onShow();
   await view.send('在哪里交接？');
