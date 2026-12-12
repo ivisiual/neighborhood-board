@@ -150,6 +150,59 @@ test('同名餐食按卡片编号建草稿，丢包和双击重试只用原键',
   assert.equal(view.data.turns.at(-1).draft.serviceDate, dayTwo.serviceDate);
 });
 
+test('正文原帖卡仅接收居民 text 回复，去重、校验编号并保留前三条', () => {
+  const make = n => ({postId:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'), title:'闲置' + n, quote:'可自取', createdAt:'2026-12-05T01:30:00Z'});
+  const reply = {kind:'text', postReferences:[{...make(9),postId:'../../admin'},make(1),make(1),make(2),make(3),make(4)]};
+  const view = model.present(reply);
+  assert.deepEqual(view.postReferences.map(r=>r.title), ['闲置1','闲置2','闲置3']);
+  assert.equal(view.postReferences[0].published, '2026-12-05 09:30');
+  assert.equal(view.postReferences[1].quote, '可自取');
+  assert.deepEqual(model.present({...reply,kind:'fallback'}).postReferences,[]);
+  assert.deepEqual(model.present(reply,{demo:true}).postReferences,[]);
+  assert.deepEqual(model.present({kind:'text',postReferences:null}).postReferences,[]);
+});
+
+test('点击引用用当前住户重读原帖；网络可重试，下架或撤权清除历史摘录', async t => {
+  const board = require('../miniprogram/resident-board');
+  const source = {postId:'00000000-0000-4000-8000-000000000091', title:'旧桌', quote:'两把椅子', createdAt:'2026-12-05T12:00:00+08:00'};
+  let status = 'approved';
+  t.mock.method(java,'getMe',async()=>({status,allowedActions:['chat.send']}));
+  const view=page();
+  await view.onShow();
+  const oldWx=global.wx, routes=[];
+  global.wx={...oldWx,navigateTo:({url})=>routes.push(url)};
+  t.after(()=>{global.wx=oldWx;});
+  let problem=502, calls=0;
+  t.mock.method(board,'getPost',async id=>{
+    assert.equal(id,source.postId);
+    calls++;
+    if (problem) throw Object.assign(new Error('暂不可用'),{status:problem});
+    return {postId:id};
+  });
+  const makeTurn=()=>model.present({kind:'text',text:'旧桌：两把椅子',postReferences:[source]});
+  view.setData({turns:[makeTurn()]});
+  const button=tap({index:0,ref:0});
+  await view.openPostReference(button);
+  assert.match(view.data.turns[0].postReferences[0].problem,/重试/);
+  assert.equal(routes.length,0);
+  problem=0;
+  await view.openPostReference(button);
+  assert.deepEqual(routes,['/pages/detail/index?id='+source.postId]);
+  problem=404;
+  await view.openPostReference(button);
+  const stored=view.data.turns[0];
+  assert.equal(stored.postReferences[0].unavailable,true);
+  assert.doesNotMatch(JSON.stringify(stored),/旧桌|两把椅子/);
+  await view.openPostReference(button);
+  assert.equal(calls,3);
+  view.setData({turns:[makeTurn()]});
+  status='revoked'; problem=403;
+  await view.openPostReference(button);
+  assert.equal(view.data.realStatus,'restricted');
+  assert.deepEqual(view.data.turns,[]);
+  assert.equal(routes.length,1);
+});
+
 test('收到真实异步回包时，手指刚上滑及桌面滚轮阅读均保留位置', async t => {
   t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
   let reply;
@@ -213,4 +266,83 @@ test('暂停订餐时错误栏保留重试和订单入口；成功后报价卡�
   assert.equal(view.data.turns[0].order.orderId,order.orderId);
   assert.match(view.data.turns[0].text,/订单已提交/);
   assert.doesNotMatch(view.data.turns[0].text,/请确认|待确认/);
+});
+
+test('助手选餐在核对前按分显示份数合计，售罄和上限有效', () => {
+  const view = page();
+  const offer = {offerId:'meal', unitPriceFen:1685, remainingQty:2, slots:['lunch']};
+  view.setData({mode:'real',canChat:true,canBook:true,turns:[{offers:[offer]}]});
+  view.startBooking(tap({index:0,id:'meal'}));
+  assert.equal(view.data.booking.totalLabel, '16.85 元');
+  view.stepQty(tap({delta:1}));
+  view.stepQty(tap({delta:1}));
+  assert.equal(view.data.booking.totalLabel,'33.70 元');
+  view.closeBooking();
+  offer.remainingQty=0;
+  view.startBooking(tap({index:0,id:'meal'}));
+  assert.equal(view.data.booking,null);
+});
+
+test('社区规则入口通过审核后只提问一次，按已发布引用读取原文，返回后不重复提问', async t => {
+  let allowed = false;
+  const questions = [];
+  t.mock.method(java,'getMe', async () => ({status:'approved',allowedActions:allowed?['chat.send']:[]}));
+  t.mock.method(java,'sendMessage',async body=>{
+    questions.push(body.text);
+    return {...body, kind:'sources', text:'请查看本区规定', citations:[{docId:'rule',version:4,section:'交接',title:'住户须知'}]};
+  });
+  t.mock.method(java,'knowledge',async (docId,version)=>{
+    assert.equal(docId,'rule');
+    assert.equal(version,4);
+    return {docId,version,title:'住户须知',sections:[{section:'交接',text:'以最新取餐点为准'}]};
+  });
+  const view = page({topic:'rules'});
+  await view.onShow();
+  assert.deepEqual(questions,[]);
+  allowed=true;
+  await view.refreshAccess();
+  assert.deepEqual(questions,['社区规则']);
+  await view.openCitation(tap({index:1,cite:0}));
+  assert.equal(view.data.turns[1].citations[0].body,'以最新取餐点为准');
+  view.onHide(); await view.onShow();
+  assert.equal(questions.length,1);
+});
+
+test('社区规则网络失败可重试同一条问题，兜底消息不带原文',async t=>{
+  const ids=[];
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  t.mock.method(java,'sendMessage',async body=>{
+    ids.push(body.messageId);
+    if(ids.length===1) throw Error('服务暂不可用');
+    return {...body,kind:'fallback',citations:[{title:'旧资料'}],text:'暂时无法回答'};
+  });
+  const view=page({topic:'rules'});
+  await view.onShow();
+  assert.equal(view.data.canRetry,true);
+  await view.retry();
+  assert.equal(ids.length,2);
+  assert.equal(ids[0],ids[1]);
+  assert.equal(view.data.turns.length,2);
+  assert.deepEqual(view.data.turns[1].citations,[]);
+});
+
+test('兜底里的规则按钮按原意提问，社区规则可追问具体主题且不补本地引用', async t => {
+  const sent = [];
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  t.mock.method(java,'sendMessage',async body=>{
+    sent.push(body.text);
+    return {...body,kind:'fallback',text:'暂时没有匹配的说明',actions:['rules','contact_admin']};
+  });
+  const view = page();
+  await view.onShow();
+  await view.send('请帮忙');
+  const invoke = action => view.fallbackAction(tap({action:action.id,text:action.text}));
+  await invoke(view.data.turns[1].actions[0]);
+  assert.deepEqual(sent, ['请帮忙','社区规则']);
+  const answer = view.data.turns[3];
+  assert.deepEqual(answer.citations,[]);
+  assert.deepEqual(answer.actions.map(a=>a.label),['发帖规定','留言隐私','现场交接','联系管理员']);
+  await invoke(answer.actions[1]);
+  assert.equal(sent[2],'匿名留言谁能看见我的房间号');
+  assert.equal(model.present({actions:['rules']},{demo:true}).actions[0].text,'怎么取餐');
 });

@@ -2,9 +2,9 @@
 <view class="wrap reading-page with-nav">
   <view class="title">{{sample?'住户管理 · 本地示例':'住户管理'}}</view>
   <view class="choice-row">
-    <button size="mini" class="chip {{status==='pending'?'selected':''}}" data-status="pending" bindtap="tab">待审核</button>
-    <button size="mini" class="chip {{status==='approved'?'selected':''}}" data-status="approved" bindtap="tab">已通过</button>
-    <button size="mini" class="chip {{status==='stats'?'selected':''}}" data-status="stats" bindtap="tab">运营统计</button>
+    <button size="mini" class="chip {{status==='pending'?'selected':''}}" aria-pressed="{{status==='pending'}}" disabled="{{saving}}" data-status="pending" bindtap="tab">待审核</button>
+    <button size="mini" class="chip {{status==='approved'?'selected':''}}" aria-pressed="{{status==='approved'}}" disabled="{{saving}}" data-status="approved" bindtap="tab">已通过</button>
+    <button size="mini" class="chip {{status==='stats'?'selected':''}}" aria-pressed="{{status==='stats'}}" disabled="{{saving}}" data-status="stats" bindtap="tab">运营统计</button>
   </view>
   <view wx:if="{{sample}}" class="meta">当前以超级管理员身份体验，操作仅保存在模拟器。</view>
   <view wx:elif="{{status==='pending'}}" class="meta">请先在小区群核对昵称和楼栋。</view>
@@ -21,7 +21,7 @@
       <button wx:if="{{role==='super' && status==='approved' && !item.fixed}}" size="mini" class="compact" disabled="{{saving}}" data-id="{{item.id}}" data-name="{{item.name}}" data-role="{{item.admin?'resident':'admin'}}" bindtap="setAdmin">{{item.admin?'移除管理权限':'设为管理员'}}</button>
     </view>
   </view>
-  <view wx:if="{{error}}" class="error">{{error}}<button bindtap="refresh">重新加载</button></view>
+  <view wx:if="{{error}}" class="error">{{error}}<button wx:if="{{next}}" bindtap="more">重试加载更多住户</button><button wx:else bindtap="refresh">重新加载</button></view>
   <view wx:elif="{{busy}}" class="empty">正在加载…</view>
   <view wx:elif="{{status==='stats' && metrics}}">
     <view class="stats-header"><view class="heading">当前小区</view><button size="mini" class="compact" bindtap="refresh">刷新统计</button></view>
@@ -33,6 +33,6 @@
     </view>
   </view>
   <view wx:elif="{{!items.length && status!=='stats'}}" class="empty">{{status==='pending'?'暂无待审核申请':'暂无已通过住户'}}</view>
-  <button wx:if="{{next}}" disabled="{{busy}}" bindtap="more">加载更多</button>
+  <button wx:if="{{next && !error}}" disabled="{{busy}}" bindtap="more">加载更多住户</button>
 </view>
 <template wx:if="{{admitted}}" is="main-nav" data="{{active:''}}"/>

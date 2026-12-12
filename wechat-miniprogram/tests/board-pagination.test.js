@@ -204,3 +204,30 @@ test('其他云端调用仍然按默认行为回到入区页', async t => {
   await assert.rejects(api('feed'), {code:'MEMBERSHIP'});
   assert.deepEqual(redirects,['/pages/gate/index']);
 });
+
+test('重复分页游标停在已有列表，并允许从首屏刷新', async t => {
+  const calls=[];
+  const {page} = board(t,{request(path){
+    calls.push(path);
+    return {items:[post('a')],nextCursor:'same'};
+  }});
+  await page.onShow(); await page.more(); await page.more();
+  assert.equal(calls.length,2);
+  assert.deepEqual(ids(page),['a']);
+  assert.equal(page.data.next,'');
+  assert.match(page.data.error,/刷新/);
+  await page.reload();
+  assert.equal(page.data.next,'same');
+  assert.equal(page.data.error,'');
+});
+
+test('重新查询资格失败时收起上次的管理入口', async t=>{
+  const {page} = board(t,{request:()=>({items:[post('a')]})});
+  await page.onShow();
+  assert.ok(page.data.admin);
+  t.mock.method(java,'getMe',async()=>{throw Object.assign(Error('无法查询资格'),{code:'NETWORK'});});
+  await page.reload();
+  assert.equal(page.data.admitted,false);
+  assert.equal(page.data.admin,false);
+  assert.match(page.data.error,/资格/);
+});

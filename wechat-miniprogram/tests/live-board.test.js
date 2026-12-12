@@ -369,3 +369,258 @@ test('筛选弹层在应用前保留原列表，取消丢弃草稿，重置只�
   assert.equal(calls.length,count+1);
   assert.equal(calls.at(-1),'/api/v1/posts?category=meal');
 });
+
+function pageEvents(t) {
+  const calls = [];
+  t.mock.method(require('../miniprogram/client-events'), 'track', (...args) => { calls.push(args); });
+  return calls;
+}
+
+test('大厅只统计成功进入，重复展示回调、筛选、翻页与刷新共用一次浏览', async t => {
+  const calls = pageEvents(t);
+  host(t, q => ({
+    items: [], nextCursor:q.path.includes('cursor=') ? null : 'next'
+  }));
+  wx.pageScrollTo = () => {};
+  const hall = view('board');
+  await hall.onShow();
+  await hall.onShow();
+  await hall.selectCategory('idle');
+  await hall.more();
+  await hall.reload();
+  assert.deepEqual(calls, [['board_view']]);
+
+  await hall.section({currentTarget:{dataset:{tab:'mine'}}});
+  await hall.onShow();
+  assert.equal(calls.length, 1);
+  await hall.section({currentTarget:{dataset:{tab:'home'}}});
+  hall.onHide();
+  await hall.onShow();
+  assert.deepEqual(calls, [['board_view'], ['board_view'], ['board_view']]);
+});
+
+test('未获批大厅、示例和隐藏后的迟到响应都不记录大厅浏览', async t => {
+  const calls = pageEvents(t);
+  host(t, () => ({ items:[], nextCursor:null }));
+  const board = require('../miniprogram/resident-board');
+  let resolve, release;
+  const started = new Promise(done => { resolve = done; });
+  t.mock.method(board, 'feed', () => new Promise(done => { release = done; resolve(); }));
+  const hall = view('board');
+  const opening = hall.onShow();
+  await started;
+  hall.onHide();
+  release({items:[], next:''});
+  await opening;
+
+  wx.reLaunch = () => {};
+  t.mock.method(java, 'getMe', async () => ({ status:'pending', allowedActions:[] }));
+  await hall.onShow();
+  const config = require('../miniprogram/config');
+  const offline = config.offlineDemo;
+  t.after(() => { config.offlineDemo = offline; });
+  config.offlineDemo = true;
+  const sample = view('board', {sample:'1'});
+  assert.equal(sample.data.sample, true);
+  await sample.onShow();
+  assert.deepEqual(calls, []);
+});
+
+test('帖子实际显示后才记录其编号，分页、刷新不重计，重新进入算新浏览', async t => {
+  const calls = pageEvents(t);
+  const id = '10000000-1111-4000-8000-000000000001';
+  let visible = false;
+  host(t, q => {
+    if (q.path.includes('/comments')) return {items:[], nextCursor:null};
+    assert.equal(q.path, '/api/v1/posts/' + id);
+    if (!visible) throw Object.assign(Error('帖子不可用'), {status:404});
+    return {postId:id, category:'idle', state:'open', title:'图书', photos:[], slots:[]};
+  });
+  const detail = view('detail', {id});
+  await detail.onShow();
+  assert.deepEqual(calls, []);
+  visible = true;
+  await detail.refresh();
+  await detail.load(true);
+  await detail.onShow();
+  detail.onHide();
+  await detail.onShow();
+  assert.deepEqual(calls, [['post_view', id], ['post_view', id]]);
+});
+
+test('客服只统计可用的真实会话入口，手动确认、拒绝访问和隐藏时的回包均不计', async t => {
+  const calls = pageEvents(t);
+  host(t, () => { throw Error('意外请求'); });
+  let actions = [], hold = false, release;
+  t.mock.method(java, 'getMe', () => hold ? new Promise(done => { release = done; })
+    : Promise.resolve({status:'approved', allowedActions:actions}));
+  const chat = view('chat');
+  await chat.onShow();
+  assert.deepEqual(calls, []);
+  actions = ['chat.send'];
+  hold = true;
+  const opening = chat.refreshAccess();
+  chat.onHide();
+  release({status:'approved', allowedActions:actions});
+  await opening;
+  assert.deepEqual(calls, []);
+
+  hold = false;
+  await chat.onShow();
+  await chat.onShow();
+  await chat.refreshAccess();
+  chat.onHide();
+  await chat.onShow();
+  const manualConfirm = view('chat', {handoff:'1'});
+  await manualConfirm.onShow();
+  wx.redirectTo = () => {};
+  const myOrders = view('chat', {view:'orders'});
+  await myOrders.onShow();
+  assert.deepEqual(calls, [['agent_open'], ['agent_open']]);
+});
+
+test('详情翻页断网保留正文和留言，原游标重试，撤销资格后清除内容', async t => {
+  let fail = 503;
+  const calls = [];
+  host(t, q => {
+    if (q.path === '/api/v1/posts/meal') return {postId:'meal',title:'香菇鸡饭',category:'meal',state:'open',slots:['lunch'],photos:[],
+      offer:{offerId:'offer',slots:['lunch'],remainingQty:3,unitPriceFen:1685}};
+    if (q.path.startsWith('/api/v1/posts/meal/comments')) {
+      calls.push(q.path);
+      if (q.path.includes('cursor=') && fail) throw Object.assign(Error('请求失败'),{status:fail});
+      const id = q.path.includes('cursor=') ? '2' : '1';
+      return {items:[{commentId:id,body:'留言'+id}], nextCursor:'next'};
+    }
+    assert.fail(q.path);
+  });
+  const detail = view('detail',{id:'meal'});
+  await detail.onShow();
+  detail.changeQty(tap({delta:1}));
+  assert.equal(detail.data.bookTotal, '33.70 元');
+  await detail.more();
+  assert.equal(detail.data.post.title, '香菇鸡饭');
+  assert.equal(detail.data.items.length, 1);
+  assert.equal(detail.data.next, 'next');
+  assert.match(detail.data.moreError, /请求失败/);
+  fail = 0;
+  await detail.more();
+  assert.deepEqual(detail.data.items.map(c=>c.id), ['1','2']);
+  assert.equal(calls.at(-1), calls.at(-2));
+  fail = 403;
+  await detail.more();
+  assert.equal(detail.data.post, null);
+  assert.deepEqual(detail.data.items, []);
+});
+
+test('留言断网在输入处重试，匿名、住址和幂等键保留', async t => {
+  const writes = [];
+  host(t, q => {
+    if(q.path === '/api/v1/posts/p') return {postId:'p',category:'idle',state:'open',title:'闲置书',photos:[]};
+    if(q.path.endsWith('/comments') && q.method==='POST') {
+      writes.push(q);
+      if(writes.length===1) throw Object.assign(Error('网络中断'),{code:'NETWORK'});
+      return {};
+    }
+    return {items:[]};
+  });
+  wx.showToast=()=>{};
+  const detail=view('detail',{id:'p'});
+  await detail.onShow();
+  detail.setData({draft:' 想看看 ',building:'3栋',room:'501',anonymous:true});
+  await detail.send();
+  assert.match(detail.data.commentError,/网络中断/);
+  assert.equal(detail.data.draft,' 想看看 ');
+  assert.equal(detail.data.room,'501');
+  await detail.send();
+  assert.equal(detail.data.commentError,'');
+  assert.equal(detail.data.draft,'');
+  assert.deepEqual(writes[0].data,writes[1].data);
+  assert.equal(writes[0].header['Idempotency-Key'], writes[1].header['Idempotency-Key']);
+});
+
+test('大厅继续翻页使用原游标，拒绝访问时收起旧帖子和导航', async t=>{
+  let failure=503;
+  const cursors=[];
+  host(t,q=>{
+    cursors.push(q.path);
+    if(q.path.includes('cursor=') && failure) throw Object.assign(Error('读取失败'),{status:failure});
+    return {items:[{postId:'first',state:'open',category:'idle',title:'书架',photos:[]}],nextCursor:q.path.includes('cursor=')?'page-three':'page-two'};
+  });
+  const board=view('board');
+  await board.onShow();
+  await board.more();
+  assert.equal(board.data.items.length,1);
+  assert.equal(board.data.next,'page-two');
+  failure=0; await board.more();
+  assert.equal(cursors.at(-1),cursors.at(-2));
+  failure=403; await board.more();
+  assert.equal(board.data.items.length,0);
+  assert.equal(board.data.admitted,false);
+  assert.equal(board.data.next,'');
+});
+
+test('审核确认期间连点只出现一次确认，取消后可以再次审核', async t=>{
+  host(t,q=>assert.fail(q.path));
+  let modalCount=0, respond;
+  wx.showModal=opt=>{modalCount++;respond=opt.success;};
+  const admin=view('admin');
+  const event=tap({id:'p',name:'测试住户',status:'approved'});
+  const first=admin.review(event);
+  const second=admin.review(event);
+  assert.equal(modalCount,1);
+  respond({confirm:false});
+  await Promise.all([first,second]);
+  assert.equal(admin.data.saving,false);
+  const again=admin.review(event);
+  assert.equal(modalCount,2);
+  respond({confirm:false});await again;
+});
+
+test('大厅、餐帖随 Java 的客服与预订开关更新，规则入口直接问社区规则',async t=>{
+  let actions=['chat.send','drafts.create'];
+  const routes=[];
+  host(t,q=>{
+    if(q.path==='/api/v1/posts/meal')return {postId:'meal',title:'午餐',state:'open',category:'meal',offer:{offerId:'o',slots:['lunch'],remainingQty:3,unitPriceFen:1800}};
+    if(q.method==='GET') return {items:[]};
+    assert.fail(q.path);
+  });
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:actions}));
+  wx.navigateTo=opt=>routes.push(opt.url);
+  const hall=view('board');
+  const detail=view('detail',{id:'meal'});
+  await hall.onShow(); await detail.onShow();
+  assert.equal(hall.data.canChat,true);
+  hall.openRules();
+  assert.deepEqual(routes,['/pages/chat/index?topic=rules']);
+  assert.equal(detail.data.canBook,true);
+  actions=[];
+  await hall.onShow(); await detail.onShow();
+  assert.equal(hall.data.canChat,false);
+  assert.equal(detail.data.canChat,false);
+  assert.equal(detail.data.canBook,false);
+  hall.openRules();hall.openHelper();detail.askMeal();await detail.bookManual();
+  assert.equal(routes.length,1);
+});
+
+test('餐帖资格查询断网可保留公开正文，刷新后按权限恢复预订', async t => {
+  host(t,q=>{
+    if(q.path==='/api/v1/posts/m')return {postId:'m',title:'午餐',state:'open',category:'meal',offer:{offerId:'o',slots:['lunch'],remainingQty:3,unitPriceFen:1800}};
+    if(q.path.includes('/comments'))return {items:[]};
+    assert.fail(q.path);
+  });
+  let online=false;
+  t.mock.method(java,'getMe',async()=>{
+    if(!online) throw Object.assign(Error('网络中断'),{code:'NETWORK'});
+    return {status:'approved',allowedActions:['drafts.create']};
+  });
+  const detail=view('detail',{id:'m'});
+  await detail.onShow();
+  assert.equal(detail.data.post.title,'午餐');
+  assert.match(detail.data.serviceError,/刷新/);
+  assert.equal(detail.data.canBook,false);
+  online=true;
+  await detail.refresh();
+  assert.equal(detail.data.serviceError,'');
+  assert.equal(detail.data.canBook,true);
+  assert.equal(detail.data.canChat,false);
+});

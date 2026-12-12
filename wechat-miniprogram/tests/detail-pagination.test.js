@@ -185,3 +185,47 @@ test('翻页确认权限失效后，在途留言回执不会重新读取已收�
   assert.equal(page.data.saving, false);
   assert.deepEqual(redirects, ['/pages/gate/index']);
 });
+
+for (const first of ['留言断网', '帖子下架']) {
+  test('Java 并发翻页先收到' + first + '，下架一经确认立即清除私密资料', async t => {
+    const {page} = detailPage(t);
+    const postDone = deferred();
+    const commentsDone = deferred();
+    let paging = false;
+    java.setTransport(async req => {
+      if (req.path.endsWith('/dev/sessions')) return {body:{accessToken:'test'}};
+      if (req.path.includes('/comments')) {
+        if (paging) {
+          await commentsDone.promise;
+          throw Object.assign(Error('网络中断'), {code:'NETWORK'});
+        }
+        return {body:{items:[{commentId:'one',body:'留言'}],nextCursor:'older'}};
+      }
+      if (paging) {
+        await postDone.promise;
+        throw Object.assign(Error('帖子已下架'), {status:404});
+      }
+      return {body:{postId:'p1',category:'idle',title:'旧书架',state:'open'}};
+    });
+    await page.onShow();
+    page.setData({...draft,gallery:true,fullSrc:'private'});
+    paging = true;
+    const pending = page.more();
+    if (first === '留言断网') {
+      commentsDone.resolve();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    postDone.resolve();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(page.data.post,null);
+    assert.deepEqual(page.data.items,[]);
+    assert.equal(page.data.gallery,false);
+    assert.equal(page.data.fullSrc,'');
+    assert.equal(page.data.room,'');
+    assert.equal(page.data.next,'');
+    commentsDone.resolve();
+    await pending;
+    assert.equal(page.data.error,'帖子已下架');
+    assert.equal(page.data.moreError,'');
+  });
+}

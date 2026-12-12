@@ -1,5 +1,8 @@
 <view class="wrap reading-page">
-  <view wx:if="{{error}}" class="detail-feedback"><view class="error">{{error}}</view><button class="detail-retry" bindtap="refresh">重新加载</button></view>
+  <view wx:if="{{error}}" class="detail-feedback"><view class="error">{{error}}</view>
+    <button class="detail-retry" bindtap="refresh">重新加载</button>
+    <button wx:if="{{!post}}" class="compact" bindtap="backToBoard">回到小区大厅</button>
+  </view>
   <block wx:if="{{post}}">
     <view class="card post-sheet">
       <view class="between">
@@ -14,31 +17,30 @@
       </view>
       <view class="post-body" selectable="true">{{post.body}}</view>
       <view wx:if="{{post.category === 'meal'}}" class="meal-help">
-        <button class="chat-entry chat-entry-detail" bindtap="askMeal">
-          <view class="chat-entry-mark">问</view>
-          <view class="chat-entry-copy">
-            <text class="chat-entry-title">问问这份餐食</text>
-            <text class="chat-entry-sub">{{sample ? '演示数据 · 带着这份餐食去问小帮手' : '带着这份餐食去问小帮手'}}</text>
-          </view>
-          <text class="chat-entry-arrow">›</text>
-        </button>
         <button wx:if="{{post.canOpenOffer}}" class="primary" bindtap="openOffer">开启餐食预订</button>
         <view wx:if="{{post.offer}}" class="meta">{{post.offer.pickupNote}} · 剩余 {{post.offer.remainingQty}} 份</view>
-        <block wx:if="{{post.status==='open' && (sample || post.offerId)}}">
-        <view class="heading">手动预订</view>
-        <view class="meta">{{sample ? '演示数据。生成草稿不会连接服务器，确认时会写明这是演示订单。' : '选好餐别和份数后核对草稿，确认后提交订单。'}}</view>
+        <view wx:if="{{serviceError}}" class="detail-feedback">{{serviceError}}<button class="detail-retry" bindtap="refresh">刷新餐食服务</button></view>
+        <view wx:elif="{{post.status==='open' && post.offerId && !canBook && !sample}}" class="meta">餐食预订已暂停</view>
+        <block wx:if="{{post.status==='open' && (sample || (post.offerId && canBook))}}">
+        <view wx:if="{{!bookMax}}" class="heading">本餐已售罄</view>
+        <block wx:else>
+        <view class="heading">预订这份餐</view>
+        <view class="meta">{{sample ? '演示数据。生成草稿不会连接服务器，确认时会写明这是演示订单。' : '下一步核对预订，确认后才会下单。'}}</view>
         <view class="choice-row">
-          <button wx:for="{{bookSlots}}" wx:key="id" size="mini" class="chip {{bookSlot===item.id?'selected':''}}" data-slot="{{item.id}}" bindtap="pickSlot">{{item.label}}</button>
+          <button wx:for="{{bookSlots}}" wx:key="id" size="mini" class="chip {{bookSlot===item.id?'selected':''}}" aria-pressed="{{bookSlot===item.id}}" disabled="{{saving}}" data-slot="{{item.id}}" bindtap="pickSlot">{{item.label}}</button>
         </view>
-        <view class="between">
+        <view class="between booking-quantity">
           <text>份数 {{bookQty}}</text>
           <view class="row">
-            <button size="mini" disabled="{{bookQty<=1}}" class="compact" data-delta="-1" bindtap="changeQty">－</button>
-            <button size="mini" disabled="{{bookQty>=bookMax}}" class="compact" data-delta="1" bindtap="changeQty">＋</button>
+            <button size="mini" aria-label="减一份" disabled="{{saving || bookQty<=1}}" class="compact" data-delta="-1" bindtap="changeQty">－</button>
+            <button size="mini" aria-label="加一份" disabled="{{saving || bookQty>=bookMax}}" class="compact" data-delta="1" bindtap="changeQty">＋</button>
           </view>
         </view>
-        <button class="primary" disabled="{{saving || !bookMax || !bookSlot}}" bindtap="bookManual">{{bookMax?'生成预订草稿':'已订完'}}</button>
+        <view wx:if="{{bookTotal}}" class="booking-total">合计 {{bookTotal}}</view>
+        <button class="primary" disabled="{{saving || !bookSlot}}" bindtap="bookManual">去核对预订</button>
         </block>
+        </block>
+        <button wx:if="{{sample || canChat}}" class="meal-question" bindtap="askMeal">问问这份餐食 ›</button>
       </view>
       <view wx:if="{{post.photoCount}}" class="photo-grid">
         <image wx:for="{{post.thumbnails}}" wx:key="index" class="thumb" mode="aspectFill"
@@ -57,14 +59,15 @@
     <view class="heading">邻里留言</view>
     <view wx:if="{{sample}}" class="meta">示例留言仅保存在当前模拟器，重新打开这条帖子仍可查看。</view>
     <view wx:if="{{post.status==='open'}}" class="form">
-      <textarea placeholder="写下留言，住址可填在下方专用栏" bindinput="edit" value="{{draft}}" maxlength="400" disabled="{{saving}}"/>
+      <textarea aria-label="留言正文" placeholder="写下留言，住址可填在下方专用栏" bindinput="edit" value="{{draft}}" maxlength="400" disabled="{{saving}}"/>
       <text class="label">楼栋（选填）</text>
       <input data-field="building" placeholder="如 3 栋" value="{{building}}" bindinput="editAddress" maxlength="24" disabled="{{saving}}"/>
       <text class="label">房间号（选填）</text>
       <input data-field="room" placeholder="如 2 单元 0801" value="{{room}}" bindinput="editAddress" maxlength="16" disabled="{{saving}}"/>
       <label class="between privacy-choice"><text>匿名留言</text><switch checked="{{anonymous}}" bindchange="toggleAnonymous" disabled="{{saving}}" color="#275b40"/></label>
       <view class="meta">{{sample?'正式小区中，':''}}{{anonymous?'正文对获批住户可见，其他住户看到的署名为“匿名住户”。昵称、楼栋和房间号仅你、帖主和管理员可见。':'正文和群昵称对获批住户可见。楼栋和房间号仅你、帖主和管理员可见。'}}</view>
-      <button class="primary" disabled="{{!draft || saving}}" bindtap="send">发表留言</button>
+      <view wx:if="{{commentError}}" class="error" aria-role="alert">{{commentError}}</view>
+      <button class="primary" disabled="{{!draft || saving}}" bindtap="send">{{commentError?'重试发表留言':'发表留言'}}</button>
     </view>
     <view wx:else class="muted">帖子已结束，留言已关闭。</view>
     <view wx:for="{{items}}" wx:key="id" class="card">

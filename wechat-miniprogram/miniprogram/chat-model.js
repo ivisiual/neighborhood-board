@@ -178,11 +178,42 @@ function viewOrder(order) {
 }
 
 const ACTION_TEXT = {
-  rules: '怎么取餐',
+  rules: '社区规则',
   offers: '今晚有什么饭',
   my_orders: '我的订单',
   contact_admin: '联系管理员'
 };
+
+function replyActions(reply, extra) {
+  const actions = (reply.actions || []).map(id => {
+    const text = extra.demo && id === 'rules' ? '怎么取餐' : ACTION_TEXT[id] || id;
+    return { id, label: text, text };
+  });
+  if (extra.demo || extra.question !== '社区规则' || !['sources', 'fallback'].includes(reply.kind)) return actions;
+  // 主题只发送问题。答案和可展开的来源均来自本小区后台。
+  return [
+    { id: 'posting', label: '发帖规定', text: '发帖有什么规定' },
+    { id: 'privacy', label: '留言隐私', text: '匿名留言谁能看见我的房间号' },
+    { id: 'handover', label: '现场交接', text: '赴约与现场交接有什么规定' },
+    ...actions.filter(item => item.id !== 'rules')
+  ];
+}
+
+function viewPostReferences(reply, demo) {
+  if (demo || reply.kind !== 'text' || !Array.isArray(reply.postReferences)) return [];
+  const seen = new Set();
+  const references = [];
+  for (const source of reply.postReferences) {
+    if (!source || typeof source.postId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(source.postId)) continue;
+    if (typeof source.title !== 'string' || !source.title.trim() || typeof source.quote !== 'string' || !source.quote.trim()) continue;
+    const postId = source.postId.toLowerCase();
+    if (seen.has(postId)) continue;
+    seen.add(postId);
+    references.push({ postId, title: source.title, quote: source.quote, published: shortWhen(source.createdAt) });
+    if (references.length === 3) break;
+  }
+  return references;
+}
 
 function present(reply, extra = {}) {
   return {
@@ -200,10 +231,11 @@ function present(reply, extra = {}) {
       note: '',
       missing: false
     })),
+    postReferences: viewPostReferences(reply, extra.demo),
     offers: (reply.offers || []).map(viewOffer),
     draft: reply.draft ? viewDraft(reply.draft) : null,
     orders: (reply.orders || []).map(viewOrder),
-    actions: (reply.actions || []).map(id => ({ id, label: ACTION_TEXT[id] || id, text: ACTION_TEXT[id] || id })),
+    actions: replyActions(reply, extra),
     demo: !!extra.demo
   };
 }

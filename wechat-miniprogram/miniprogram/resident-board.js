@@ -33,9 +33,27 @@ async function feed(filters) {
   })));
   return { items, next: result.nextCursor || '' };
 }
+function detailUnavailable(error) {
+  return ['GONE','MEMBERSHIP','SESSION'].includes(error.code) || [401,403,404,410].includes(error.status);
+}
+
+// 明确不可见时立即拒绝。临时错误要等待另一项结果，以免掩盖下架或撤权。
+function readDetailPart(request) {
+  return request.then(value => ({value}), error => {
+    if (detailUnavailable(error)) throw error;
+    return {error};
+  });
+}
+
 async function detail({ id, cursor }) {
   const path = postPath(id);
-  const [post, comments] = await Promise.all([getPost(id), java.request('GET', query(path + '/comments', {cursor}))]);
+  const [postResult, commentResult] = await Promise.all([
+    readDetailPart(getPost(id)),
+    readDetailPart(java.request('GET', query(path + '/comments', {cursor})))
+  ]);
+  if (postResult.error || commentResult.error) throw postResult.error || commentResult.error;
+  const post = postResult.value;
+  const comments = commentResult.value;
   const thumbnails = await Promise.all((post.photos || []).map(thumb));
   return { post: {...postView(post), thumbnails}, admin: false, next: comments.nextCursor || '',
     items: comments.items.map(c => ({id:c.commentId, body:c.body, author:c.authorLabel, anonymous:c.visibility==='anonymous',
@@ -86,4 +104,4 @@ async function canPublish() {
 function close({id,version}) { return java.request('POST',postPath(id)+'/close',{version}); }
 function offer(id) { return java.request('GET','/api/v1/offers/'+encodeURIComponent(id)); }
 
-module.exports = { feed, detail, photo, commentIdentity, addComment, priceInFen, publish, openOffer, getPost, stagePhoto, canPublish, close, offer };
+module.exports = { feed, detail, detailUnavailable, photo, commentIdentity, addComment, priceInFen, publish, openOffer, getPost, stagePhoto, canPublish, close, offer };

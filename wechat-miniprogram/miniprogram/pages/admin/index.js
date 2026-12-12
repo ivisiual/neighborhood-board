@@ -1,4 +1,4 @@
-const { api, message, confirm, toast } = require('../../ui');
+const { api, message, isTemporaryError, confirm, toast } = require('../../ui');
 const samples = require('../../samples');
 Page({
   data: { status: 'pending', items: [], next: '', busy: false, saving: false, error: '', admitted: false, sample: false },
@@ -27,8 +27,9 @@ Page({
       if (v === this.version)
         this.setData({ admitted: true, role: r.role, items: (append ? this.data.items : []).concat(r.items), next: r.next });
     } catch (e) {
-      if (v === this.version)
-        this.setData({ admitted: false, items: [], metrics: null, role: '', next: '', error: message(e) });
+      if (v !== this.version) return;
+      if (!append || !isTemporaryError(e)) this.setData({admitted:false, items:[], metrics:null, role:'', next:''});
+      this.setData({error:message(e)});
     } finally {
       if (v === this.version)
         this.setData({ busy: false });
@@ -36,14 +37,15 @@ Page({
   },
   refresh() { return this.load(false); },
   more() { if (!this.data.busy && this.data.next)
-    this.load(true); },
+    return this.load(true); },
   tab(e) { this.setData({ status: e.currentTarget.dataset.status, metrics: null }); return this.refresh(); },
   section(e) {
     const tab = e.currentTarget.dataset.tab;
     const pages = getCurrentPages();
     const previous = pages[pages.length - 2];
     if (previous && previous.route === 'pages/board/index' && previous.data.sample === this.data.sample) {
-      previous.setData({ mine: tab === 'mine', category: '' });
+      previous.setData({mine:tab === 'mine'});
+      previous.setCategory('');
       wx.navigateBack();
     } else {
       wx.redirectTo({ url: '/pages/board/index?tab=' + tab + (this.data.sample ? '&sample=1' : '') });
@@ -66,10 +68,10 @@ Page({
   async review(e) {
     const { id, name, status } = e.currentTarget.dataset;
     const verbs = { approved: '通过申请', rejected: '拒绝申请', blocked: '撤销资格' };
-    if (this.data.saving || !await confirm(verbs[status], '确认对「' + name + '」' + verbs[status] + '？'))
-      return;
-    this.setData({ saving: true });
+    if (this.data.saving || !verbs[status]) return;
+    this.setData({ saving:true });
     try {
+      if (!await confirm(verbs[status], '确认对「' + name + '」' + verbs[status] + '？')) return;
       if (this.data.sample) samples.review(id, status);
       else await api('review', { id, status });
       await this.load(false);

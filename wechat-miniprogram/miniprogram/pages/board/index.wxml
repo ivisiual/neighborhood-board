@@ -8,11 +8,12 @@
   <view wx:else class="mine-heading"><view class="title">我的发布</view></view>
   <view wx:if="{{!mine && admitted}}" class="board-links">
     <button wx:if="{{!sample}}" class="service-link" bindtap="openOrders"><text>我的订单</text><text aria-hidden="true">›</text></button>
-    <button class="service-link" bindtap="openHelper"><text>邻里小帮手</text><text aria-hidden="true">›</text></button>
+    <button wx:if="{{sample || canChat}}" class="service-link" bindtap="openHelper"><text>邻里小帮手</text><text aria-hidden="true">›</text></button>
+    <button wx:if="{{!sample && canChat}}" class="service-link" bindtap="openRules"><text>社区规则</text><text aria-hidden="true">›</text></button>
     <button wx:if="{{!sample}}" class="service-link" bindtap="openResident"><text>住户服务</text><text aria-hidden="true">›</text></button>
   </view>
   <view class="choice-row filters">
-    <button wx:for="{{tabs}}" wx:key="id" size="mini" class="chip {{category === item.id ? 'selected':''}}" data-id="{{item.id}}" bindtap="filter">{{item.name}}</button>
+    <button wx:for="{{tabs}}" wx:key="id" size="mini" aria-pressed="{{category===item.id}}" class="chip {{category === item.id ? 'selected':''}}" data-id="{{item.id}}" bindtap="filter">{{item.name}}</button>
   </view>
   <view class="board-tools">
     <view class="filter-heading"><text class="section-title">{{menuOnly?'可订餐食':mine?'发布记录':'小区帖子'}}</text>
@@ -28,7 +29,7 @@
   </view>
   <view wx:if="{{filterSummary}}" class="filter-summary"><text>{{filterSummary}}</text><button wx:if="{{items.length || busy || error || serviceNote}}" class="plain-action" bindtap="clearFilters">清除</button></view>
   <view wx:if="{{serviceNote}}" class="service-note"><text>{{serviceNote}}</text><button wx:if="{{!error}}" disabled="{{busy}}" class="plain-action" bindtap="reload">刷新</button></view>
-  <view wx:for="{{items}}" wx:key="id" class="feed-card" data-id="{{item.id}}" bindtap="open" hover-class="feed-pressed">
+  <view wx:for="{{items}}" wx:key="id" class="feed-card" aria-role="button" aria-label="{{item.title}}，{{item.categoryName}}，{{item.priceLabel}}，{{item.statusLabel}}" data-id="{{item.id}}" bindtap="open" hover-class="feed-pressed">
     <view wx:if="{{item.coverSrc || item.cover}}" class="feed-cover"><image mode="aspectFill" src="{{item.coverSrc || 'data:image/jpeg;base64,'+item.cover}}"/><text>{{item.photoCount}} 张</text></view>
     <view class="feed-copy">
       <view class="feed-line"><text class="pill {{item.category}}">{{item.categoryName}}</text><text class="price">{{item.priceLabel}}</text></view>

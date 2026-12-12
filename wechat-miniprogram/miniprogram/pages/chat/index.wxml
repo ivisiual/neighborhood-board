@@ -36,7 +36,8 @@
         </view>
         <view class="suggestions">
           <button class="suggestion" hover-class="pressed" data-text="{{contextBook || '今晚有什么饭'}}" bindtap="send"><view class="suggestion-icon meal-icon">食</view><text>{{contextTitle?'了解这份餐食':'看看今晚有什么饭'}}</text><text class="arrow">›</text></button>
-          <button class="suggestion" hover-class="pressed" data-text="怎么取餐" bindtap="send"><view class="suggestion-icon rule-icon">问</view><text>去哪里取餐？</text><text class="arrow">›</text></button>
+          <button class="suggestion" hover-class="pressed" data-text="{{mode==='demo'?'怎么取餐':'赴约与现场交接有什么规定'}}" bindtap="send"><view class="suggestion-icon rule-icon">问</view><text>{{mode==='demo'?'去哪里取餐？':'现场怎么交接？'}}</text><text class="arrow">›</text></button>
+          <button wx:if="{{mode==='real' && canChat}}" class="suggestion" hover-class="pressed" data-text="社区规则" bindtap="send"><view class="suggestion-icon rule-icon">规</view><text>社区规则</text><text class="arrow">›</text></button>
         </view>
         <view wx:if="{{mode==='demo'}}" class="local-note">演示订单仅保存在本次对话。</view>
       </view>
@@ -50,7 +51,16 @@
             <button class="citation-link" hover-class="pressed" data-index="{{index}}" data-cite="{{ci}}" aria-expanded="{{cite.opened}}" bindtap="openCitation">
               <text>{{cite.loading?'正在读取':cite.problem || (cite.opened?'收起原文':'查看原文')}} · {{cite.title}}</text><text>{{cite.opened?'⌃':'⌄'}}</text>
             </button>
-            <view wx:if="{{cite.opened}}" class="quote"><text wx:if="{{!cite.missing}}" class="caption">{{cite.note}} · 第 {{cite.version}} 版 · {{cite.section}}</text><text selectable="true">{{cite.body}}</text></view>
+            <view wx:if="{{cite.opened}}" class="quote"><text wx:if="{{!cite.missing}}" class="caption">{{cite.note && cite.note!==cite.title ? cite.note+' · ' : ''}}第 {{cite.version}} 版 · {{cite.section}}</text><text selectable="true">{{cite.body}}</text></view>
+          </view>
+          <view wx:for="{{item.postReferences}}" wx:for-item="ref" wx:for-index="ri" wx:key="postId" class="citation post-source">
+            <block wx:if="{{!ref.unavailable}}">
+              <text class="source-title">{{ref.title}}</text>
+              <text selectable="true" class="source-excerpt">{{ref.quote}}</text>
+              <text wx:if="{{ref.published}}" class="caption">{{ref.published}} 发布</text>
+              <button class="citation-link" hover-class="pressed" data-index="{{index}}" data-ref="{{ri}}" bindtap="openPostReference" disabled="{{ref.loading}}">{{ref.loading?'正在核对原帖…':(ref.problem?'重试打开原帖':'查看原帖')}} ›</button>
+            </block>
+            <text wx:if="{{ref.problem}}" class="caption" role="alert">{{ref.problem}}</text>
           </view>
           <view wx:for="{{item.offers}}" wx:for-index="oi" wx:for-item="offer" wx:key="offerId" class="meal-card">
             <view class="card-top"><text class="card-title">{{offer.title}}</text><text class="price">{{offer.unitLabel}}<text class="unit"> / 份</text></text></view>
@@ -59,9 +69,10 @@
             <view wx:if="{{offer.cutoffLabel}}" class="caption">{{offer.cutoffLabel}} 截单</view>
             <block wx:if="{{mode==='demo' || (canChat && canBook)}}">
             <view wx:if="{{booking && booking.index===index && booking.id===offer.offerId}}" class="selection">
-              <view class="field-line"><text>餐别</text><view class="slots"><button wx:for="{{offer.choices}}" wx:for-item="choice" wx:key="slot" class="slot {{booking.slot===choice.slot?'active':''}}" data-slot="{{choice.slot}}" disabled="{{saving}}" bindtap="chooseSlot">{{choice.label}}</button></view></view>
-              <view class="field-line"><text>份数</text><view class="stepper"><button aria-label="减少一份" disabled="{{saving || booking.qty<=1}}" data-delta="-1" bindtap="stepQty">−</button><text>{{booking.qty}}</text><button aria-label="增加一份" disabled="{{saving || booking.qty>=booking.max}}" data-delta="1" bindtap="stepQty">＋</button></view></view>
-              <view class="card-actions"><button class="quiet" disabled="{{saving}}" bindtap="closeBooking">收起</button><button class="cta" disabled="{{!booking.slot || sending || saving}}" bindtap="requestDraft">生成预订草稿</button></view>
+              <view class="field-line"><text>餐别</text><view class="slots"><button wx:for="{{offer.choices}}" wx:for-item="choice" wx:key="slot" class="slot {{booking.slot===choice.slot?'active':''}}" aria-pressed="{{booking.slot===choice.slot}}" data-slot="{{choice.slot}}" disabled="{{saving}}" bindtap="chooseSlot">{{choice.label}}</button></view></view>
+              <view class="field-line"><text>份数</text><view class="stepper"><button aria-label="减少一份" disabled="{{saving || booking.qty<=1}}" data-delta="-1" bindtap="stepQty">−</button><text>{{booking.qty}} 份</text><button aria-label="增加一份" disabled="{{saving || booking.qty>=booking.max}}" data-delta="1" bindtap="stepQty">＋</button></view></view>
+              <view wx:if="{{booking.totalLabel}}" class="total"><text>合计</text><text class="amount">{{booking.totalLabel}}</text></view>
+              <view class="card-actions"><button class="quiet" disabled="{{saving}}" bindtap="closeBooking">收起</button><button class="cta" disabled="{{!booking.slot || sending || saving}}" bindtap="requestDraft">去核对预订</button></view>
             </view>
             <button wx:else class="offer-button" disabled="{{saving || sending || !offer.remainingQty || !offer.choices.length}}" data-index="{{index}}" data-id="{{offer.offerId}}" bindtap="startBooking">{{offer.remainingQty?'选餐别和份数':'已订完'}}</button>
             </block>
@@ -105,9 +116,9 @@
   </scroll-view>
   <view wx:if="{{mode==='demo' || canChat || (realStatus==='approved' && unseen)}}" class="dock {{keyboard?'keyboard-up':''}}">
     <button wx:if="{{unseen}}" class="jump" bindtap="jumpLatest">↓ 最新消息</button>
-    <view wx:if="{{turns.length && !keyboard && (mode==='demo' || canChat)}}" class="shortcuts"><button class="pill-action" data-text="{{contextBook || '今晚有什么饭'}}" disabled="{{sending}}" bindtap="send">{{contextTitle?'问这份餐食':'查餐食'}}</button><button class="pill-action" data-text="怎么取餐" disabled="{{sending}}" bindtap="send">问取餐</button></view>
+    <view wx:if="{{turns.length && !keyboard && (mode==='demo' || canChat)}}" class="shortcuts"><button class="pill-action" data-text="{{contextBook || '今晚有什么饭'}}" disabled="{{sending}}" bindtap="send">{{contextTitle?'问这份餐食':'查餐食'}}</button><button class="pill-action" data-text="{{mode==='demo'?'怎么取餐':'赴约与现场交接有什么规定'}}" disabled="{{sending}}" bindtap="send">{{mode==='demo'?'问取餐':'问交接'}}</button><button wx:if="{{mode==='real' && canChat}}" class="pill-action" data-text="社区规则" disabled="{{sending}}" bindtap="send">社区规则</button></view>
     <view wx:if="{{mode==='demo' || canChat}}" class="input-shell">
-      <textarea auto-height fixed maxlength="2000" placeholder="发消息给邻里小帮手…" placeholder-class="placeholder" value="{{draft}}" show-confirm-bar="{{false}}" adjust-position="{{false}}" confirm-type="send" bindkeyboardheightchange="keyboardChange" bindinput="edit" bindconfirm="send"/>
+      <textarea aria-label="发消息给邻里小帮手" auto-height fixed maxlength="2000" placeholder="发消息给邻里小帮手…" placeholder-class="placeholder" value="{{draft}}" show-confirm-bar="{{false}}" adjust-position="{{false}}" confirm-type="send" bindkeyboardheightchange="keyboardChange" bindinput="edit" bindconfirm="send"/>
       <button class="send" aria-label="发送消息" hover-class="pressed" disabled="{{sending || !canSend}}" bindtap="send">↑</button>
     </view>
   </view>

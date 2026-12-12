@@ -19,7 +19,9 @@ Page({
       return;
     }
     if (!require('../../config').env) {
-      wx.redirectTo({ url: '/pages/board/index?source=' + (this.source || 'direct') });
+      this.setData({status:'loading', error:''});
+      wx.redirectTo({ url: '/pages/board/index?source=' + (this.source || 'direct'),
+        fail:() => this.setData({error:'大厅暂时无法打开，请重试。'}) });
       return;
     }
     if (this.data.busy) return;
@@ -36,11 +38,13 @@ Page({
   },
   update(e) { this.setData({ [e.currentTarget.dataset.field]: e.detail.value }); },
   apply() {
-    if (this.data.busy || this.data.status === 'sample') return;
+    if (this.data.busy || !['new','rejected'].includes(this.data.status)) return;
+    const name = this.data.name.trim(), building = this.data.building.trim();
+    if (!name || !building) return this.setData({error:!name ? '请填写小区群昵称' : '请填写所在楼栋'});
     const { api, message } = require('../../ui');
     this.setData({ busy: true, error: '' });
-    return api('apply', { name: this.data.name, building: this.data.building, source: this.source || 'direct' }).then(() => {
-      this.setData({ status: 'pending' });
+    return api('apply', { name, building, source: this.source || 'direct' }).then(() => {
+      this.setData({ status:'pending', name, building });
     }).catch(e => {
       this.setData({ error: message(e) });
     }).finally(() => this.setData({ busy: false }));

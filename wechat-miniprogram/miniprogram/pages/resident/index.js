@@ -4,6 +4,10 @@ const { stage, yuan, slotLabel, uuid } = require('../../chat-model');
 const labels = { new: '申请加入小区', pending: '入区申请待审核', approved: '已通过住户审核',
   rejected: '请重新提交入区申请', revoked: '住户资格已撤销' };
 
+function accessLost(err) {
+  return err.status === 401 || err.status === 403 || ['SESSION','MEMBER_REVOKED','MEMBER_PENDING'].includes(err.code);
+}
+
 // 接口的截单时间带时区。所有住户都按北京时间核对截单，不受设备时区影响。
 function cutoffLabel(timestamp) {
   const instant = Date.parse(timestamp);
@@ -40,10 +44,12 @@ Page({
   },
   readFailed(err) {
     if (this.closed) return;
-    if ((err.status === 401 || err.code === 'MEMBER_REVOKED' || err.code === 'MEMBER_PENDING')) {
+    if (accessLost(err)) {
+      this.attempt = null;
       if (this.data.preview) this.reader = null;
       this.setData({status:'loading',title:this.data.preview?'预览已过期，请刷新':'请刷新住户资格',
-        canBook:false,canChat:false,selected:null,offers:[],next:'',pickup:[],pickupOpen:false,servicesOpen:false});
+        canBook:false,canChat:false,selected:null,offers:[],next:'',pickup:[],pickupNext:'',pickupOpen:false,servicesOpen:false,
+        slots:[],slotIndex:0,qty:1,maxQty:0,totalLabel:'',bookingError:''});
     } else if (this.data.status === 'loading') {
       this.setData({ title: '查询住户资格失败' });
     }
@@ -199,7 +205,7 @@ Page({
       if (this.closed) return;
       if (err.code === 'FEATURE_DISABLED') {
         this.setData({ canBook:false, selected:null, error:err.message });
-      } else if (err.status === 401 || err.code === 'MEMBER_REVOKED' || err.code === 'MEMBER_PENDING') {
+      } else if (accessLost(err)) {
         this.readFailed(err);
       } else if (['OUT_OF_STOCK','TERMS_CHANGED','OFFER_UNAVAILABLE','OFFER_CLOSED'].includes(err.code)) {
         this.attempt = null;

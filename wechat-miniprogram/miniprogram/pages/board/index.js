@@ -3,21 +3,27 @@ const samples = require('../../samples');
 const java = require('../../java-client');
 const { yuan, slotLabel } = require('../../chat-model');
 const filtersUI = require('../../post-filters');
+const events = require('../../client-events');
 const config = require('../../config');
 const pageRequest = { redirectOnMembership: false };
 Page({
-  data: { filterOpen:false, keyboardInset:0, quickDates:[], filterSummary:'', filterError:'', form:filtersUI.emptyFilters(), tabs: [{ id: '', name: '全部' }, ...categories], category: '', mine: false, items: [], next: '', busy: false, admin: false, admitted: false, error: '', sample: false },
+  data: { canChat:false, filterOpen:false, keyboardInset:0, quickDates:[], filterSummary:'', filterError:'', form:filtersUI.emptyFilters(), tabs: [{ id: '', name: '全部' }, ...categories], category: '', mine: false, items: [], next: '', busy: false, admin: false, admitted: false, error: '', sample: false },
   onLoad(params) { this.source = params.source === 'invite' ? 'invite' : 'direct'; this.setData({ mine: params.tab === 'mine', sample: params.sample === '1' && samples.available() }); },
-  onShow() { return this.reload(); },
+  onShow() {
+    this.viewEvent = this.viewEvent || 'pending';
+    return this.reload();
+  },
   onHide() {
+    this.viewEvent = null;
     this.version++;
     this.closeFilters();
-    this.setData({ items: [], admin: false, admitted: false, next: '', error: '', menuOnly: false, serviceNote: '' });
+    this.setData({ items: [], admin: false, admitted: false, canChat:false, next: '', error: '', menuOnly: false, serviceNote: '' });
   },
-  onUnload() { this.version++; },
+  onUnload() { this.viewEvent = null; this.version++; },
   async reload() {
     const v = this.version = (this.version || 0) + 1;
-    this.setData({ items: [], next: '', busy: true, menuOnly: false, serviceNote: '', error: '' });
+    this.completedCursors = new Set();
+    this.setData({ items: [], next: '', busy:true, admin:false, admitted:false, canChat:false, menuOnly:false, serviceNote:'', error:'' });
     if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: this.data.mine ? '我的发布' : '邻里集' });
     try {
       if (this.data.sample) {
@@ -34,8 +40,14 @@ Page({
         wx.reLaunch({ url: config.env ? '/pages/gate/index' : '/pages/resident/index?source=' + this.source });
         return;
       }
-      this.setData({ admin: !!profile.admin, admitted: true });
+      this.setData({admin:!!profile.admin, admitted:true,
+        canChat:!config.env && (profile.allowedActions || []).includes('chat.send')});
       await this.fetchPage(v, '');
+      if (v === this.version && this.viewEvent === 'pending' && !this.data.mine && !config.env
+          && (!this.data.serviceNote || this.data.menuOnly)) {
+        this.viewEvent = 'recorded';
+        events.track('board_view');
+      }
     } catch (e) {
       this.handleLoadError(v, e);
     } finally {
@@ -48,7 +60,7 @@ Page({
     const error = message(err);
     if (err.status === 401 || err.status === 403 || err.code === 'SESSION' || err.code === 'MEMBERSHIP') {
       this.closeFilters();
-      this.setData({ error, items: [], next: '', admin: false, admitted: false, menuOnly: false, serviceNote: '' });
+      this.setData({ error, items: [], next: '', admin: false, admitted: false, canChat:false, menuOnly: false, serviceNote: '' });
       if (err.code === 'MEMBERSHIP' && config.env) wx.reLaunch({ url: '/pages/gate/index' });
     } else {
       this.setData({ error });
@@ -90,13 +102,15 @@ Page({
       seen.add(item.id);
       fresh.push(item);
     }
-    if (!fresh.length && r.next && this.data.filterSummary) {
-      if (skipped.has(r.next) || r.next === cursor) throw new Error('列表已更新，请刷新后重试。');
+    const loop = r.next && (r.next === cursor || skipped.has(r.next) || this.completedCursors.has(r.next));
+    if (!loop && !fresh.length && r.next && this.data.filterSummary) {
       skipped.add(r.next);
       return this.fetchPage(v, r.next, skipped);
     }
-    if (!this.data.items.length) { this.setData({ items: fresh, next: r.next, error: '' }); return; }
-    const patch = { next: r.next, error: '' };
+    if (cursor) this.completedCursors.add(cursor);
+    for (const token of skipped) this.completedCursors.add(token);
+    const patch = { next:loop ? '' : r.next, error:loop ? '列表分页已更新，请刷新后继续查看。' : '' };
+    if (!this.data.items.length) { this.setData({...patch, items:fresh}); return; }
     const start = this.data.items.length;
     fresh.forEach((item, index) => { patch['items[' + (start + index) + ']'] = item; });
     this.setData(patch);
@@ -115,11 +129,14 @@ Page({
         this.setData({ busy: false });
     }
   },
-  selectCategory(category) {
+  setCategory(category) {
     const form = this.savedFilters?.[category] || filtersUI.emptyFilters();
     this.appliedQuery = filtersUI.queryFor(category, form);
     this.setData({ category, form:{...form}, filterOpen:false, keyboardInset:0, filterError:'',
       filterSummary:filtersUI.summary(category, form), types:filtersUI.choices(category), dateLabel:filtersUI.dateLabels[category] || '' });
+  },
+  selectCategory(category) {
+    this.setCategory(category);
     return this.reload();
   },
   filter(e) { return this.selectCategory(e.currentTarget.dataset.id); },
@@ -181,6 +198,7 @@ Page({
   section(e) {
     const mine = e.currentTarget.dataset.tab === 'mine';
     if (mine === this.data.mine) return;
+    if (this.viewEvent) this.viewEvent = 'pending';
     this.setData({ mine });
     wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     return this.selectCategory('');
@@ -194,7 +212,14 @@ Page({
   openOrders() {
     if (this.data.admitted && !this.data.sample) wx.navigateTo({ url: '/pages/orders/index' });
   },
-  openHelper() { wx.navigateTo({ url: '/pages/chat/index' + (this.data.sample ? '?sample=1' : '') }); },
+  openHelper() {
+    if (this.data.sample || (this.data.admitted && this.data.canChat))
+      wx.navigateTo({url:'/pages/chat/index' + (this.data.sample ? '?sample=1' : '')});
+  },
+  openRules() {
+    if (this.data.admitted && this.data.canChat && !this.data.sample)
+      wx.navigateTo({url:'/pages/chat/index?topic=rules'});
+  },
   compose() { wx.navigateTo({ url: '/pages/compose/index' + (this.data.sample ? '?sample=1' : '') }); },
   onShareAppMessage() {
     return { title: '邀请你加入邻里集', path: '/pages/gate/index?source=invite', imageUrl: '/assets/share.png' };

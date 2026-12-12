@@ -971,7 +971,7 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
     detail.onLoad({ id: 'meal-1' });
     const toasts = [];
     global.wx.showToast = ({ title }) => { toasts.push(title); };
-    detail.setData({ sample: false, post: { category: 'meal', title: '番茄牛腩饭', status: 'open' }, bookSlot: 'dinner', bookQty: 1 });
+    detail.setData({ sample: false, canBook:true, post: { category: 'meal', title: '番茄牛腩饭', status: 'open' }, bookSlot: 'dinner', bookQty: 1 });
     let route = '';
     global.wx.navigateTo = ({ url }) => { route = url; };
     await detail.bookManual();

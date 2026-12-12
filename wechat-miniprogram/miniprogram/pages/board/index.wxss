@@ -3,8 +3,8 @@
 .hero-art::after {content:"";position:absolute;inset:0;background:linear-gradient(to right,#f2ead7,transparent 55%)}
 .board .hero-content {padding:14px 18px;background:transparent}
 .board .title {margin:0}
-.board-links {display:flex;gap:8px;margin:0 0 16px}
-.board-links .service-link {flex:1;min-width:0;max-width:none;width:0;margin:0;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:42px;font-size:14px;color:#28523e;background:#e9eee3;border-radius:10px}
+.board-links {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.board-links .service-link {flex:1 1 42%;box-sizing:border-box;min-width:0;max-width:none;width:0;margin:0;padding:9px 12px;display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:42px;font-size:14px;color:#28523e;background:#e9eee3;border-radius:10px}
 .mine-heading {padding:6px 0 16px}
 @media (max-width:360px) {
   .board-links {gap:5px}

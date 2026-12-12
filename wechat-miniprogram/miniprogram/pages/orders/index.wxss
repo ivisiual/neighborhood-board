@@ -1,3 +1,6 @@
+.order-tabs {display:flex;gap:4px;padding:4px;margin-bottom:14px;background:#e9ece1;border-radius:14px}
+.orders-page button.order-tab {flex:1;min-width:0;width:auto;margin:0;padding:9px 4px;border-radius:11px;background:transparent;color:#3c5748;font-size:15px;font-weight:500}
+.orders-page button.order-tab.active {background:#2c563e;color:#fff;font-weight:650}
 .order-card {padding:15px 14px;margin-bottom:10px;border:1px solid #dce1d3;border-radius:14px;background:#fffefa}
 .order-top,.order-bottom {display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px}
 .order-title {min-width:0;overflow-wrap:anywhere;font-size:17px;line-height:1.45;font-weight:650}
@@ -14,3 +17,5 @@
 .order-feedback {text-align:center;overflow-wrap:anywhere}
 .orders-page button {width:100%;min-height:42px}
 .orders-page button.state-action {width:auto;max-width:100%;min-height:44px;margin:16px auto 0;padding:8px 22px}
+.copy-fallback {margin-top:6px;line-height:1.6;font-size:14px;overflow-wrap:anywhere}
+.copy-fallback text {display:block}

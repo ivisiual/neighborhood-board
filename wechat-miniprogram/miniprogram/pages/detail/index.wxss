@@ -15,3 +15,7 @@
 .reading-page .privacy-choice {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .detail-feedback {margin:12px 0;text-align:center;overflow-wrap:anywhere}
 .reading-page button.detail-retry {box-sizing:border-box;width:100%;min-height:44px;padding:10px 14px;font-size:15px}
+.booking-total {margin:12px 0 6px;text-align:right;color:#284c37;font-weight:650}
+.booking-quantity {margin-top:10px}
+.booking-quantity .compact {min-width:42px;min-height:42px}
+.post-sheet button.meal-question {display:block;width:auto;max-width:100%;margin:12px 0 0;padding:8px 0;min-height:40px;background:transparent;color:#315d44;font-size:14px;line-height:1.5}

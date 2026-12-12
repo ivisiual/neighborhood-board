@@ -1,7 +1,9 @@
-const { api, decorate, displayTime, message, toast, key, confirm, requestReminder } = require('../../ui');
+const { api, decorate, displayTime, message, isTemporaryError, toast, key, confirm, requestReminder } = require('../../ui');
 const samples = require('../../samples');
 const java = require('../../java-client');
-const { demoDraft, offerIdFor, stage, uuid } = require('../../chat-model');
+const events = require('../../client-events');
+const { detailUnavailable } = require('../../resident-board');
+const { yuan, demoDraft, offerIdFor, stage, uuid } = require('../../chat-model');
 
 function detailApi(action, data) {
   // 仅当前访问可以在清理私密资料后跳到资格页。
@@ -24,7 +26,7 @@ function mergeComments(previous, incoming) {
 }
 
 Page({
-  data: { post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1 },
+  data: { canBook:false, canChat:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1, bookTotal:'', commentError:'' },
   onLoad(params) {
     this.id = params.id || '';
     this.javaMode = !require('../../config').env && !(params.sample === '1' && samples.available());
@@ -37,15 +39,16 @@ Page({
     if (this.javaMode && /^(sample-|local-)/.test(this.id)) {
       wx.redirectTo({url:'/pages/board/index'}); return;
     }
+    this.viewEvent = this.viewEvent || 'pending';
     return this.load(false);
   },
-  onHide() { this.inactive = true; this.clearDetail(); },
+  onHide() { this.viewEvent = null; this.inactive = true; this.clearDetail(); },
   onUnload() { this.onHide(); },
   clearDetail(error = '') {
     this.version = (this.version || 0) + 1;
     this.visit = (this.visit || 0) + 1;
     this.closeGallery();
-    this.setData({ post: null, admin: false, items: [], next: '', busy: false, saving: false, moreError: '', error });
+    this.setData({ canChat:false, canBook:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving:false, bookMax:0, bookQty:1, bookTotal:'', moreError:'', commentError:'', error });
   },
   denyAccess(error) {
     this.clearDetail(message(error));
@@ -67,6 +70,19 @@ Page({
         : await detailApi('detail', { id: this.id, cursor });
       if (v !== this.version)
         return;
+      if (this.javaMode && !append && r.post.category === 'meal') {
+        try {
+          const me = await java.getMe();
+          if (v !== this.version) return;
+          if (me.status !== 'approved') return this.denyAccess(Error('住户资格已变化，请重新进入小区。'));
+          const actions = me.allowedActions || [];
+          this.setData({canBook:actions.includes('drafts.create'), canChat:actions.includes('chat.send'), serviceError:''});
+        } catch (err) {
+          if (v !== this.version) return;
+          if (!isTemporaryError(err)) throw err;
+          this.setData({canChat:false, canBook:false, serviceError:'暂时无法查询餐食服务，请刷新。'});
+        }
+      }
       const items = mergeComments(append ? this.data.items : [], r.items);
       const post = decorate(r.post);
       post.thumbnails = (post.thumbnails || []).map((thumb,index) => ({index, src:this.javaMode ? thumb : 'data:image/jpeg;base64,' + thumb}));
@@ -75,11 +91,16 @@ Page({
       const slots = post.offer?.slots || post.mealSlots || [];
       const bookSlot = slots.includes(this.data.bookSlot) ? this.data.bookSlot : slots[0] || '';
       const bookMax = post.offer ? Math.min(5,post.offer.remainingQty) : 5;
-      this.setData({bookSlots:slots.map(id=>({id,label:id==='lunch'?'午餐':'晚餐'})),bookSlot,bookMax,bookQty:Math.max(1,Math.min(bookMax,this.data.bookQty))});
+      const bookQty = bookMax > 0 ? Math.max(1, Math.min(bookMax, this.data.bookQty)) : 0;
+      this.setData({bookSlots:slots.map(id=>({id,label:id==='lunch'?'午餐':'晚餐'})),bookSlot,bookMax,bookQty,bookTotal:bookMax ? yuan(post.offer?.unitPriceFen * bookQty) : ''});
       this.setData({ post, admin: r.admin, items, next: r.next });
+      if (this.javaMode && this.viewEvent === 'pending') {
+        this.viewEvent = 'recorded';
+        events.track('post_view', post.id);
+      }
     } catch (e) {
       if (v !== this.version) return;
-      if (accessLost(e) || [404, 410].includes(e.status)) this.denyAccess(e);
+      if (detailUnavailable(e)) this.denyAccess(e);
       else if (append) this.setData({ moreError: message(e) });
       else this.clearDetail(message(e));
     } finally {
@@ -90,6 +111,11 @@ Page({
   refresh() { return this.load(false); },
   onPullDownRefresh() { this.refresh().finally(() => wx.stopPullDownRefresh()); },
   more() { return this.load(true); },
+  backToBoard() {
+    const stack = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
+    if (stack[stack.length - 2]?.route === 'pages/board/index') return wx.navigateBack();
+    wx.redirectTo({url:'/pages/board/index' + (this.data.sample ? '?sample=1' : '')});
+  },
   async showIdentity(e) {
     const id = e.currentTarget.dataset.id;
     const version = this.version;
@@ -105,7 +131,7 @@ Page({
       else toast(err.status === 404 ? '私密信息暂不可用' : message(err));
     }
   },
-  edit(e) { this.setData({ draft: e.detail.value }); },
+  edit(e) { this.setData({draft:e.detail.value, commentError:''}); },
   editAddress(e) {
     const field = e.currentTarget.dataset.field;
     if (field === 'building' || field === 'room') this.setData({ [field]: e.detail.value });
@@ -123,7 +149,7 @@ Page({
       this.lastDraft = draftKey;
       this.commentKey = key();
     }
-    this.setData({ saving: true });
+    this.setData({ saving:true, commentError:'' });
     try {
       if (this.data.sample) {
         samples.addComment(this.id, payload, this.commentKey);
@@ -135,12 +161,12 @@ Page({
       this.lastDraft = null;
       this.setData({ draft: '', building: '', room: '' });
       await this.refresh();
-      if (visit === this.visit && this.data.sample) toast('示例留言已保存');
+      if (visit === this.visit) toast(this.data.sample ? '示例留言已保存' : '留言已发表');
     } catch (e) {
       if (visit !== this.visit) return;
-      if (accessLost(e)) return this.denyAccess(e);
-      toast(message(e));
-      await this.refresh();
+      if (detailUnavailable(e)) return this.denyAccess(e);
+      this.setData({commentError:message(e)});
+      if (!isTemporaryError(e)) await this.refresh();
     } finally {
       if (visit === this.visit) this.setData({ saving: false });
     }
@@ -244,7 +270,7 @@ Page({
   },
   askMeal() {
     const post = this.data.post;
-    if (!post) return;
+    if (!post || (!this.data.sample && !this.data.canChat)) return;
     const query = [
       this.data.sample ? 'sample=1' : '',
       'postId=' + encodeURIComponent(this.id || ''),
@@ -254,11 +280,14 @@ Page({
   },
   pickSlot(e) {
     const slot = e.currentTarget.dataset.slot;
-    if (slot === 'lunch' || slot === 'dinner') this.setData({ bookSlot: slot });
+    if (!this.data.saving && this.data.bookSlots?.some(item => item.id === slot)) this.setData({ bookSlot: slot });
   },
   changeQty(e) {
-    const next = Math.min(this.data.bookMax || 5, Math.max(1, this.data.bookQty + Number(e.currentTarget.dataset.delta)));
-    this.setData({ bookQty: next });
+    const {bookMax, bookQty, post, saving} = this.data;
+    const delta = Number(e.currentTarget.dataset.delta);
+    if (!post || saving || !bookMax || ![-1,1].includes(delta)) return;
+    const qty = Math.min(bookMax, Math.max(1, bookQty + delta));
+    this.setData({bookQty:qty, bookTotal:yuan(post.offer?.unitPriceFen * qty)});
   },
   async bookManual() {
     const post = this.data.post;
@@ -279,6 +308,7 @@ Page({
     }
     const offerId = offerIdFor(post);
     if (!offerId) return toast('这份餐食还没有供应编号，不能手动预订');
+    if (!this.data.canBook) return;
     const payload = JSON.stringify({ offerId, slot, qty });
     if (this.manualPayload !== payload || !this.manualKey) {
       this.manualPayload = payload;

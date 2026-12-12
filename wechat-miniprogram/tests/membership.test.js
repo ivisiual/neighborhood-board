@@ -434,3 +434,147 @@ test('菜单按分即时计算合计，限制份数并保留弱网重试的选�
   await entry.selectDate(choose('2099-02-01'));assert.deepEqual(entry.data.offers,[]);assert.equal(entry.data.selected,null);
   await entry.clearDate();assert.equal(entry.data.offers.length,3);
 });
+
+test('复制订单号失败时可以直接查看完整编号', t => {
+  environment(t, () => assert.fail('复制订单号无需请求服务'));
+  wx.setClipboardData = opt => opt.fail();
+  const orders=page('orders');
+  orders.copyOrderNumber(tap({id:'order-0123456789'}));
+  assert.equal(orders.data.visibleOrderNumber,'order-0123456789');
+  orders.onHide();
+  assert.equal(orders.data.visibleOrderNumber,'');
+});
+
+test('菜单翻页断网保留选择，403 或会话切换清除菜单和手动预订状态', async t => {
+  environment(t, async () => assert.fail('不应在资格变化后继续请求'));
+  const item = {offerId:'o', slots:['dinner'], unitPriceFen:2400, remainingQty:2};
+  const entry = page('resident');
+  entry.onLoad({});
+  for (const denial of [{status:403}, {code:'SESSION'}]) {
+    entry.profile({status:'approved',allowedActions:['chat.send','drafts.create']});
+    entry.setData({offers:[item],next:'more',pickup:[{label:'取餐点'}],pickupNext:'p2',servicesOpen:true});
+    entry.startSelection(item);
+    entry.attempt = {key:'session-bound'};
+    let error = {code:'NETWORK'};
+    entry.reader = {listOffers:async()=>{throw Object.assign(Error('请求失败'),error);}};
+    await entry.more();
+    assert.equal(entry.data.selected.offerId,'o');
+    assert.equal(entry.data.next,'more');
+    error = denial;
+    await entry.more();
+    assert.notEqual(entry.data.status,'approved');
+    assert.deepEqual(entry.data.offers,[]);
+    assert.deepEqual(entry.data.pickup,[]);
+    assert.equal(entry.data.next,'');
+    assert.equal(entry.data.pickupNext,'');
+    assert.equal(entry.data.selected,null);
+    assert.equal(entry.attempt,null);
+    assert.equal(entry.data.canChat || entry.data.canBook,false);
+  }
+});
+
+test('我供应的只读本人供餐订单，切换清空游标、单号并保留同栏翻页重试', async t => {
+  const reads = [];
+  let attempts = 0;
+  const meal = {orderId:'seller-00000001',title:'手工面',serviceDate:'2026-12-12',
+    slot:'lunch',qty:2,unitPriceFen:1685,totalFen:3370,status:'SUBMITTED',pickupNote:'东门'};
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    assert.equal(req.method,'GET');
+    if (req.path.endsWith('/me')) return {body:{status:'approved',allowedActions:[]}};
+    reads.push(req.path);
+    if (req.path === '/api/v1/orders') return {body:{items:[{...meal,orderId:'mine'}],nextCursor:'buyer-next'}};
+    if (req.path === '/api/v1/seller/orders') return {body:{items:[meal],nextCursor:'s+a/b'}};
+    assert.equal(req.path,'/api/v1/seller/orders?cursor=s%2Ba%2Fb');
+    if (!attempts++) throw Error('断网');
+    return {body:{items:[meal,{...meal,orderId:'seller-2',status:'CANCELLED'}]}};
+  });
+  const orders = page('orders');
+  await orders.onShow();
+  assert.equal(orders.data.side,'buyer');
+  orders.setData({visibleOrderNumber:'mine'});
+  const switching = orders.switchSide(tap({side:'seller'}));
+  assert.deepEqual(orders.data.items,[]);
+  assert.equal(orders.data.next,'');
+  assert.equal(orders.data.visibleOrderNumber,'');
+  await switching;
+  const first = orders.data.items[0];
+  assert.deepEqual([first.title,first.slotLabel,first.qty,first.totalLine,first.pickupNote,first.tail],
+    ['手工面','午餐',2,'合计 33.70 元','东门','00000001']);
+  await orders.switchSide(tap({side:'seller'}));
+  await orders.switchSide(tap({side:'invalid'}));
+  await orders.more();
+  assert.equal(orders.data.error,'断网');
+  assert.equal(orders.data.next,'s+a/b');
+  await orders.more();
+  assert.deepEqual(orders.data.items.map(i=>i.statusLabel),['已提交','已取消']);
+  await orders.switchSide(tap({side:'buyer'}));
+  assert.deepEqual(orders.data.items.map(i=>i.orderId),['mine']);
+  assert.deepEqual(reads,['/api/v1/orders','/api/v1/seller/orders',
+    '/api/v1/seller/orders?cursor=s%2Ba%2Fb','/api/v1/seller/orders?cursor=s%2Ba%2Fb','/api/v1/orders']);
+});
+
+test('供餐与预订快速切换时旧列表、旧失败及延迟复制回调均不覆盖新栏', async t => {
+  let finish, reject, failCopy;
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    if (req.path.endsWith('/me')) return {body:{status:'approved'}};
+    if (req.path === '/api/v1/orders' && !finish) return new Promise(resolve=>{finish=resolve;});
+    if (req.path.endsWith('cursor=late')) return new Promise((_,fail)=>{reject=fail;});
+    const seller = req.path.includes('/seller/');
+    return {body:{items:[{orderId:seller?'s':'b'}],nextCursor:seller?'late':null}};
+  });
+  const orders = page('orders');
+  const buyer = orders.onShow();
+  await new Promise(done=>setImmediate(done));
+  await orders.switchSide(tap({side:'seller'}));
+  finish({body:{items:[{orderId:'old'}],nextCursor:'old'}});
+  await buyer;
+  assert.equal(orders.data.items[0].orderId,'s');
+  wx.setClipboardData = opt=>{failCopy=opt.fail;};
+  orders.copyOrderNumber(tap({id:'s'}));
+  const seller = orders.more();
+  await new Promise(done=>setImmediate(done));
+  await orders.switchSide(tap({side:'buyer'}));
+  reject(Object.assign(Error('旧请求已拒绝'),{status:403}));
+  failCopy();
+  await seller;
+  assert.deepEqual(orders.data.items.map(i=>i.orderId),['b']);
+  assert.equal(orders.data.restricted,false);
+  assert.equal(orders.data.visibleOrderNumber,'');
+  assert.equal(orders.data.error,'');
+});
+
+test('供餐空态不跳去买餐，待审不读单，翻页撤权清除订单、游标和复制信息', async t => {
+  let status='approved', empty=true, reads=0, failCopy;
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    if (req.path.endsWith('/me')) return {body:{status}};
+    assert.equal(req.method,'GET');
+    reads++;
+    if (req.path.endsWith('cursor=next')) throw Object.assign(Error('资格已撤销'),{status:403});
+    return {body:empty ? {items:[]} : {items:[{orderId:'s'}],nextCursor:'next'}};
+  });
+  const orders = page('orders');
+  await orders.switchSide(tap({side:'seller'}));
+  assert.equal(orders.data.side,'seller');
+  assert.equal(orders.data.restricted,false);
+  assert.deepEqual(orders.data.items,[]);
+  wx.redirectTo=()=>assert.fail('供餐空态不能跳去买餐');
+  orders.openResident();
+  empty=false;
+  await orders.reload();
+  wx.setClipboardData=opt=>{failCopy=opt.fail;};
+  orders.copyOrderNumber(tap({id:'s'}));
+  orders.setData({visibleOrderNumber:'s'});
+  await orders.more();
+  failCopy();
+  assert.equal(orders.data.restricted,true);
+  assert.deepEqual(orders.data.items,[]);
+  assert.equal(orders.data.next,'');
+  assert.equal(orders.data.visibleOrderNumber,'');
+  status='pending';
+  await orders.reload();
+  assert.equal(orders.data.restricted,true);
+  assert.equal(reads,3);
+});

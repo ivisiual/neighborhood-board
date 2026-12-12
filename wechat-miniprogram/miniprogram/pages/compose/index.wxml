@@ -1,11 +1,12 @@
 <view class="wrap reading-page form-page">
   <view class="title">{{offerFor ? '开启餐食预订' : '发布信息'}}</view>
   <canvas id="photoCanvas" type="2d" class="processing-canvas"></canvas>
+  <view wx:if="{{!ready && !error}}" class="empty" aria-role="status">正在准备发布表单…</view>
   <view wx:if="{{ready}}">
     <view wx:if="{{publishUnavailable}}" class="card"><text class="meta">本小区的发布服务暂未开放。</text><button class="compact" bindtap="onShow">刷新服务状态</button></view>
     <view wx:if="{{sample}}" class="meta">示例帖子仅保存在当前模拟器，发布后可在「我的发布」查看。</view>
     <view wx:if="{{!offerFor}}" class="choice-row">
-      <button size="mini" wx:for="{{categories}}" wx:key="id" class="chip {{category===item.id?'selected':''}}" disabled="{{busy}}" data-i="{{index}}" bindtap="choose">{{item.name}}</button>
+      <button size="mini" wx:for="{{categories}}" wx:key="id" aria-pressed="{{category===item.id}}" class="chip {{category===item.id?'selected':''}}" disabled="{{busy}}" data-i="{{index}}" bindtap="choose">{{item.name}}</button>
     </view>
     <view class="form">
       <view wx:if="{{offerFor}}"><view class="card-title">{{title}}</view><view class="meta">{{day}} · {{existingSlots}}</view></view>
@@ -23,16 +24,16 @@
       <view class="between"><text class="label">帖子图片（选填）</text><text class="meta">{{photos.length}} / 9</text></view>
       <view class="photo-grid">
         <view wx:for="{{photos}}" wx:key="key" class="photo-cell">
-          <image class="thumb" src="{{item.path}}" mode="aspectFill" bindtap="previewDraft" data-path="{{item.path}}"/>
+          <image class="thumb" aria-role="button" aria-label="预览第 {{index+1}} 张图片" src="{{item.path}}" mode="aspectFill" bindtap="previewDraft" data-path="{{item.path}}"/>
           <text wx:if="{{index===0}}" class="cover-label">封面</text>
-          <button wx:else class="cover-label set-cover" disabled="{{busy || picking}}" data-key="{{item.key}}" bindtap="setCover">设为封面</button>
-          <button class="remove-photo" aria-label="移除图片" disabled="{{busy}}" data-key="{{item.key}}" bindtap="removePhoto">×</button>
+          <button wx:else class="cover-label set-cover" aria-label="将第 {{index+1}} 张设为封面" disabled="{{busy || picking}}" data-key="{{item.key}}" bindtap="setCover">设为封面</button>
+          <button class="remove-photo" aria-label="移除第 {{index+1}} 张图片" disabled="{{busy}}" data-key="{{item.key}}" bindtap="removePhoto">×</button>
         </view>
         <button wx:if="{{photos.length !== 9}}" class="photo-add" disabled="{{busy || picking}}" bindtap="addPhotos">＋ 选图</button>
       </view>
       <view class="meta">{{photos.length===9?'已选满 9 张，移除后可继续添加。':'可分次添加，点图预览。首张用于大厅封面。'}}</view>
       </block>
-      <view wx:if="{{javaMode && category==='meal' && !offerFor}}" class="between booking-switch"><text class="label">接受预订</text><switch checked="{{booking}}" disabled="{{busy}}" bindchange="toggleBooking" color="#275b40"/></view>
+      <view wx:if="{{javaMode && category==='meal' && !offerFor}}" class="between booking-switch"><text class="label">接受预订</text><switch aria-label="接受餐食预订" checked="{{booking}}" disabled="{{busy}}" bindchange="toggleBooking" color="#275b40"/></view>
       <view class="label" id="compose-price">{{booking?'每份单价（元）':'价格（元，可选）'}}</view>
       <input class="{{fieldErrors.price?'field-invalid':''}}" disabled="{{busy}}" type="digit" placeholder="{{booking?'例如 18.50':'留空表示待确认'}}" maxlength="9" value="{{price}}" data-field="price" bindinput="edit"/>
       <view wx:if="{{fieldErrors.price}}" class="field-error">{{fieldErrors.price}}</view>
@@ -49,8 +50,8 @@
       <block wx:if="{{category==='meal' && !offerFor}}">
         <view class="label" id="compose-slots">供应时段（可多选）</view>
         <view class="choice-row">
-          <button size="mini" class="chip {{lunch?'selected':''}}" disabled="{{busy}}" data-value="lunch" bindtap="chooseMeal">{{lunch?'✓ ':''}}午餐</button>
-          <button size="mini" class="chip {{dinner?'selected':''}}" disabled="{{busy}}" data-value="dinner" bindtap="chooseMeal">{{dinner?'✓ ':''}}晚餐</button>
+          <button size="mini" class="chip {{lunch?'selected':''}}" disabled="{{busy}}" aria-pressed="{{lunch}}" data-value="lunch" bindtap="chooseMeal">{{lunch?'✓ ':''}}午餐</button>
+          <button size="mini" class="chip {{dinner?'selected':''}}" disabled="{{busy}}" aria-pressed="{{dinner}}" data-value="dinner" bindtap="chooseMeal">{{dinner?'✓ ':''}}晚餐</button>
         </view>
         <view wx:if="{{fieldErrors.slots}}" class="field-error">{{fieldErrors.slots}}</view>
         <view wx:if="{{lunch ? dinner : false}}" class="meta">{{booking ? '午餐和晚餐共用可订总份数。' : '午餐和晚餐共用本帖供应日期与截单时间。'}}</view>

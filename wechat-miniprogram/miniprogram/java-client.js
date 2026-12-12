@@ -4,6 +4,7 @@ const trial = require('./trial-config');
 const { normalizeTrialOrigin } = require('./trial-origin');
 const { readRuntime } = require('./wx-runtime');
 let cachedToken = '';
+let eventOwner; // undefined until /me verifies the current token; null for an unapproved member.
 let loginInFlight = null;
 let binding = '';
 let transport = null;
@@ -32,6 +33,7 @@ function residentService() {
 }
 
 function reset() {
+  eventOwner = undefined;
   cachedToken = '';
   loginInFlight = null;
   binding = '';
@@ -154,6 +156,7 @@ async function ensureSession(service = residentService()) {
     checkService(scope);
     if (!result.body || typeof result.body.accessToken !== 'string' || !result.body.accessToken)
       throw fail(service.localTestResident ? '本机服务没有返回测试住户凭据。' : '微信登录没有返回住户凭据。', { code: 'SESSION' });
+    eventOwner = undefined;
     cachedToken = result.body.accessToken;
     return cachedToken;
   })();
@@ -168,6 +171,11 @@ async function request(method, path, data, key, refreshSession = false, media = 
   try {
     const result = await http({ method, path, data, header: auth(token, key), ...media }, service.base);
     checkService(service.scope);
+    if (method === 'GET' && path === '/api/v1/me' && cachedToken === token) {
+      const me = result.body;
+      eventOwner = me?.status === 'approved' && me.memberId && me.communityId
+        ? JSON.stringify([service.scope, me.communityId, me.memberId]) : null;
+    }
     return result.body;
   } catch (error) {
     if (error.status === 401) {
@@ -180,6 +188,34 @@ async function request(method, path, data, key, refreshSession = false, media = 
 }
 
 function getMe() { return request('GET', '/api/v1/me', undefined, undefined, true); }
+// The sender always uses the exact bearer for which /me verified the queue owner.
+// A refreshed session must verify its own identity before replaying offline events.
+async function eventSession() {
+  const service = residentService();
+  const token = await ensureSession(service);
+  function checkToken() {
+    checkService(service.scope);
+    if (cachedToken !== token) throw fail('登录身份已切换。', { code: 'SESSION' });
+  }
+  checkToken();
+  if (eventOwner === undefined) {
+    await request('GET', '/api/v1/me');
+    checkToken();
+  }
+  const owner = eventOwner;
+  if (!owner) return null;
+  return { owner, async send(events) {
+    checkToken();
+    if (eventOwner !== owner) throw fail('住户状态已变化。', { code: 'SESSION' });
+    try {
+      const result = await http({ method:'POST', path:'/api/v1/events/batch', data:{ events }, header:auth(token) }, service.base);
+      return result.body;
+    } catch (error) {
+      if (error.status === 401 && cachedToken === token) cachedToken = '';
+      throw error;
+    }
+  } };
+}
 function applyMembership(body) { return request('POST', '/api/v1/membership/applications', body); }
 function collectionPath(path, cursor, serviceDate) {
   const params = [];
@@ -237,11 +273,12 @@ function listOrders(draftId, cursor) {
   const filter = draftId ? (cursor ? '&' : '?') + 'draftId=' + encodeURIComponent(draftId) : '';
   return request('GET', path + filter);
 }
+function listSellerOrders(cursor) { return request('GET', collectionPath('/api/v1/seller/orders', cursor)); }
 function createDraft(body, key) { return request('POST', '/api/v1/order-drafts', body, key); }
 function knowledge(docId, revision) {
   return request('GET', '/api/v1/knowledge/' + encodeURIComponent(docId) + '/versions/' + encodeURIComponent(revision));
 }
 
 module.exports = {
-  request, reset, setTransport, ensureSession, getMe, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, createDraft, knowledge
+  request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, createDraft, knowledge
 };

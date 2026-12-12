@@ -1,7 +1,8 @@
 const samples = require('../../samples');
 const java = require('../../java-client');
+const events = require('../../client-events');
 const {
-  blankSession, outgoing, remember, demoReply, present, demoOrder, viewOrder, consume, uuid
+  yuan, blankSession, outgoing, remember, demoReply, present, demoOrder, viewOrder, consume, uuid
 } = require('../../chat-model');
 
 function userTurn(text, messageId) {
@@ -48,12 +49,17 @@ Page({
       dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: ''
     });
     if (wx.setNavigationBarTitle) wx.setNavigationBarTitle({ title: '邻里小帮手' });
-    if (params.handoff === '1') this.applyHandoff();
+    this.handoff = params.handoff === '1';
+    this.askRulesOnEntry = !sample && !this.handoff && params.topic === 'rules';
+    if (this.handoff) this.applyHandoff();
   },
   onShow() {
-    if (!this.redirectingToOrders && this.data.mode === 'real') return this.refreshAccess();
+    if (this.redirectingToOrders) return;
+    this.viewEvent = this.viewEvent || 'pending';
+    if (this.data.mode === 'real') return this.refreshAccess();
   },
-  onUnload() { this.epoch += 1; },
+  onHide() { this.viewEvent = null; this.accessRevision = (this.accessRevision || 0) + 1; },
+  onUnload() { this.viewEvent = null; this.epoch += 1; },
   async refreshAccess() {
     const epoch = this.epoch;
     const revision = this.accessRevision = (this.accessRevision || 0) + 1;
@@ -70,6 +76,14 @@ Page({
       const canChat = actions.includes('chat.send');
       const canBook = actions.includes('drafts.create');
       this.setData({ realStatus: 'approved', canChat, canBook, booking: canChat && canBook ? this.data.booking : null });
+      if (this.viewEvent === 'pending' && canChat && !this.handoff) {
+        this.viewEvent = 'recorded';
+        events.track('agent_open');
+      }
+      if (canChat && this.askRulesOnEntry) {
+        this.askRulesOnEntry = false;
+        await this.send('社区规则');
+      }
     } catch (err) {
       if (this.epoch === epoch && this.accessRevision === revision)
         this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
@@ -146,6 +160,7 @@ Page({
     const offer = turn && turn.offers && turn.offers.find(row => row.offerId === id);
     if (!offer || !offer.slots.length || offer.remainingQty < 1 || this.sending || this.saving) return;
     this.setData({ booking: { index: Number(index), id, title: offer.title, serviceDate: offer.serviceDate, slots: offer.slots,
+      unitPriceFen:offer.unitPriceFen, totalLabel:yuan(offer.unitPriceFen),
       slot: offer.slots.length === 1 ? offer.slots[0] : '', qty: 1, max: Math.min(5, offer.remainingQty) } });
   },
   chooseSlot(e) {
@@ -156,7 +171,9 @@ Page({
   stepQty(e) {
     const booking = this.data.booking;
     const delta = Number(e.currentTarget.dataset.delta);
-    if (!this.saving && booking && Math.abs(delta) === 1) this.setData({ booking: { ...booking, qty: Math.max(1, Math.min(booking.max, booking.qty + delta)) } });
+    if (this.saving || !booking || Math.abs(delta) !== 1) return;
+    const qty = Math.max(1, Math.min(booking.max, booking.qty + delta));
+    this.setData({booking:{...booking, qty, totalLabel:yuan(booking.unitPriceFen * qty)}});
   },
   closeBooking() { if (!this.saving) this.setData({ booking: null }); },
   async requestDraft() {
@@ -222,7 +239,7 @@ Page({
         : await java.sendMessage(body);
       if (this.epoch !== epoch) return;
       remember(this.session, reply);
-      const view = present(reply, { demo: mode === 'demo' });
+      const view = present(reply, { demo: mode === 'demo', question: body.text });
       const next = this.data.turns.slice();
       const existing = next.findIndex(turn => turn.role === 'assistant' && turn.messageId === view.messageId);
       if (existing >= 0) next[existing] = view;
@@ -249,6 +266,39 @@ Page({
   quickOrders() {
     if (this.data.mode === 'demo') return this.send('我的订单');
     if (this.data.realStatus === 'approved') wx.navigateTo({ url: '/pages/orders/index' });
+  },
+  async openPostReference(e) {
+    const { index, ref } = e.currentTarget.dataset;
+    const turn = this.data.turns[index];
+    const source = turn && turn.postReferences && turn.postReferences[ref];
+    if (!source || source.loading || source.unavailable || this.data.mode !== 'real' || this.data.realStatus !== 'approved') return;
+    const epoch = this.epoch, revision = this.accessRevision;
+    const update = patch => {
+      const turns = this.data.turns.slice();
+      const current = turns[index];
+      if (this.epoch !== epoch || !current || current.id !== turn.id) return;
+      const refs = current.postReferences.slice();
+      refs[ref] = { ...refs[ref], ...patch };
+      // The reply text may also quote this post. Discard the stale text together with its excerpt.
+      turns[index] = { ...current, postReferences: refs,
+        ...(patch.unavailable ? {text: refs.every(item => item.unavailable) ? '引用的原帖已不可见。' : '部分原帖已不可见，其余引用见下方。'} : {}) };
+      this.setData({ turns });
+    };
+    update({ loading: true, problem: '' });
+    try {
+      const post = await require('../../resident-board').getPost(source.postId);
+      if (!post || post.postId !== source.postId) throw Object.assign(new Error('原帖不可用'), {status:404});
+      update({ loading: false });
+      if (this.epoch !== epoch || this.accessRevision !== revision || this.data.realStatus !== 'approved') return;
+      wx.navigateTo({url: '/pages/detail/index?id=' + encodeURIComponent(source.postId),
+        fail: () => update({ problem: '详情页暂时打不开，请重试。' })});
+    } catch (err) {
+      if (this.epoch !== epoch) return;
+      const unavailable = [401,403,404,410].includes(err.status);
+      update(unavailable ? { loading: false, unavailable: true, title: '', quote: '', published: '', problem: '原帖已下架或当前不可见。' }
+        : { loading: false, problem: '暂时读不到原帖，请重试。' });
+      if ((err.status === 401 || err.status === 403) && this.accessRevision === revision) await this.refreshAccess();
+    }
   },
   async openCitation(e) {
     const index = Number(e.currentTarget.dataset.index);

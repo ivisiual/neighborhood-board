@@ -49,6 +49,10 @@ function decorate(p) {
     statusLabel: p.status === 'open' ? '进行中' : closed };
 }
 function message(e) { return e.message || '网络连接失败，请重试'; }
+function isTemporaryError(e) {
+  return e.code === 'NETWORK' || e.status === 408 || e.status === 429 ||
+    (e.status >= 500 && e.status < 600) || (!e.status && !e.code && /timeout|network|网络|超时/i.test(e.errMsg || e.message || ''));
+}
 function toast(text) { wx.showToast({ title: text, icon: 'none' }); }
 function key() { return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2); }
 function confirm(title, content) { return new Promise(resolve => wx.showModal({ title, content, confirmColor: '#285c46', success: r => resolve(r.confirm), fail: () => resolve(false) })); }
@@ -65,4 +69,4 @@ function requestReminder(templateId) {
     });
   });
 }
-module.exports = { requestReminder, api, categories, decorate, displayTime, message, toast, key, confirm };
+module.exports = { requestReminder, api, categories, decorate, displayTime, message, isTemporaryError, toast, key, confirm };

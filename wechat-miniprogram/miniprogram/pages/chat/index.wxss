@@ -59,6 +59,11 @@ page {height:100%;background:#f7f7ef}
 .card-actions .quiet {color:#56675a}
 .citation {background:#f0f3e9}
 .citation .citation-link {width:100%;justify-content:space-between;text-align:left;font-size:13px}
+.post-source {padding:10px 12px}
+.post-source .source-title,.post-source .source-excerpt,.post-source .caption {display:block}
+.post-source .source-title {font-weight:650}
+.post-source .source-excerpt {line-height:1.55;margin:5px 0}
+.post-source .citation-link {justify-content:flex-start;padding:0;color:#35533f}
 .quote {margin:0 12px 12px;padding-left:10px;border-left:2px solid #adc2a5;line-height:1.55;font-size:14px}
 .quote .caption {margin-bottom:4px}
 .fallback-actions {flex-wrap:wrap}.chat-screen .pill-action {padding:0 11px;border-radius:10px;background:#ecf0e5;font-size:13px;color:#35533f}
@@ -69,7 +74,7 @@ page {height:100%;background:#f7f7ef}
 .problem .fallback-actions {margin-top:7px}.tail {height:1px}
 .dock {position:relative;border-top:1px solid #dfe4d6;padding:8px max(12px,calc((100% - 570px)/2)) calc(9px + env(safe-area-inset-bottom))}
 .dock.keyboard-up {padding-bottom:7px}
-.shortcuts {display:flex;gap:6px;margin-bottom:5px}.shortcuts .pill-action {min-height:34px}
+.shortcuts {display:flex;flex-wrap:wrap;gap:6px;margin-bottom:5px}.shortcuts .pill-action {min-height:34px}
 .input-shell {display:flex;align-items:flex-end;gap:8px;padding:5px 6px 5px 13px;background:#fff;border:1px solid #c6d0bf;border-radius:17px}
 .input-shell textarea {flex:1;min-width:0;height:auto;min-height:38px;max-height:95px;margin:0;box-sizing:border-box;padding:8px 0;border:0;background:transparent;line-height:22px;font-size:15px;color:#243d30}
 .placeholder {color:#6e7c70}

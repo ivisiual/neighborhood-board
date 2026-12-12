@@ -1,4 +1,8 @@
 <view class="wrap reading-page orders-page">
+  <view class="order-tabs">
+    <button class="order-tab {{side==='buyer'?'active':''}}" data-side="buyer" aria-pressed="{{side==='buyer'}}" bindtap="switchSide">我订的</button>
+    <button class="order-tab {{side==='seller'?'active':''}}" data-side="seller" aria-pressed="{{side==='seller'}}" bindtap="switchSide">我供应的</button>
+  </view>
   <view wx:for="{{items}}" wx:key="orderId" class="order-card">
     <view class="order-top">
       <text class="order-title">{{item.title}}</text>
@@ -10,6 +14,7 @@
       <button class="order-number" bindtap="copyOrderNumber" data-id="{{item.orderId}}" aria-label="复制完整订单号，尾号 {{item.tail}}">尾号 {{item.tail}}<text class="copy-label">复制单号</text></button>
       <text class="total">{{item.totalLine}}</text>
     </view>
+    <view wx:if="{{visibleOrderNumber===item.orderId}}" class="copy-fallback"><text>未能复制，可长按单号：</text><text selectable="true">{{item.orderId}}</text></view>
   </view>
   <view wx:if="{{busy}}" class="empty" aria-role="status">正在加载订单…</view>
   <view wx:elif="{{restricted}}" class="empty">
@@ -22,9 +27,15 @@
     <button wx:else class="compact" bindtap="reload">重新加载</button>
   </view>
   <view wx:elif="{{!items.length && !next}}" class="empty">
-    <view class="empty-title">还没有订单</view>
-    <view>确认预订后，可以在这里查看取餐信息。</view>
-    <button class="primary state-action" bindtap="openResident">去看餐食</button>
+    <block wx:if="{{side==='seller'}}">
+      <view class="empty-title">还没有供餐订单</view>
+      <view>邻居确认预订你发布的餐食后，订单会显示在这里。</view>
+    </block>
+    <block wx:else>
+      <view class="empty-title">还没有订单</view>
+      <view>确认预订后，可以在这里查看取餐信息。</view>
+      <button class="primary state-action" bindtap="openResident">去看餐食</button>
+    </block>
   </view>
   <button wx:elif="{{next}}" class="more" bindtap="more">加载更多订单</button>
 </view>
