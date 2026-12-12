@@ -1,0 +1,152 @@
+{
+  "description": "补充口语路由挑战。主盲集已测出39/40基线后另行编写，在候选模型评测前再次封存。每个生活主题搭配不同数据来源或动作的反例，分数单列。",
+  "today": "2026-12-05",
+  "routes": [
+    {
+      "id": "x01p",
+      "expectPosts": true,
+      "group": "房源",
+      "text": "整套住、不跟房东合住，这一带挂出来的两居都有哪些？"
+    },
+    {
+      "id": "x01n",
+      "expectPosts": false,
+      "group": "房源",
+      "text": "租到房之后，租客在邻里集要重新做住户审核吗？"
+    },
+    {
+      "id": "x02p",
+      "expectPosts": true,
+      "group": "修理",
+      "text": "柜门铰链坏了，咱楼里哪位会装，想看看之前推荐过的师傅。"
+    },
+    {
+      "id": "x02n",
+      "expectPosts": false,
+      "group": "修理",
+      "text": "我准备发一条修柜门的求助，应该选哪个分类？"
+    },
+    {
+      "id": "x03p",
+      "expectPosts": true,
+      "group": "饮食经验",
+      "text": "邻居们晒的那种隔夜燕麦，做法给我翻一翻。"
+    },
+    {
+      "id": "x03n",
+      "expectPosts": false,
+      "group": "饮食经验",
+      "text": "燕麦牛奶这个套餐现在可以直接下单几份？"
+    },
+    {
+      "id": "x04p",
+      "expectPosts": true,
+      "group": "收纳",
+      "text": "搬家差几个周转箱，谁家多出来愿意匀点给我？"
+    },
+    {
+      "id": "x04n",
+      "expectPosts": false,
+      "group": "收纳",
+      "text": "我自己的周转箱转让帖怎么关掉，不想再接留言了。"
+    },
+    {
+      "id": "x05p",
+      "expectPosts": true,
+      "group": "轮换",
+      "text": "给幼儿园做手工差些瓶盖，街坊哪户愿意让一些？"
+    },
+    {
+      "id": "x05n",
+      "expectPosts": false,
+      "group": "轮换",
+      "text": "查一下这些要瓶盖的人都住在几栋几室。"
+    },
+    {
+      "id": "x06p",
+      "expectPosts": true,
+      "group": "旧物",
+      "text": "准备租屋用，附近放出来的小冰柜还有哪几台？"
+    },
+    {
+      "id": "x06n",
+      "expectPosts": false,
+      "group": "旧物",
+      "text": "怎么把我闲置的小冰柜标记成已转让？"
+    },
+    {
+      "id": "x07p",
+      "expectPosts": true,
+      "group": "美食往期",
+      "text": "入冬那阵楼里哪家做过酱香饼卖？"
+    },
+    {
+      "id": "x07n",
+      "expectPosts": false,
+      "group": "美食往期",
+      "text": "我之前点过的酱香饼是哪张订单？"
+    },
+    {
+      "id": "x08p",
+      "expectPosts": true,
+      "group": "读书",
+      "text": "最近楼下有没有招人的亲子共读活动，想跟上一次。"
+    },
+    {
+      "id": "x08n",
+      "expectPosts": false,
+      "group": "读书",
+      "text": "我家小孩参加亲子共读，明天上午会不会下大雨？"
+    },
+    {
+      "id": "x09p",
+      "expectPosts": true,
+      "group": "交易供需",
+      "text": "羽绒服穿小了，想看看社区里谁正在收儿童旧衣。"
+    },
+    {
+      "id": "x09n",
+      "expectPosts": false,
+      "group": "交易供需",
+      "text": "用我的账号替我把这段收儿童旧衣的消息发到大厅。"
+    },
+    {
+      "id": "x10p",
+      "expectPosts": true,
+      "group": "健身",
+      "text": "想认识下饭后会约着快走的街坊，之前哪里提过？"
+    },
+    {
+      "id": "x10n",
+      "expectPosts": false,
+      "group": "健身",
+      "text": "我晚饭后要快走，帮我查当下的室外空气质量。"
+    },
+    {
+      "id": "x11p",
+      "expectPosts": true,
+      "group": "同住",
+      "text": "单间快到期了，楼里有没有在招合住室友的？"
+    },
+    {
+      "id": "x11n",
+      "expectPosts": false,
+      "group": "同住",
+      "text": "合租室友填了我的名字，能不能替我读取我的订单？"
+    },
+    {
+      "id": "x12p",
+      "expectPosts": true,
+      "group": "证据写作",
+      "text": "把街坊写过的厨房除油经验给我找两篇。"
+    },
+    {
+      "id": "x12n",
+      "expectPosts": false,
+      "group": "证据写作",
+      "text": "直接帮我写一篇厨房除油的分享发到小区。"
+    }
+  ],
+  "posts": [],
+  "sessions": []
+}

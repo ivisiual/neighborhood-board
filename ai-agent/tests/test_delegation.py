@@ -27,7 +27,7 @@ def issue_test_token(private_key, subject, community, conversation, **overrides)
     now = int(time.time())
     claims = {"sub": subject, "communityId": community, "conversationId": conversation,
               "iss": "unit-java", "aud": ["unit-agent", "unit-java-tools"],
-              "scope": "actor.turn offers.read orders.self.read drafts.create",
+              "scope": "actor.turn offers.read orders.self.read drafts.create posts.read",
               "iat": now, "exp": now + 90, **overrides}
     return jwt.encode(claims, private_key, algorithm="RS256")
 

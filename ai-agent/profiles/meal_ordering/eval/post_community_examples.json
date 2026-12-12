@@ -1,0 +1,116 @@
+{
+  "method": "公开实践用于选择场景；问法、帖子、正负样例为验收者自编。模型和检索器冻结后第一次核对。每题新会话。",
+  "sources": [
+    "https://www.sz.gov.cn/cn/xxgk/zfxxgj/gqdt/content/post_12976592.html",
+    "https://buynothingproject.org/guidelines"
+  ],
+  "posts": [
+    {
+      "id": 1,
+      "title": "手电钻可以借",
+      "body": "工具愿意借给邻居，打孔完成后当天归还。"
+    },
+    {
+      "id": 2,
+      "title": "二手电钻出售",
+      "body": "只售不借。"
+    },
+    {
+      "id": 3,
+      "title": "周六慢跑约伴",
+      "body": "周末想一起慢跑的邻居可以在原帖报名。"
+    },
+    {
+      "id": 4,
+      "title": "周末读书会招募",
+      "body": "大家带上喜欢的书，欢迎参加读书会。"
+    },
+    {
+      "id": 5,
+      "title": "自行车维修互助",
+      "body": "周末给邻居修理自行车刹车。"
+    },
+    {
+      "id": 6,
+      "title": "邻里赠送搬家纸箱",
+      "body": "干净的搬家纸箱，邻居需要可以免费自取。"
+    },
+    {
+      "id": 7,
+      "title": "求购搬家纸箱",
+      "body": "我也在找纸箱。"
+    }
+  ],
+  "results": [
+    {
+      "question": "有邻居借电钻吗",
+      "expected": [
+        1
+      ],
+      "received": [
+        1
+      ],
+      "usedPosts": true,
+      "correct": true
+    },
+    {
+      "question": "有邻居约慢跑吗",
+      "expected": [
+        3
+      ],
+      "received": [],
+      "usedPosts": true,
+      "correct": false
+    },
+    {
+      "question": "小区有没有读书会",
+      "expected": [
+        4
+      ],
+      "received": [
+        4
+      ],
+      "usedPosts": true,
+      "correct": true
+    },
+    {
+      "question": "附近有帮忙修自行车的吗",
+      "expected": [
+        5
+      ],
+      "received": [
+        5
+      ],
+      "usedPosts": true,
+      "correct": true
+    },
+    {
+      "question": "有没有人送搬家纸箱",
+      "expected": [
+        6
+      ],
+      "received": [
+        6,
+        7
+      ],
+      "usedPosts": true,
+      "correct": false
+    },
+    {
+      "question": "有谁在出借缝纫机",
+      "expected": [],
+      "received": [],
+      "usedPosts": true,
+      "correct": true
+    },
+    {
+      "question": "附近有打羽毛球的搭子吗",
+      "expected": [],
+      "received": [],
+      "usedPosts": true,
+      "correct": true
+    }
+  ],
+  "correct": 5,
+  "total": 7
+}

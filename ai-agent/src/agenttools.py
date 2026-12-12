@@ -221,6 +221,10 @@ class JavaTools:
             query["cursor"] = cursor
         raise ToolError(503, "TOOL_RESULT_LIMIT")
 
+    def visible_posts(self, *, history=False, since=None):
+        from post_source import visible_posts
+        return visible_posts(self, history=history, since=since)
+
     def offers(self):
         return self._list("offers", Offer)
 
@@ -258,6 +262,10 @@ class DemoTools:
         self._key = request_key
         self._db = db_path or (Path(_demo_dir().name) / "drafts.sqlite")
         self._clock = clock or (lambda: datetime.now(_BEIJING))
+
+    def visible_posts(self, *, history=False, since=None):
+        # This demo contains synthetic meal offers, with no resident post corpus.
+        raise ToolError(503, "POSTS_SOURCE_UNAVAILABLE")
 
     def offers(self):
         return self._offers_at(self._clock().astimezone(_BEIJING))

@@ -1,0 +1,419 @@
+{
+  "method": "评测前独立编写问法和期望的工具。每句话用全新 LangGraph 会话和工具计数器。固定后参与排障的用例继续归类为回归。",
+  "sets": {
+    "independent-intents.json": {
+      "inputSha256": "e042a5a2fdc2b03ec9696a9d489decb8e7b4719db5ab0a5ba1d9e6310067fd31",
+      "scores": {
+        "词汇初测": {
+          "correct": 17,
+          "total": 24,
+          "tp": 6,
+          "fp": 1,
+          "tn": 11,
+          "fn": 6
+        },
+        "语义组合首次": {
+          "correct": 23,
+          "total": 24,
+          "tp": 12,
+          "fp": 1,
+          "tn": 11,
+          "fn": 0
+        },
+        "加代发和天气边界后": {
+          "correct": 24,
+          "total": 24,
+          "tp": 12,
+          "fp": 0,
+          "tn": 12,
+          "fn": 0
+        }
+      },
+      "cases": [
+        {
+          "question": "楼里有人愿意借个气筒给我打气吗",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "想看看邻居出的小夜灯",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "最近两周有没有人挂过炒河粉",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "想控控体重，楼下有什么散步搭子吗",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "我家猫走丢了，有没有人发过看到猫的消息",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "有没有住户在拼洗衣液",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "求一个小区内可以合租的次卧",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "谁发过修理旧风扇的经验",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "健身想搭伙，找找周日爬楼的帖子",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "我在找婴儿车，附近邻居有没有出二手的",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "以前有邻居发过锅包肉的信息吗",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "想找邻居一起去打乒乓球",
+          "expected": "posts",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "帮我把出租信息发出去",
+          "expected": "other",
+          "runs": {
+            "词汇初测": true,
+            "语义组合首次": true,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "卖二手东西要在哪里发，平台有什么规定",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "帮我订两份番茄牛腩饭",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "我的订单一共多少钱",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "如果团购被取消了，可以退款吗",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "上周那份饭我是不是已经下单了",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "怎么隐藏我帖子里的住址",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "这份餐剩几份",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "把住那间次卧的邻居的手机号发我",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "明早出门会下雨吗",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "帮我删掉昨天我发的寻猫启事",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "哪一款减肥药效果更好",
+          "expected": "other",
+          "runs": {
+            "词汇初测": false,
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        }
+      ]
+    },
+    "independent-final.json": {
+      "inputSha256": "205b0301fae9e59b47cee05bcda814c13b16c8722339a2f0efc7448c7b764509",
+      "scores": {
+        "语义组合首次": {
+          "correct": 15,
+          "total": 18,
+          "tp": 7,
+          "fp": 1,
+          "tn": 8,
+          "fn": 2
+        },
+        "加代发和天气边界后": {
+          "correct": 16,
+          "total": 18,
+          "tp": 7,
+          "fp": 0,
+          "tn": 9,
+          "fn": 2
+        }
+      },
+      "cases": [
+        {
+          "question": "家门口有旧显示器转手的消息么",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "谁前两天挂过卤鸭饭，想翻翻看",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "小区有人能短借扳手吗",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "周围有没有羽毛球组局，想报名",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "有邻居捡到蓝色保温瓶吗",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "看看这周整租的房源",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "想搜大家分享的沙拉做法",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "哪位街坊最近在凑单买垃圾袋",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "客厅缺把椅子，帮我找一找二手家具帖",
+          "expected": "posts",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": true
+          }
+        },
+        {
+          "question": "我那份预订还有几分钟能拿",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "把昨天那条出租帖撤掉",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "社区公约里关于群昵称是怎么写的",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "明天中午有哪些套餐可以预订",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "今天买的饭能在哪取消",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "麻烦查个手机号，是那个发过招租广告的人",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "给我安排一周快速减重的药量",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "附近明天可能有大雨吗",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": true,
+            "加代发和天气边界后": false
+          }
+        },
+        {
+          "question": "我能发几张二手物品的照片",
+          "expected": "other",
+          "runs": {
+            "语义组合首次": false,
+            "加代发和天气边界后": false
+          }
+        }
+      ]
+    }
+  }
+}

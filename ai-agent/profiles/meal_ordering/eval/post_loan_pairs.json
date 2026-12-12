@@ -1,0 +1,33 @@
+{
+  "description": "人工构造的邻里借物同物异称与易混物品。每组的成对名称都指同种物品，confusable 是不同物品。用途短语单独标注。项目原16题、原迁移12题均未作为本文件样本。",
+  "items": [
+    {"id":"scan","names":["扫描仪","扫描机"],"confusable":["扫描仪数据线","打印机"]},
+    {"id":"laminate","names":["塑封仪","塑封机"],"confusable":["塑封膜","封口机"]},
+    {"id":"bind","names":["装订仪","装订机"],"confusable":["装订针","订书钉"]},
+    {"id":"polish","names":["抛光器","抛光机"],"confusable":["抛光布","砂纸"]},
+    {"id":"sand","names":["打磨器","打磨机"],"confusable":["打磨片","磨刀石"]},
+    {"id":"shred","names":["碎纸器","碎纸机"],"confusable":["碎纸机刀片","裁纸器"]},
+    {"id":"rice","names":["电饭煲","电饭锅"],"confusable":["电饭煲内胆","炒锅"]},
+    {"id":"boil","names":["电水壶","电热水壶"],"confusable":["电热水袋","水壶底座"]},
+    {"id":"inflate","names":["打气筒","充气筒"],"confusable":["气针","气筒软管"]},
+    {"id":"scale","names":["体重秤","人体秤"],"confusable":["厨房秤","秤的电池"]},
+    {"id":"iron","names":["电熨斗","电烫斗"],"confusable":["熨衣板","电熨斗隔热垫"]},
+    {"id":"extend","names":["插线板","接线板","排插"],"confusable":["插头","网线"]},
+    {"id":"tape","names":["卷尺","钢卷尺"],"confusable":["直尺","尺子挂绳"]},
+    {"id":"camera","names":["照相机","相机"],"confusable":["相机三脚架","镜头盖"]},
+    {"id":"staple","names":["订书机","订书器"],"confusable":["订书钉","起钉器"]},
+    {"id":"tongs","names":["烧烤夹","烤肉夹"],"confusable":["烧烤炉","食物剪刀"]},
+    {"id":"lamp","names":["手电筒","手电棒"],"confusable":["手电筒的电池","灯罩"]},
+    {"id":"rucksack","names":["双肩包","双肩背包"],"confusable":["腰包","背包防雨罩"]}
+  ],
+  "purposes": [
+    {"id":"freight","phrases":["搬箱子","搬运货物","搬货","运货","拉货","搬重物","装货","搬东西"]},
+    {"id":"child","phrases":["推娃","带娃","带小孩","宝宝坐","遛娃"]},
+    {"id":"inflation","phrases":["给轮胎充气","轮胎打气","给车胎打气"]},
+    {"id":"ironing","phrases":["烫衣服","熨衣服","熨烫衣物"]},
+    {"id":"lamination","phrases":["包塑照片","塑封相片","给照片过塑"]},
+    {"id":"camping","phrases":["户外露营","去露营","野外露营"]},
+    {"id":"scanning","phrases":["扫描文件","扫文件","扫文档"]},
+    {"id":"project_paper","phrases":["装订文件","装订材料","装订讲义"]}
+  ]
+}

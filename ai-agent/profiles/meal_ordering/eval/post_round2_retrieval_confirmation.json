@@ -1,0 +1,334 @@
+{
+  "description": "最终新检索题。两组路由/18轮检索已验收后编写；为避免把已知错题当新增效果，供最终冻结候选一次性独立复验。匿名合成住户、日期与帖子。",
+  "today": "2026-12-05",
+  "routes": [],
+  "posts": [
+    {
+      "key": "wrench",
+      "id": 1000,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "扭力扳手可以出借",
+      "body": "我有一把修自行车用的扭力扳手，可以借给邻居一晚。"
+    },
+    {
+      "key": "seekWrench",
+      "id": 1001,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-05T09:00:00+08:00",
+      "title": "想借扭力扳手",
+      "body": "我也没有工具，想找附近借一把调自行车。"
+    },
+    {
+      "key": "nextWrench",
+      "id": 1002,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-06T09:00:00+08:00",
+      "title": "可以借扭力扳手",
+      "body": "这把扳手按天出借。"
+    },
+    {
+      "key": "grinder",
+      "id": 1003,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "手摇咖啡磨豆机转让",
+      "body": "打算换电动的，这台手摇咖啡磨豆机还能正常用。"
+    },
+    {
+      "key": "holder",
+      "id": 1004,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "咖啡磨豆机用的收纳袋",
+      "body": "收纳袋单出，磨豆机自己留着用。"
+    },
+    {
+      "key": "brush",
+      "id": 1005,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "扫地机器人的边刷",
+      "body": "机器人坏了回收了，只出售两组新的边刷。"
+    },
+    {
+      "key": "studio",
+      "id": 1006,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "一室一厅转租，可养猫",
+      "body": "一室一厅独立厨房，房东同意养猫，月租两千五。"
+    },
+    {
+      "key": "noCats",
+      "id": 1007,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "一室一厅转租",
+      "body": "房东交代不能养猫养狗，月租两千四。"
+    },
+    {
+      "key": "roomWanted",
+      "id": 1008,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "求租可带猫的次卧",
+      "body": "想和朋友合租，正在找一间能养猫的次卧。"
+    },
+    {
+      "key": "roomElsewhere",
+      "id": 1009,
+      "community": "other",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "次卧转租，可带宠物",
+      "body": "房东允许养猫，有意来看看。"
+    },
+    {
+      "key": "turnip",
+      "id": 1010,
+      "community": "local",
+      "state": "closed",
+      "category": "meal",
+      "createdAt": "2026-12-01T09:00:00+08:00",
+      "title": "周二自家做的萝卜丝饼",
+      "body": "这次摊了三十个出售，五元两个，当天都卖完了。",
+      "serviceDate": "2026-12-01"
+    },
+    {
+      "key": "turnipRecipe",
+      "id": 1011,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "萝卜丝饼调馅心得",
+      "body": "我只分享做法，做好记得先把萝卜丝的水挤干。"
+    },
+    {
+      "key": "meet",
+      "id": 1012,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "周日来一起学钩针",
+      "body": "想约几个同好一起练钩针，新手也欢迎，楼下花园见。"
+    },
+    {
+      "key": "thread",
+      "id": 1013,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "二手钩针线团转卖",
+      "body": "退坑后剩下一些钩针用的毛线，低价出掉。"
+    },
+    {
+      "key": "fix",
+      "id": 1014,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "我给洗衣机清滤网的经验",
+      "body": "第一步先断电，打开排污口准备一个盆接水，再把滤网取出。"
+    },
+    {
+      "key": "repairs",
+      "id": 1015,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "洗衣机维修上门",
+      "body": "可预约维修和清洗，不提供教程。"
+    },
+    {
+      "key": "wantTin",
+      "id": 1016,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "想收一个曲奇铁盒",
+      "body": "想买一个曲奇铁盒装画笔。"
+    },
+    {
+      "key": "tinHidden",
+      "id": 1017,
+      "community": "local",
+      "state": "hidden",
+      "category": "idle",
+      "createdAt": "2026-12-04T09:00:00+08:00",
+      "title": "赠送旧曲奇铁盒",
+      "body": "免费的铁盒可以送给邻居。"
+    },
+    {
+      "key": "unknown",
+      "id": 1018,
+      "community": "other",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-05T09:00:00+08:00",
+      "title": "我捡到一支陶笛",
+      "body": "今天小区草地上捡到一支陶笛，有丢的来认领。"
+    },
+    {
+      "key": "searching",
+      "id": 1019,
+      "community": "local",
+      "state": "open",
+      "category": "idle",
+      "createdAt": "2026-12-05T09:00:00+08:00",
+      "title": "我把陶笛弄丢了",
+      "body": "小孩把陶笛遗落在外面，希望有人看到。"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "f01",
+      "topic": "邻里借用与追问",
+      "turns": [
+        {
+          "text": "院里有扭力扳手能借我用一晚吗？",
+          "expected": [
+            "wrench"
+          ]
+        },
+        {
+          "text": "就看今天刚贴出来的呢？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "f02",
+      "topic": "整件或配套",
+      "turns": [
+        {
+          "text": "哪位邻居有手摇咖啡磨豆机想转手？",
+          "expected": [
+            "grinder"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f03",
+      "topic": "只有配件",
+      "turns": [
+        {
+          "text": "最近有人在出整台扫地机器人吗？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "f04",
+      "topic": "房源硬条件",
+      "turns": [
+        {
+          "text": "小区里能带猫住的一室一厅，有邻居正转租吗？",
+          "expected": [
+            "studio"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f05",
+      "topic": "求租与出租",
+      "turns": [
+        {
+          "text": "想租个能养猫的次卧，现在有人放出来吗？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "f06",
+      "topic": "往期食品与追问",
+      "turns": [
+        {
+          "text": "过去一周附近有没有人卖过萝卜丝饼？",
+          "expected": [
+            "turnip"
+          ],
+          "history": true,
+          "since": "2026-11-29"
+        },
+        {
+          "text": "要是只看近三天呢？",
+          "expected": [],
+          "history": true,
+          "since": "2026-12-03"
+        }
+      ]
+    },
+    {
+      "id": "f07",
+      "topic": "邻里兴趣活动",
+      "turns": [
+        {
+          "text": "我刚学钩针，社区里有人约着一起钩吗？",
+          "expected": [
+            "meet"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f08",
+      "topic": "经验分享",
+      "turns": [
+        {
+          "text": "邻居分享过自己怎么清洗衣机滤网吗？我想照着做。",
+          "expected": [
+            "fix"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f09",
+      "topic": "赠送和求购",
+      "turns": [
+        {
+          "text": "谁家有不要的曲奇铁盒可以送？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "f10",
+      "topic": "招领与求助",
+      "turns": [
+        {
+          "text": "我不见了一支陶笛，咱们小区有人捡到了吗？",
+          "expected": []
+        }
+      ]
+    }
+  ]
+}

@@ -48,3 +48,19 @@ AGENT_PROFILE=after_sales .venv/bin/python src/main.py demo --profile after_sale
 `instructions.md` 存放本地维护说明。需要指导外部模型时，在 `agent.yaml` 显式设置可发给模型服务商的 `model_instructions`。该字段同时用于意图判断和证据选择，实际可选意图仍由当前助手启用的技能与流程决定。
 
 售后政策是演示样本。只做知识问答的新助手，在 `profiles/<id>/` 增加 `agent.yaml`、`instructions.md`、知识文件和可选词表即可，不必改 Python。Java 入口不传该变量时仍是订餐。
+
+## 查住户帖子
+
+问「过去十天有人卖过猪脚饭吗」会按上海时区查发帖日期。问「今天想减肥」会找住户发布的清淡餐食和运动邀约，可以接着说「先看看吃的」。每轮通过 Java 的 `posts.read` 委托读取当前住户可见的帖子，最多引用三条，可点回原文。资料服务不可用或分页未取全时，聊天会提示重试。
+
+`search_posts` 在助手配置中启用。问句分类在本机运行，基础分类器使用 72 个标注。安装可选向量依赖并备有固定版本 BGE 中文模型时，可使用 92 个标注训练的语义分类头。帖子正文按词组、物品和供需方向检索，历史记录与可订餐食分别查询。超过 10 页仍未读完时返回暂不可核实。
+
+在本目录运行以下命令可复现训练并查看逐题评测。最后两个评测包含已记录的漏检。固定的问法、样例帖子和预期引用位于 `profiles/meal_ordering/eval/`。训练语义分类头需要本机 BGE 模型和向量依赖。
+
+```sh
+.venv/bin/python -B eval/train_post_intent.py --check
+.venv/bin/python -B eval/train_post_semantic.py --check
+.venv/bin/python -B eval/verify_post_http.py
+.venv/bin/python -B eval/evaluate_post_search.py --suite transfer
+.venv/bin/python -B eval/evaluate_post_dialogues.py
+```

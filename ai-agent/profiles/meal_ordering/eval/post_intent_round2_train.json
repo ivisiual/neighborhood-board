@@ -1,0 +1,461 @@
+{
+  "purpose": "住户问法与来源对照，由开发人员为第二轮编写。每对含一条查社区发布内容的请求和一条其他意图。未使用真实住户聊天和独立验收句。",
+  "examples": [
+    {
+      "text": "找整套出租的两居，近期有新挂出来的吗",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-1"
+    },
+    {
+      "text": "我该怎么把自己的两居挂上去出租",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-1"
+    },
+    {
+      "text": "南门附近有没有放租的一房，想整套住",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-2"
+    },
+    {
+      "text": "发布一房出租要交审核费吗",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-2"
+    },
+    {
+      "text": "求一间可以短住两个月的次卧",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-3"
+    },
+    {
+      "text": "我想把求短租的消息置顶",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-3"
+    },
+    {
+      "text": "有业主直租或者转租的公寓吗",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-4"
+    },
+    {
+      "text": "帮我把直租公寓的信息撤下来",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-4"
+    },
+    {
+      "text": "新出的独立单间在哪些原帖里",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-5"
+    },
+    {
+      "text": "在哪里修改我挂出的单间图片",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-5"
+    },
+    {
+      "text": "看看这几天哪些房子在找合租伙伴",
+      "label": "posts",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-6"
+    },
+    {
+      "text": "合租房信息为啥没通过审核",
+      "label": "other",
+      "scenario": "房源和租住",
+      "pair": "房源和租住-6"
+    },
+    {
+      "text": "街坊们有没有晒过蒸鱼的做法",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-1"
+    },
+    {
+      "text": "你教我蒸鱼需要放多少盐",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-1"
+    },
+    {
+      "text": "找找楼里交流过的烤红薯经验",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-2"
+    },
+    {
+      "text": "你能介绍一下烤箱的工作原理吗",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-2"
+    },
+    {
+      "text": "有没有人发过素馅包子的配方，想抄一份",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-3"
+    },
+    {
+      "text": "能给我编一个素馅包子的配方吗",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-3"
+    },
+    {
+      "text": "翻一下住户分享的阳台种菜心得",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-4"
+    },
+    {
+      "text": "写一份阳台种菜指南给我",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-4"
+    },
+    {
+      "text": "住户之间有人讨论过豆浆怎么打更细吗",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-5"
+    },
+    {
+      "text": "豆浆机如何清洗，你会吗",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-5"
+    },
+    {
+      "text": "求社区里人写的露营打包清单",
+      "label": "posts",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-6"
+    },
+    {
+      "text": "替我写个周末露营打包清单",
+      "label": "other",
+      "scenario": "经验与做法",
+      "pair": "经验与做法-6"
+    },
+    {
+      "text": "哪位家里有不再用的折叠床",
+      "label": "posts",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-1"
+    },
+    {
+      "text": "帮我发布一张折叠床的出售信息",
+      "label": "other",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-1"
+    },
+    {
+      "text": "附近能借婴儿秤用一个下午么",
+      "label": "posts",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-2"
+    },
+    {
+      "text": "借东西的人家里具体住哪一户",
+      "label": "other",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-2"
+    },
+    {
+      "text": "找个肯把露营灯借我两天的",
+      "label": "posts",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-3"
+    },
+    {
+      "text": "可不可以在借灯的帖子里放电话",
+      "label": "other",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-3"
+    },
+    {
+      "text": "有没有街坊愿意转让旧键盘",
+      "label": "posts",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-4"
+    },
+    {
+      "text": "帮我把这条旧键盘转让消息删了",
+      "label": "other",
+      "scenario": "闲置借用",
+      "pair": "闲置借用-4"
+    },
+    {
+      "text": "停车棚掉了一顶头盔，最近有招领的吗",
+      "label": "posts",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-1"
+    },
+    {
+      "text": "我知道拾到头盔的人是谁，能查他地址吗",
+      "label": "other",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-1"
+    },
+    {
+      "text": "昨天有没有人说捡到一串念珠",
+      "label": "posts",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-2"
+    },
+    {
+      "text": "在拾物招领里能不能留对方姓名",
+      "label": "other",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-2"
+    },
+    {
+      "text": "楼里哪位能帮着上门修一下纱窗",
+      "label": "posts",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-3"
+    },
+    {
+      "text": "我要怎么编辑我的修窗广告",
+      "label": "other",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-3"
+    },
+    {
+      "text": "求看看邻居推荐过的修鞋铺",
+      "label": "posts",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-4"
+    },
+    {
+      "text": "物业对维修服务入场有规定吗",
+      "label": "other",
+      "scenario": "失物与互助",
+      "pair": "失物与互助-4"
+    },
+    {
+      "text": "哪里有饭后遛弯的邻居招伴",
+      "label": "posts",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-1"
+    },
+    {
+      "text": "我发起的运动邀约在哪里取消",
+      "label": "other",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-1"
+    },
+    {
+      "text": "周日想凑一桌下棋，有人组局没",
+      "label": "posts",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-2"
+    },
+    {
+      "text": "替我发一条周日约棋的信息",
+      "label": "other",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-2"
+    },
+    {
+      "text": "有没有园艺爱好者约着换花苗",
+      "label": "posts",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-3"
+    },
+    {
+      "text": "加入小区怎么提交业主审核",
+      "label": "other",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-3"
+    },
+    {
+      "text": "有组织带娃看昆虫的活动吗",
+      "label": "posts",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-4"
+    },
+    {
+      "text": "你给我写个儿童看昆虫的活动方案",
+      "label": "other",
+      "scenario": "活动与结伴",
+      "pair": "活动与结伴-4"
+    },
+    {
+      "text": "上半月有没有谁家做过芋头扣肉饭",
+      "label": "posts",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-1"
+    },
+    {
+      "text": "今晚还有没有可以订的扣肉饭",
+      "label": "other",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-1"
+    },
+    {
+      "text": "翻翻之前有人发过的酸菜鱼供餐",
+      "label": "posts",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-2"
+    },
+    {
+      "text": "我要定两份今天的酸菜鱼",
+      "label": "other",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-2"
+    },
+    {
+      "text": "有没有人摆过摊卖青团，想看当时的信息",
+      "label": "posts",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-3"
+    },
+    {
+      "text": "青团最近的售价是多少钱一份，菜单有吗",
+      "label": "other",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-3"
+    },
+    {
+      "text": "这几天街坊做过什么汤粉拿出来卖",
+      "label": "posts",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-4"
+    },
+    {
+      "text": "这个套餐限量的话我还能加几份",
+      "label": "other",
+      "scenario": "邻里供餐和菜单",
+      "pair": "邻里供餐和菜单-4"
+    },
+    {
+      "text": "有没有人凑单买猫砂，还缺一家",
+      "label": "posts",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-1"
+    },
+    {
+      "text": "帮我把猫砂拼单说明发到楼栋群",
+      "label": "other",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-1"
+    },
+    {
+      "text": "能找找附近拼牛油果的团不",
+      "label": "posts",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-2"
+    },
+    {
+      "text": "我报名的拼团在哪看订单状态",
+      "label": "other",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-2"
+    },
+    {
+      "text": "谁张罗过一起买包装气泡膜",
+      "label": "posts",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-3"
+    },
+    {
+      "text": "想改我发的拼单数量，入口在哪",
+      "label": "other",
+      "scenario": "物品拼单",
+      "pair": "物品拼单-3"
+    },
+    {
+      "text": "有人在群里贴过暴雨之后路面情况吗",
+      "label": "posts",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-1"
+    },
+    {
+      "text": "周日有没有雨，出门用带伞吗",
+      "label": "other",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-1"
+    },
+    {
+      "text": "查查住户提过的附近自习室",
+      "label": "posts",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-2"
+    },
+    {
+      "text": "社区公告是谁批准发布的",
+      "label": "other",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-2"
+    },
+    {
+      "text": "之前有人分享过进小区搬家具的经历吗",
+      "label": "posts",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-3"
+    },
+    {
+      "text": "搬运进小区需要办理什么手续",
+      "label": "other",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-3"
+    },
+    {
+      "text": "有没有邻居留言推荐过能补拉链的店",
+      "label": "posts",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-4"
+    },
+    {
+      "text": "怎么才能联系本小区管理员",
+      "label": "other",
+      "scenario": "社区信息与规则",
+      "pair": "社区信息与规则-4"
+    },
+    {
+      "text": "工作日去高铁站有没有邻居在招顺风车乘客",
+      "label": "posts",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-1"
+    },
+    {
+      "text": "帮我查明早去广州的高铁时刻",
+      "label": "other",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-1"
+    },
+    {
+      "text": "想找下周可以顺路接狗去洗澡的同小区邻居",
+      "label": "posts",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-2"
+    },
+    {
+      "text": "怎么查询别人的出行记录",
+      "label": "other",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-2"
+    },
+    {
+      "text": "楼里有人愿意周末帮忙浇花吗",
+      "label": "posts",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-3"
+    },
+    {
+      "text": "帮我把找人浇花的消息贴到社区",
+      "label": "other",
+      "scenario": "邻里顺路和看护",
+      "pair": "邻里顺路和看护-3"
+    }
+  ]
+}

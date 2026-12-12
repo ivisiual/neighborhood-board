@@ -97,7 +97,12 @@ def check_suite(internal, public, tmp):
         body = media["example"]
         now = datetime.now(ZoneInfo("Asia/Shanghai"))
         dates = {"serviceDate": now.date().isoformat(), "cutoffAt": (now + timedelta(hours=2)).isoformat()}
-        if method == "post":
+        if path == "/internal/tools/posts":
+            require(req.url.params["mode"] == "current", "expected current resident posts")
+            body = {**body, "items": [{**body["items"][0], "title": "闲置塑料杯可转让",
+                                      "body": "有一套闲置塑料杯，邻居可来取。", "category": "idle",
+                                      "state": "open", "createdAt": now.isoformat()}], "nextCursor": None}
+        elif method == "post":
             supplied = json.loads(req.content)
             internal.validator(path, method, None).validate(supplied)
             require(bool(req.headers["Idempotency-Key"]), "draft has no idempotency key")
@@ -139,6 +144,9 @@ def check_suite(internal, public, tmp):
         internal.validator(KNOWLEDGE, "put", None).validate(document)
         receipt(client.put(kb_path, json=document, headers=index_auth), "put", "ready")
         turn("sources", "faq_answered", text="订单怎么取消")
+        posts = turn("text", text="有没有人有闲置塑料杯")
+        require(len(posts.get("postReferences", [])) == 1 and posts["postReferences"][0]["title"] == "闲置塑料杯可转让",
+                "post reference was not preserved")
         turn("offers", text="可订什么餐食")
         turn("clarify", text="帮我订番茄牛腩饭")
         draft = turn("draft", text="晚餐两份")["draft"]
@@ -157,7 +165,7 @@ def check_suite(internal, public, tmp):
             require(rejected.status_code == status, f"expected HTTP {status}, got {rejected.text}")
             internal.validator(TURN, "post", status).validate(rejected.json())
             public.validator(CHAT, "post", status).validate(rejected.json())
-        require(len(kinds) == 7 and len(java_calls) == 3, "missing reply or business tool")
+        require(len(kinds) == 7 and len(java_calls) == 4, "missing reply or business tool")
     return {"internal_http_reply_kinds": sorted(kinds), "java_tool_contracts": len(java_calls),
             "public_projections": len(kinds), "internal_only_events": sorted(events),
             "knowledge_receipts": ["ready", "withdrawn"], "error_statuses": [status for status, _ in invalid_cases]}

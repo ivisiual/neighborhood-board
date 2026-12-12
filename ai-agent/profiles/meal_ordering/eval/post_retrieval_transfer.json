@@ -1,0 +1,264 @@
+{
+  "description": "开发原16题完成后，先冻结新帖子与预期引用，再实跑当前版本。人工构造、未用于分类器训练。",
+  "today": "2026-12-05",
+  "posts": [
+    {
+      "postId": "mat",
+      "category": "idle",
+      "title": "露营防潮垫闲置转让",
+      "body": "用过两次，愿意转给小区里需要的人。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "pouch",
+      "category": "idle",
+      "title": "送防潮垫收纳袋，袋子一个",
+      "body": "垫子在用。只送袋子。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "wantmat",
+      "category": "idle",
+      "title": "求购露营防潮垫",
+      "body": "想收质量好一点的。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "projector",
+      "category": "idle",
+      "title": "家用投影机可以外借",
+      "body": "周六周日不用。有需要可以借两天，使用结束归还。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "screen",
+      "category": "idle",
+      "title": "幕布转让",
+      "body": "原先家用投影仪配的，机器自己留着。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "balcony",
+      "category": "idle",
+      "title": "朝南主卧转租，带独立阳台",
+      "body": "因搬家转租一个房间，房东不接受养猫。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "cats",
+      "category": "idle",
+      "title": "工作调动转租开间，可养猫",
+      "body": "房东接受养猫，没有阳台。可先约看房。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "want-balcony",
+      "category": "idle",
+      "title": "求租带阳台的房子",
+      "body": "接受合租，想自己养花。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "tail",
+      "category": "meal",
+      "title": "萝卜炖牛尾饭",
+      "body": "家里供餐，有需要提前订；现已截单。",
+      "state": "closed",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "cook",
+      "category": "idle",
+      "title": "萝卜炖牛尾食谱",
+      "body": "只分享做法，不卖。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "want-tail",
+      "category": "idle",
+      "title": "求购萝卜炖牛尾",
+      "body": "附近有人会做吗？",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "frisbee",
+      "category": "idle",
+      "title": "公园草坪飞盘局还差两位",
+      "body": "周末一起来玩，欢迎新手。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "disc",
+      "category": "idle",
+      "title": "转让飞盘两个",
+      "body": "闲置器材自取。不组织活动。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "cart",
+      "category": "idle",
+      "title": "折叠平板手推车短借",
+      "body": "搬运货物用，可借出一天。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "pram",
+      "category": "idle",
+      "title": "二手婴儿推车",
+      "body": "宝宝用的，只卖不借。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "oat",
+      "category": "sams",
+      "title": "燕麦奶团购等两位邻居",
+      "body": "六盒起拼，一起买。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "milk",
+      "category": "sams",
+      "title": "纯牛奶凑单",
+      "body": "家庭装只剩两个位置。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "soda",
+      "category": "sams",
+      "title": "气泡水拼单",
+      "body": "青柠味瓶装。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "kettle",
+      "category": "idle",
+      "title": "台式热水机闲置",
+      "body": "九成新。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "bottle",
+      "category": "idle",
+      "title": "捡到红色保温瓶",
+      "body": "杯盖也是红色的，可留言核对。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "umbrella",
+      "category": "idle",
+      "title": "捡到蓝色雨伞",
+      "body": "失主请描述伞柄。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "garage",
+      "category": "idle",
+      "title": "地下一层车位出租",
+      "body": "只作停车用。",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    },
+    {
+      "postId": "bread",
+      "category": "meal",
+      "title": "芋泥面包供餐",
+      "body": "这批已经结束。",
+      "state": "closed",
+      "createdAt": "2026-11-20T11:00:00+08:00"
+    },
+    {
+      "postId": "wantbread",
+      "category": "idle",
+      "title": "求购芋泥面包",
+      "body": "附近想买，有人烤吗？",
+      "state": "open",
+      "createdAt": "2026-12-04T11:00:00+08:00"
+    }
+  ],
+  "cases": [
+    {
+      "question": "有邻居转让闲置的防潮垫吗",
+      "relevant": [
+        "mat"
+      ]
+    },
+    {
+      "question": "周末有谁能借我一台投影仪",
+      "relevant": [
+        "projector"
+      ]
+    },
+    {
+      "question": "最近有带阳台的房子转租吗",
+      "relevant": [
+        "balcony"
+      ]
+    },
+    {
+      "question": "最近有哪家在找租客，房子要能养猫",
+      "relevant": [
+        "cats"
+      ]
+    },
+    {
+      "question": "过去一周谁做过萝卜炖牛尾卖",
+      "relevant": [
+        "tail"
+      ]
+    },
+    {
+      "question": "公园有人组队打飞盘吗",
+      "relevant": [
+        "frisbee"
+      ]
+    },
+    {
+      "question": "想借一辆小推车拉货，附近有吗",
+      "relevant": [
+        "cart"
+      ]
+    },
+    {
+      "question": "最近有人凑单买燕麦奶吗",
+      "relevant": [
+        "oat"
+      ]
+    },
+    {
+      "question": "有没有闲置气泡水机",
+      "relevant": []
+    },
+    {
+      "question": "有人捡到蓝色保温瓶吗",
+      "relevant": []
+    },
+    {
+      "question": "有人出租地下室当仓库吗",
+      "relevant": []
+    },
+    {
+      "question": "过去五天有没有卖过芋泥面包",
+      "relevant": []
+    }
+  ]
+}

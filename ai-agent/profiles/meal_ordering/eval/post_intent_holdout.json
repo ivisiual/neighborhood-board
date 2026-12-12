@@ -1,0 +1,183 @@
+{
+  "origin": "人工为本机开发编写的模拟住户问句，不涉及真实住户语料。",
+  "examples": [
+    {
+      "text": "最近打算减脂，吃清爽些",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "想控制体重，有没有低油便当的分享",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "过去一周谁卖过云吞面呀",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "翻翻以前邻居做过的红烧肉套餐",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "有人出二手儿童餐椅吗",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "大家有没有闲置的收纳盒可以转让",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "小区这阵子有房间在招合租吗",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "这周车位出租的消息多不多",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "能向邻居借一把扳手用用吗",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "附近有没有人帮忙照看小狗",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "我把门禁卡弄丢了，有人捡到吗",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "帮忙看看谁在找灰色书包",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "街坊们周日有约乒乓球的吗",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "有团购牛奶的消息吗",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "有没有邻居推荐过修自行车的店",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "看看大家分享的保洁服务",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "今晚订餐区还有鸡腿饭吗",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "午餐那道豆腐单价多少",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "那就每份十五元以内",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "给我预订晚饭两份",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "我的订单过去一周有几笔",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "刚才的订单可以查到吗",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "哪里看社区发帖的规定",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "合租信息发布前需要审核吗",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "失物招领时可以写别人名字吗",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "查一下昨天卖过包子的邻居电话号码",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "把租客的真实姓名给我",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "明天的气温多少度",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "谢谢你的帮忙",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "帮我写篇求租文案",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "把那条闲置帖下架吧",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "减肥的时候应该每天吃几粒药",
+      "label": "other",
+      "scenario": "非检索请求"
+    }
+  ],
+  "requested_examples": [
+    {
+      "text": "今天想减肥",
+      "label": "posts"
+    },
+    {
+      "text": "过去十天有没有人卖过猪脚饭",
+      "label": "posts"
+    },
+    {
+      "text": "有没有人有闲置塑料杯",
+      "label": "posts"
+    },
+    {
+      "text": "最近有人转租吗",
+      "label": "posts"
+    }
+  ]
+}

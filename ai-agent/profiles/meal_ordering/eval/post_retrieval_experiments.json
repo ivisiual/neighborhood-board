@@ -1,0 +1,494 @@
+{
+  "purpose": "额外的人工合成迁移集，在初次核对后转为可复跑的回归，分数不代表真实住户的准确率。原始16题属于另一套检索回归。与模型意图路由训练分开。",
+  "freeze": "新24篇帖子和12条问题的答案先写入，随后计算 SHA-256，再用运行中的代码首次读取。",
+  "firstRun": {
+    "fixtureSha256": "5084bccb51e9627382ed3ed162bcf54e56535f536ab4d1e473d95a22da231aae",
+    "runtimeSha256": "faf176a4632461ccc20659ad8cc6e213c286e64b437a888fe4e12b73513f0389",
+    "metrics": {
+      "top1OnAnswerable": [
+        2,
+        8
+      ],
+      "correctlyEmpty": [
+        3,
+        4
+      ],
+      "correctReferencesAt3": [
+        2,
+        4
+      ],
+      "exactReferenceSet": [
+        4,
+        12
+      ],
+      "failures": [
+        {
+          "question": "有邻居转让闲置的防潮垫吗",
+          "expected": [
+            "mat"
+          ],
+          "actual": [
+            "mat",
+            "pouch"
+          ]
+        },
+        {
+          "question": "周末有谁能借我一台投影仪",
+          "expected": [
+            "projector"
+          ],
+          "actual": []
+        },
+        {
+          "question": "最近有带阳台的房子转租吗",
+          "expected": [
+            "balcony"
+          ],
+          "actual": []
+        },
+        {
+          "question": "最近有哪家在找租客，房子要能养猫",
+          "expected": [
+            "cats"
+          ],
+          "actual": []
+        },
+        {
+          "question": "公园有人组队打飞盘吗",
+          "expected": [
+            "frisbee"
+          ],
+          "actual": []
+        },
+        {
+          "question": "想借一辆小推车拉货，附近有吗",
+          "expected": [
+            "cart"
+          ],
+          "actual": []
+        },
+        {
+          "question": "最近有人凑单买燕麦奶吗",
+          "expected": [
+            "oat"
+          ],
+          "actual": []
+        },
+        {
+          "question": "有人捡到蓝色保温瓶吗",
+          "expected": [],
+          "actual": [
+            "bottle"
+          ]
+        }
+      ]
+    },
+    "individual": [
+      {
+        "question": "有邻居转让闲置的防潮垫吗",
+        "wanted": [
+          "mat"
+        ],
+        "found": [
+          "mat",
+          "pouch"
+        ]
+      },
+      {
+        "question": "周末有谁能借我一台投影仪",
+        "wanted": [
+          "projector"
+        ],
+        "found": []
+      },
+      {
+        "question": "最近有带阳台的房子转租吗",
+        "wanted": [
+          "balcony"
+        ],
+        "found": []
+      },
+      {
+        "question": "最近有哪家在找租客，房子要能养猫",
+        "wanted": [
+          "cats"
+        ],
+        "found": []
+      },
+      {
+        "question": "过去一周谁做过萝卜炖牛尾卖",
+        "wanted": [
+          "tail"
+        ],
+        "found": [
+          "tail"
+        ]
+      },
+      {
+        "question": "公园有人组队打飞盘吗",
+        "wanted": [
+          "frisbee"
+        ],
+        "found": []
+      },
+      {
+        "question": "想借一辆小推车拉货，附近有吗",
+        "wanted": [
+          "cart"
+        ],
+        "found": []
+      },
+      {
+        "question": "最近有人凑单买燕麦奶吗",
+        "wanted": [
+          "oat"
+        ],
+        "found": []
+      },
+      {
+        "question": "有没有闲置气泡水机",
+        "wanted": [],
+        "found": []
+      },
+      {
+        "question": "有人捡到蓝色保温瓶吗",
+        "wanted": [],
+        "found": [
+          "bottle"
+        ]
+      },
+      {
+        "question": "有人出租地下室当仓库吗",
+        "wanted": [],
+        "found": []
+      },
+      {
+        "question": "过去五天有没有卖过芋泥面包",
+        "wanted": [],
+        "found": []
+      }
+    ]
+  },
+  "candidateTraining": {
+    "features": [
+      "冻结的本地中文BGE问句对标题相似度",
+      "问句对标题加正文相似度",
+      "标题字符二元组覆盖",
+      "标题加正文字符二元组覆盖"
+    ],
+    "samples": "另写14个问题，各配1正1负，共28对；物品和句子与新题分别构造。",
+    "validation": "按训练问题分组留一；阈值在无错误引用的训练折叠上选取。",
+    "result": {
+      "trainingPairs": 28,
+      "positive": 14,
+      "threshold": 0.725,
+      "leaveOneTopicOut": {
+        "tp": 1,
+        "fp": 0
+      },
+      "original": {
+        "top1OnAnswerable": [
+          1,
+          10
+        ],
+        "correctlyEmpty": [
+          6,
+          6
+        ],
+        "correctReferencesAt3": [
+          1,
+          1
+        ],
+        "exactReferenceSet": [
+          7,
+          16
+        ],
+        "failures": [
+          {
+            "question": "今天想减肥",
+            "expected": [
+              "greens",
+              "jog"
+            ],
+            "actual": []
+          },
+          {
+            "question": "过去十天有没有人卖过猪脚饭",
+            "expected": [
+              "braise"
+            ],
+            "actual": []
+          },
+          {
+            "question": "有没有人有闲置塑料杯",
+            "expected": [
+              "cups"
+            ],
+            "actual": []
+          },
+          {
+            "question": "最近有人转租吗",
+            "expected": [
+              "rent"
+            ],
+            "actual": []
+          },
+          {
+            "question": "最近有人转租车位吗",
+            "expected": [
+              "parking"
+            ],
+            "actual": []
+          },
+          {
+            "question": "我门卡丢了，有邻居捡到过吗",
+            "expected": [
+              "found"
+            ],
+            "actual": []
+          },
+          {
+            "question": "有帮忙修单车的邻居吗",
+            "expected": [
+              "bike"
+            ],
+            "actual": []
+          },
+          {
+            "question": "蓝莓还有人在组团买吗",
+            "expected": [
+              "fruit"
+            ],
+            "actual": []
+          },
+          {
+            "question": "这几天有人在找房吗",
+            "expected": [
+              "want-room"
+            ],
+            "actual": []
+          }
+        ]
+      },
+      "transfer": {
+        "top1OnAnswerable": [
+          0,
+          8
+        ],
+        "correctlyEmpty": [
+          3,
+          4
+        ],
+        "correctReferencesAt3": [
+          0,
+          1
+        ],
+        "exactReferenceSet": [
+          3,
+          12
+        ],
+        "failures": [
+          {
+            "question": "有邻居转让闲置的防潮垫吗",
+            "expected": [
+              "mat"
+            ],
+            "actual": []
+          },
+          {
+            "question": "周末有谁能借我一台投影仪",
+            "expected": [
+              "projector"
+            ],
+            "actual": []
+          },
+          {
+            "question": "最近有带阳台的房子转租吗",
+            "expected": [
+              "balcony"
+            ],
+            "actual": []
+          },
+          {
+            "question": "最近有哪家在找租客，房子要能养猫",
+            "expected": [
+              "cats"
+            ],
+            "actual": []
+          },
+          {
+            "question": "过去一周谁做过萝卜炖牛尾卖",
+            "expected": [
+              "tail"
+            ],
+            "actual": []
+          },
+          {
+            "question": "公园有人组队打飞盘吗",
+            "expected": [
+              "frisbee"
+            ],
+            "actual": []
+          },
+          {
+            "question": "想借一辆小推车拉货，附近有吗",
+            "expected": [
+              "cart"
+            ],
+            "actual": []
+          },
+          {
+            "question": "最近有人凑单买燕麦奶吗",
+            "expected": [
+              "oat"
+            ],
+            "actual": []
+          },
+          {
+            "question": "有人捡到蓝色保温瓶吗",
+            "expected": [],
+            "actual": [
+              "bottle"
+            ]
+          }
+        ]
+      }
+    },
+    "deployed": false,
+    "reason": "模型对课题外物品的校准过于保守。在新题上0/8正例首位命中，3/12完整集合正确，没有作为住户回答的证据来源。"
+  },
+  "afterReview": {
+    "fixtureSha256": "5084bccb51e9627382ed3ed162bcf54e56535f536ab4d1e473d95a22da231aae",
+    "runtimeSha256": "3a9c5c92d7285cf008cf88f44a5cda9540fb1dce8a0a9119a18b704d52f14eab",
+    "metrics": {
+      "top1OnAnswerable": [
+        6,
+        8
+      ],
+      "correctlyEmpty": [
+        4,
+        4
+      ],
+      "correctReferencesAt3": [
+        6,
+        6
+      ],
+      "exactReferenceSet": [
+        10,
+        12
+      ],
+      "failures": [
+        {
+          "question": "周末有谁能借我一台投影仪",
+          "expected": [
+            "projector"
+          ],
+          "actual": []
+        },
+        {
+          "question": "想借一辆小推车拉货，附近有吗",
+          "expected": [
+            "cart"
+          ],
+          "actual": []
+        }
+      ]
+    },
+    "individual": [
+      {
+        "question": "有邻居转让闲置的防潮垫吗",
+        "wanted": [
+          "mat"
+        ],
+        "found": [
+          "mat"
+        ]
+      },
+      {
+        "question": "周末有谁能借我一台投影仪",
+        "wanted": [
+          "projector"
+        ],
+        "found": []
+      },
+      {
+        "question": "最近有带阳台的房子转租吗",
+        "wanted": [
+          "balcony"
+        ],
+        "found": [
+          "balcony"
+        ]
+      },
+      {
+        "question": "最近有哪家在找租客，房子要能养猫",
+        "wanted": [
+          "cats"
+        ],
+        "found": [
+          "cats"
+        ]
+      },
+      {
+        "question": "过去一周谁做过萝卜炖牛尾卖",
+        "wanted": [
+          "tail"
+        ],
+        "found": [
+          "tail"
+        ]
+      },
+      {
+        "question": "公园有人组队打飞盘吗",
+        "wanted": [
+          "frisbee"
+        ],
+        "found": [
+          "frisbee"
+        ]
+      },
+      {
+        "question": "想借一辆小推车拉货，附近有吗",
+        "wanted": [
+          "cart"
+        ],
+        "found": []
+      },
+      {
+        "question": "最近有人凑单买燕麦奶吗",
+        "wanted": [
+          "oat"
+        ],
+        "found": [
+          "oat"
+        ]
+      },
+      {
+        "question": "有没有闲置气泡水机",
+        "wanted": [],
+        "found": []
+      },
+      {
+        "question": "有人捡到蓝色保温瓶吗",
+        "wanted": [],
+        "found": []
+      },
+      {
+        "question": "有人出租地下室当仓库吗",
+        "wanted": [],
+        "found": []
+      },
+      {
+        "question": "过去五天有没有卖过芋泥面包",
+        "wanted": [],
+        "found": []
+      }
+    ]
+  },
+  "behavior": "分开任务动作与物品词计算相关度，并检查整件与配件、颜色及房源条件的明显矛盾。看过新题排障后的成绩属于回归，尚不构成新的盲测。",
+  "remaining": "投影仪↔投影机与家用出借时间，拉货小推车↔平板手推车与用途，这两种跨措辞未能可靠召回；均为空引用。",
+  "reproduce": [
+    ".venv/bin/python -B eval/evaluate_post_search.py --suite transfer",
+    "HF_HUB_OFFLINE=1 OMP_NUM_THREADS=1 .venv/bin/python -B eval/experiment_post_ranking.py"
+  ]
+}

@@ -1,0 +1,142 @@
+{
+  "prechange_feature_sha256": "f2a87ff97bfeee793734552701b9dac0f51e64e87cd9849016c7b7eb16389393",
+  "recipe": "character unigram/bigram + shared intent indicators, L2 logistic regression, full-batch gradient descent on CPU",
+  "train_sha256": "255670cf3e166770121b8c5ba3bbdb541e334f8722dc7acbea8586b1583d802d",
+  "holdout_sha256": "4a11367d203689d5545367fa5cfdfc637fc8d1ab660dfdb9bd72bb9a2ccc93a5",
+  "refinement_sha256": "cfde4568d864fa2667d2c4f333ce26ea9998f9e1edeb31d5df5619647712844d",
+  "fresh_holdout_sha256": "2c24300db3e2da47c7e73b7d9484ba375b8b8008461deab9eefa61a49243c197",
+  "first_run": {
+    "threshold": 0.56,
+    "training_rows": 64,
+    "heldout": {
+      "correct": 31,
+      "total": 32,
+      "tp": 15,
+      "fp": 0,
+      "tn": 16,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9375,
+      "f1": 0.9677,
+      "errors": [
+        {
+          "text": "最近打算减脂，吃清爽些",
+          "label": "posts",
+          "scenario": "轻食需求",
+          "prediction": "other"
+        }
+      ]
+    },
+    "requested": [
+      {
+        "text": "今天想减肥",
+        "label": "posts",
+        "prediction": "other",
+        "score": 0.2666
+      },
+      {
+        "text": "过去十天有没有人卖过猪脚饭",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.9576
+      },
+      {
+        "text": "有没有人有闲置塑料杯",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.9166
+      },
+      {
+        "text": "最近有人转租吗",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.8768
+      }
+    ]
+  },
+  "second_run": {
+    "threshold": 0.57,
+    "training_rows": 72,
+    "heldout_regression": {
+      "correct": 32,
+      "total": 32,
+      "tp": 16,
+      "fp": 0,
+      "tn": 16,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "fresh_holdout": {
+      "correct": 11,
+      "total": 16,
+      "tp": 5,
+      "fp": 2,
+      "tn": 6,
+      "fn": 3,
+      "precision": 0.7143,
+      "recall": 0.625,
+      "f1": 0.6667,
+      "errors": [
+        {
+          "text": "这两天想瘦身",
+          "label": "posts",
+          "scenario": "生活愿望",
+          "prediction": "other"
+        },
+        {
+          "text": "我准备控制体重了",
+          "label": "posts",
+          "scenario": "生活愿望",
+          "prediction": "other"
+        },
+        {
+          "text": "帮我瞅瞅有无人捡到眼镜",
+          "label": "posts",
+          "scenario": "生活互助",
+          "prediction": "other"
+        },
+        {
+          "text": "本小区转让二手有什么要求",
+          "label": "other",
+          "scenario": "规则隐私",
+          "prediction": "posts"
+        },
+        {
+          "text": "替我发布找室友的消息",
+          "label": "other",
+          "scenario": "生活闲聊",
+          "prediction": "posts"
+        }
+      ]
+    },
+    "requested": [
+      {
+        "text": "今天想减肥",
+        "label": "posts",
+        "prediction": "other",
+        "score": 0.5057
+      },
+      {
+        "text": "过去十天有没有人卖过猪脚饭",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.957
+      },
+      {
+        "text": "有没有人有闲置塑料杯",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.906
+      },
+      {
+        "text": "最近有人转租吗",
+        "label": "posts",
+        "prediction": "posts",
+        "score": 0.8913
+      }
+    ]
+  }
+}

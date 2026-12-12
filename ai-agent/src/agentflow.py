@@ -1,16 +1,24 @@
 """LangGraph workflow. Business steps are attached only when the profile enables them."""
+import re
 from time import monotonic
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
 
 from dialogue import (
-    local_turn, menu_browse_request, model_fallback, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
+    local_turn, menu_browse_request, model_fallback, post_request, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
 )
-from rule_catalog import catalog_turn
+from rule_catalog import catalog_turn, unbound_reference
+from knowledge import MAX_RESULTS
 from meal_skill import (
-    ABANDON, book_turn, confirm_turn, guard_omitted_booking, offers_turn, orders_turn,
+    ABANDON, book_turn, confirm_turn, guard_omitted_booking, named_menu_reply, offers_turn, orders_turn,
 )
+from menu_scope import menu_detail
+from post_search import is_post_time_followup, refine_post_question
+from post_skill import posts_turn
 from planner import (
     BOOKING, CONFIRM, MENU_ORDINAL, ModelUnavailable, MockPlanner, Plan, authoritative_intent, booking_followup,
     gate_intent, is_private_request,
@@ -18,16 +26,42 @@ from planner import (
 from agent_profile import load_profile
 
 
-class Turn(TypedDict, total=False):
+PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(?:没有)?人|邻居|住户|街坊")
+REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset")
+TURN_WINDOW = ChatPromptTemplate.from_messages([
+    MessagesPlaceholder("history", n_messages=1),
+    ("human", "{question}"),
+])
+
+
+class TurnInput(TypedDict):
     text: str
     memory: dict
     context: Any
+
+
+class Turn(TurnInput, total=False):
+    messages: Annotated[list[BaseMessage], add_messages]
     plan: Plan
     model_deadline: float
     previous_draft: str | None
     preface: str
     forget_booking: bool
     reply: dict
+
+
+def reference_slots(memory):
+    return {key: memory[key] for key in REFERENCE_KEYS if key in memory}
+
+
+def open_window(state):
+    """Rehydrate the last assistant's references, never its stale quotes or raw chat."""
+    memory = state["memory"]
+    slots = reference_slots(memory)
+    history = [AIMessage(content="", additional_kwargs=slots)] if slots else []
+    messages = TURN_WINDOW.format_messages(history=history, question=state["text"])
+    # Booking state is independent of the one-turn reference window.
+    return {"messages": messages, "memory": {k: v for k, v in memory.items() if k not in REFERENCE_KEYS}}
 
 
 def build_flow(planner=None, profile=None):
@@ -37,7 +71,7 @@ def build_flow(planner=None, profile=None):
         planner.profile = profile
 
     def policy(state):
-        hits = state["context"].search_rules(state["text"])[:4]
+        hits = state["context"].search_rules(state["text"])[:MAX_RESULTS]
         memory = preserved(state["memory"], profile)
         if hits:
             try:
@@ -59,12 +93,28 @@ def build_flow(planner=None, profile=None):
         return no_rule(memory)
 
     def decide(text, memory):
+        # An explicit selection or a price/stock question about the displayed menu
+        # refers to its live offer IDs. Revalidate those IDs in the meal workflow.
+        if memory.get("candidateIds") and not ABANDON.search(text) and not PEER_LISTING.search(text):
+            if "search_offers" in profile.skills and menu_detail(text, memory):
+                return {"plan": Plan(intent="offers")}
+            if "meal_booking" in profile.workflows and named_menu_reply(text, memory):
+                local = local_turn(text, memory, profile)
+                if local is not None:
+                    return local
+        # Post discovery is a local, trained route. Neither resident queries nor published
+        # posts are sent to the planning provider, including when no evidence is found.
+        if post_request(text, profile):
+            return {"plan": Plan(intent="posts")}
         if ("search_offers" in profile.skills and not ABANDON.search(text)
                 and menu_browse_request(text, memory)):
             return {"plan": Plan(intent="offers")}
         if ("meal_booking" in profile.workflows and MENU_ORDINAL.search(text)
                 and booking_followup(text, memory)):
             return {"plan": Plan(intent="book")}
+        if "answer_policy" in profile.skills and unbound_reference(text):
+            return outcome("clarify", "你指的是哪份说明？可以先发“规则目录”，再按序号查看。",
+                           preserved(memory, profile))
         local = local_turn(text, memory, profile)
         if local is not None:
             if local.get("plan") and local["plan"].intent == "rule":
@@ -86,24 +136,30 @@ def build_flow(planner=None, profile=None):
         return {"plan": decision, "model_deadline": deadline}
 
     def route(state):
-        original = state["text"].strip()
+        messages = state["messages"]
+        original = messages[-1].text.strip()
+        prior = messages[-2].additional_kwargs if len(messages) > 1 else {}
         text = visibility_topic(original)
-        # An ordinal belongs to the last overview. Intervening turns expire it,
-        # while the active booking follows its existing memory rules.
         memory = state["memory"]
-        if "ruleChoices" in memory:
-            memory = {key: value for key, value in memory.items() if key != "ruleChoices"}
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline"), "memory": memory}
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.
-        question, notice, omitted = supported_request(text, profile, memory)
+        if ("search_posts" in profile.skills and prior.get("postQuery") == ""
+                and is_post_time_followup(text)):
+            return outcome("clarify", "这次想按日期找什么帖子？请再说一下要找的东西或房源条件。", memory)
+        revised = (refine_post_question(text, prior.get("postQuery"))
+                   if "search_posts" in profile.skills else None)
+        question, notice, omitted = (revised, "", ()) if revised else supported_request(text, profile, memory)
         decision = None
         if omitted and "meal_booking" in profile.workflows:
             decision = guard_omitted_booking(omitted)
         if decision is None:
             if not question:
                 return {"reply": reply("text", notice), "memory": memory}
-            decision = catalog_turn(question, state["memory"], profile, state["context"])
+            if revised:
+                decision = {"plan": Plan(intent="posts"), "text": revised}
+            else:
+                decision = catalog_turn(question, memory | prior, profile, state["context"])
             if decision is None:
                 decision = decide(question, memory)
             if notice:
@@ -124,22 +180,22 @@ def build_flow(planner=None, profile=None):
         return decision
 
     def remember(state):
-        if state.get("forget_booking"):
-            return {"memory": {}}
-        updates = {}
-        memory = state["memory"]
+        memory = {} if state.get("forget_booking") else dict(state["memory"])
         preface = state.get("preface")
         answer = state.get("reply")
         if preface and answer and not answer["text"].startswith(preface):
-            updates["reply"] = {**answer, "text": preface + answer["text"]}
-        if state.get("previous_draft") and "draftId" not in memory:
-            updates["memory"] = {**memory, "draftId": state["previous_draft"]}
-        return updates
+            answer = {**answer, "text": preface + answer["text"]}
+        if not state.get("forget_booking") and state.get("previous_draft") and "draftId" not in memory:
+            memory["draftId"] = state["previous_draft"]
+        message = AIMessage(content=answer["text"], additional_kwargs=reference_slots(memory))
+        return {"reply": answer, "memory": memory, "messages": [message]}
 
     def decline(state):
         return outcome("fallback", profile.fallback, preserved(state["memory"], profile))
 
     nodes = {"decline": decline}
+    if "search_posts" in profile.skills:
+        nodes["posts"] = lambda state: posts_turn(state, profile)
     if "answer_policy" in profile.skills:
         nodes["rule"] = policy
     if "search_offers" in profile.skills:
@@ -152,17 +208,19 @@ def build_flow(planner=None, profile=None):
 
     def choose(state):
         if state.get("reply"):
-            return END
+            return "remember"
         intent = state["plan"].intent
         return intent if intent in nodes else "decline"
 
-    graph = StateGraph(Turn)
+    graph = StateGraph(Turn, input_schema=TurnInput)
+    graph.add_node("open_window", open_window)
     graph.add_node("route", route)
     for name, node in nodes.items():
         graph.add_node(name, node)
         graph.add_edge(name, "remember")
     graph.add_node("remember", remember)
     graph.add_edge("remember", END)
-    graph.add_edge(START, "route")
-    graph.add_conditional_edges("route", choose, {**{name: name for name in nodes}, END: END})
+    graph.add_edge(START, "open_window")
+    graph.add_edge("open_window", "route")
+    graph.add_conditional_edges("route", choose, {**{name: name for name in nodes}, "remember": "remember"})
     return graph.compile()

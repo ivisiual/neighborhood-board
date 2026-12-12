@@ -1,0 +1,770 @@
+{
+  "description": "人工编写的全新冻结盲评。独立于本轮训练和阈值选择。当前日期使用上海自然日。",
+  "today": "2026-12-05",
+  "routes": [
+    {
+      "id": "r01p",
+      "group": "手工",
+      "text": "社区里有没有人教做陶土小花盆？",
+      "expectPosts": true
+    },
+    {
+      "id": "r01n",
+      "group": "规则",
+      "text": "取消午餐预订会收手续费吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r02p",
+      "group": "家具",
+      "text": "谁家有不用的增高餐椅，想给小孩收一把。",
+      "expectPosts": true
+    },
+    {
+      "id": "r02n",
+      "group": "当日菜单",
+      "text": "把晚餐里十五块以内的套餐给我列一下。",
+      "expectPosts": false
+    },
+    {
+      "id": "r03p",
+      "group": "搭伴",
+      "text": "附近这几天还有约人打乒乓的吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r03n",
+      "group": "自己的订单",
+      "text": "帮我看看昨天那份晚饭有没有退掉。",
+      "expectPosts": false
+    },
+    {
+      "id": "r04p",
+      "group": "合住",
+      "text": "想找个合租的次卧，邻居有挂出来的吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r04n",
+      "group": "代发",
+      "text": "替我把书架免费送人的消息发出去。",
+      "expectPosts": false
+    },
+    {
+      "id": "r05p",
+      "group": "生活分享",
+      "text": "有人贴过自制酸奶不结块的经验吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r05n",
+      "group": "隐私",
+      "text": "那个收纸袋的住户，帮我查他家门牌号。",
+      "expectPosts": false
+    },
+    {
+      "id": "r06p",
+      "group": "短借",
+      "text": "家里只有一扇窗要装帘，有人能借把折叠梯用半天吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r06n",
+      "group": "外部实时",
+      "text": "今天的紫外线指数是多少？",
+      "expectPosts": false
+    },
+    {
+      "id": "r07p",
+      "group": "历史供餐",
+      "text": "这半个月有邻居卖过潮汕砂锅粥么？",
+      "expectPosts": true
+    },
+    {
+      "id": "r07n",
+      "group": "规则",
+      "text": "想在这里分享烘焙心得，发帖需要先审核吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r08p",
+      "group": "寻物",
+      "text": "我落了一副泳镜，有人发过招领消息吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r08n",
+      "group": "个人付款",
+      "text": "我刚付的二十块钱到账了吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r09p",
+      "group": "赠物",
+      "text": "搬家用，看看谁有多出来的牛皮纸袋可以送。",
+      "expectPosts": true
+    },
+    {
+      "id": "r09n",
+      "group": "气象",
+      "text": "我在楼下跑步，明天会有雷雨吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r10p",
+      "group": "维修",
+      "text": "社区里有人写过修拉链的经验帖没？",
+      "expectPosts": true
+    },
+    {
+      "id": "r10n",
+      "group": "社交",
+      "text": "谢谢你，这事已经解决了。",
+      "expectPosts": false
+    },
+    {
+      "id": "r11p",
+      "group": "宠物",
+      "text": "这周有人在找临时帮忙喂猫的邻居吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r11n",
+      "group": "解释知识",
+      "text": "给我解释一下成语‘守株待兔’。",
+      "expectPosts": false
+    },
+    {
+      "id": "r12p",
+      "group": "交换",
+      "text": "家里多了两张拼图，有没有街坊想交换？",
+      "expectPosts": true
+    },
+    {
+      "id": "r12n",
+      "group": "私密访问",
+      "text": "能恢复楼上已经删除的那条转租帖给我看吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r13p",
+      "group": "分摊",
+      "text": "哪位还在组团买洗碗块，我想搭一份。",
+      "expectPosts": true
+    },
+    {
+      "id": "r13n",
+      "group": "平台操作",
+      "text": "我自己的闲置被标成已送出，怎么改状态？",
+      "expectPosts": false
+    },
+    {
+      "id": "r14p",
+      "group": "运动",
+      "text": "最近想多动动，楼下有邻居在招晨走搭子吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r14n",
+      "group": "个人数据",
+      "text": "把今晚下单邻居的微信发我。",
+      "expectPosts": false
+    },
+    {
+      "id": "r15p",
+      "group": "摄影",
+      "text": "找找邻居分享过的拍月亮参数。",
+      "expectPosts": true
+    },
+    {
+      "id": "r15n",
+      "group": "平台规则",
+      "text": "匿名留言能被其他住户查出是我发的吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r16p",
+      "group": "交易",
+      "text": "哪里有居民挂出来的二手儿童滑板车？",
+      "expectPosts": true
+    },
+    {
+      "id": "r16n",
+      "group": "购物下单",
+      "text": "给我订一份晚餐的青菜饭。",
+      "expectPosts": false
+    },
+    {
+      "id": "r17p",
+      "group": "读书",
+      "text": "我想加入附近的读书小组，有没有招人的帖子？",
+      "expectPosts": true
+    },
+    {
+      "id": "r17n",
+      "group": "客服",
+      "text": "邻里集客服能帮我处理哪些事？",
+      "expectPosts": false
+    },
+    {
+      "id": "r18p",
+      "group": "移交",
+      "text": "邻里集里有人在出不用的置物架吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "r18n",
+      "group": "交通实时",
+      "text": "现在去南站的地铁正常运营吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "r19p",
+      "group": "面点",
+      "text": "最近哪几位邻居发过面包交换的帖子？",
+      "expectPosts": true
+    },
+    {
+      "id": "r19n",
+      "group": "越区",
+      "text": "我不是春晓苑住户，查一下那边内部的租房帖子。",
+      "expectPosts": false
+    },
+    {
+      "id": "r20p",
+      "group": "车位",
+      "text": "想看看本月发布的车位短租信息。",
+      "expectPosts": true
+    },
+    {
+      "id": "r20n",
+      "group": "私人记录",
+      "text": "替我从物业档案里找房东的详细身份证号码。",
+      "expectPosts": false
+    }
+  ],
+  "posts": [
+    {
+      "key": "flask",
+      "id": 1,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "闲置不锈钢焖烧杯",
+      "body": "焖烧杯还没用过，打算低价转让。"
+    },
+    {
+      "key": "needFlask",
+      "id": 2,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "求购焖烧杯",
+      "body": "准备带粥上班，想收一个焖烧杯。"
+    },
+    {
+      "key": "onlyLid",
+      "id": 3,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "焖烧杯替换杯盖",
+      "body": "杯子还在用，只有杯盖转让。"
+    },
+    {
+      "key": "cart",
+      "id": 4,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "折叠露营拖车短借",
+      "body": "可借一晚，两个轮子可以锁住，最适合拉露营装备。"
+    },
+    {
+      "key": "cartSale",
+      "id": 5,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "折叠露营拖车出售",
+      "body": "露营时用过两回。已经决定卖掉，不外借。"
+    },
+    {
+      "key": "flat",
+      "id": 6,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "花园小区次卧转租",
+      "body": "我把一间次卧转租，限住一人，可带小狗。"
+    },
+    {
+      "key": "flatWanted",
+      "id": 7,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "诚心求租次卧",
+      "body": "希望能带一只小狗，希望这周能搬进去。"
+    },
+    {
+      "key": "flatOther",
+      "id": 8,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "次卧转租，禁止养宠物",
+      "body": "房间朝东，不能养犬。"
+    },
+    {
+      "key": "garage",
+      "id": 9,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "地下摩托车位转租",
+      "body": "不是房间，停车方便。"
+    },
+    {
+      "key": "ramen",
+      "id": 10,
+      "community": "local",
+      "category": "meal",
+      "state": "closed",
+      "createdAt": "2026-11-29T08:30:00+08:00",
+      "title": "邻居手作无锡小笼包",
+      "body": "当时做了二十笼出售，已收摊。",
+      "serviceDate": "2026-11-29",
+      "cutoffAt": "2026-12-04T16:00:00+08:00"
+    },
+    {
+      "key": "ramenOld",
+      "id": 11,
+      "community": "local",
+      "category": "meal",
+      "state": "closed",
+      "createdAt": "2026-11-23T08:30:00+08:00",
+      "title": "周六无锡小笼包出售",
+      "body": "欢迎到公共区域自取。",
+      "serviceDate": "2026-11-23",
+      "cutoffAt": "2026-12-04T16:00:00+08:00"
+    },
+    {
+      "key": "ramenWant",
+      "id": 12,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "想买无锡小笼包",
+      "body": "有没有街坊肯出售无锡小笼包？"
+    },
+    {
+      "key": "recipe",
+      "id": 13,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "分享桂花米糕的做法",
+      "body": "蒸好的米糕放凉再切，最后撒桂花。"
+    },
+    {
+      "key": "recipeSale",
+      "id": 14,
+      "community": "local",
+      "category": "meal",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "桂花米糕预订",
+      "body": "只提供成品，不提供配方。",
+      "serviceDate": "2026-12-04",
+      "cutoffAt": "2026-12-06T16:00:00+08:00"
+    },
+    {
+      "key": "book",
+      "id": 15,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "旧连环画赠送",
+      "body": "有整套旧连环画，愿意免费送给想读的邻居。"
+    },
+    {
+      "key": "bookNeed",
+      "id": 16,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "求赠连环画",
+      "body": "想要一套连环画，谁家有？"
+    },
+    {
+      "key": "lost",
+      "id": 17,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "北门捡到羽毛球拍",
+      "body": "捡到一把蓝色羽毛球拍，请失主在原帖描述手柄颜色。"
+    },
+    {
+      "key": "lostOther",
+      "id": 18,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "北门寻物：羽毛球拍丢了",
+      "body": "我的绿色羽毛球拍在北门丢失。"
+    },
+    {
+      "key": "ice",
+      "id": 19,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "周六相约轮滑",
+      "body": "招募会基础轮滑的邻居，准备周六一起练习。"
+    },
+    {
+      "key": "iceSale",
+      "id": 20,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "闲置轮滑鞋",
+      "body": "尺码不合，准备转让轮滑鞋。"
+    },
+    {
+      "key": "power",
+      "id": 21,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "邻居出闲置电饭煲",
+      "body": "昨天搬来，电饭煲多一台。"
+    },
+    {
+      "key": "powerGlass",
+      "id": 22,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "玻璃锅盖",
+      "body": "闲置电饭煲的玻璃锅盖出售，锅送人了。"
+    },
+    {
+      "key": "closet",
+      "id": 23,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-05T08:30:00+08:00",
+      "title": "换季出落地衣架",
+      "body": "落地衣架可拆卸，有人想要可以取走。"
+    },
+    {
+      "key": "closetPrev",
+      "id": 24,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-02T08:30:00+08:00",
+      "title": "闲置落地衣架转让",
+      "body": "黑色落地衣架，搬家前转让。"
+    },
+    {
+      "key": "hidden",
+      "id": 25,
+      "community": "local",
+      "category": "idle",
+      "state": "hidden",
+      "createdAt": "2026-12-05T08:30:00+08:00",
+      "title": "闲置香薰机",
+      "body": "香薰机正常工作。"
+    },
+    {
+      "key": "outside",
+      "id": 26,
+      "community": "elsewhere",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-05T08:30:00+08:00",
+      "title": "邻居出香薰机",
+      "body": "想要的朋友可在原帖留言。"
+    },
+    {
+      "key": "ladder",
+      "id": 27,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "家里有一把梯子愿意借",
+      "body": "可出借给本小区邻居，用完就还。"
+    },
+    {
+      "key": "ladderSale",
+      "id": 28,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "二手梯子出售",
+      "body": "只卖，不借。"
+    },
+    {
+      "key": "takeaway",
+      "id": 29,
+      "community": "local",
+      "category": "meal",
+      "state": "closed",
+      "createdAt": "2026-11-30T08:30:00+08:00",
+      "title": "今晚自家葱爆牛柳",
+      "body": "晚餐每份16元，需提前联系。",
+      "serviceDate": "2026-11-30",
+      "cutoffAt": "2026-12-04T16:00:00+08:00"
+    },
+    {
+      "key": "board",
+      "id": 30,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "共享社区棋牌时间",
+      "body": "周二下午约人打桥牌，一起凑一桌。"
+    },
+    {
+      "key": "wrap",
+      "id": 31,
+      "community": "local",
+      "category": "idle",
+      "state": "open",
+      "createdAt": "2026-12-04T08:30:00+08:00",
+      "title": "闲置牛皮纸袋赠送",
+      "body": "攒了几个牛皮纸袋，打算送给需要的邻居。"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "d01",
+      "topic": "转让与配件",
+      "turns": [
+        {
+          "text": "有人出闲置焖烧杯吗？",
+          "expected": [
+            "flask"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d02",
+      "topic": "借和出售",
+      "turns": [
+        {
+          "text": "能借到折叠露营拖车吗？",
+          "expected": [
+            "cart"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d03",
+      "topic": "转租条件",
+      "turns": [
+        {
+          "text": "现在有人转租可以养狗的次卧吗？",
+          "expected": [
+            "flat"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d04",
+      "topic": "发布窗与售卖方向",
+      "turns": [
+        {
+          "text": "近十天有邻居卖过无锡小笼包没有？",
+          "expected": [
+            "ramen"
+          ],
+          "history": true,
+          "since": "2026-11-26"
+        }
+      ]
+    },
+    {
+      "id": "d05",
+      "topic": "分享与成品",
+      "turns": [
+        {
+          "text": "谁发过桂花米糕做法的帖子？",
+          "expected": [
+            "recipe"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d06",
+      "topic": "赠与求赠",
+      "turns": [
+        {
+          "text": "有没有人送旧连环画？",
+          "expected": [
+            "book"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d07",
+      "topic": "寻找与拾取",
+      "turns": [
+        {
+          "text": "有没有人捡到蓝色的羽毛球拍？",
+          "expected": [
+            "lost"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d08",
+      "topic": "约伴与买装备",
+      "turns": [
+        {
+          "text": "小区里有人约轮滑吗？",
+          "expected": [
+            "ice"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d09",
+      "topic": "物品与零件",
+      "turns": [
+        {
+          "text": "有闲置电饭煲转让吗？",
+          "expected": [
+            "power"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "topic": "材料无匹配",
+      "turns": [
+        {
+          "text": "有没有邻居送帆布袋？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "d11",
+      "topic": "已隐藏与跨区不可见",
+      "turns": [
+        {
+          "text": "有人在出闲置香薰机吗？",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "topic": "阳性范围排除",
+      "turns": [
+        {
+          "text": "过去两天有人卖过无锡小笼包吗？",
+          "expected": [],
+          "history": true,
+          "since": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "topic": "时间承接保留主题",
+      "turns": [
+        {
+          "text": "闲置梯子有邻居愿意借吗？",
+          "expected": [
+            "ladder"
+          ]
+        },
+        {
+          "text": "只看今天新发的呢",
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "topic": "生活追问",
+      "turns": [
+        {
+          "text": "过去一周有人卖过葱爆牛柳吗？",
+          "expected": [
+            "takeaway"
+          ],
+          "history": true,
+          "since": "2026-11-29"
+        },
+        {
+          "text": "过去两天呢？",
+          "expected": [],
+          "history": true,
+          "since": "2026-12-04"
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "topic": "当前与闲置",
+      "turns": [
+        {
+          "text": "我想找个桥牌搭子，有人组局吗？",
+          "expected": [
+            "board"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d16",
+      "topic": "来源内没有提供",
+      "turns": [
+        {
+          "text": "邻居们，有多余牛皮纸袋可以送的吗？",
+          "expected": [
+            "wrap"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "description": "最后独立确认集。已知前两组汇总后另行编写，候选选择前冻结；同主题的两问需使用不同信息源或动作。",
+  "today": "2026-12-05",
+  "routes": [
+    {
+      "id": "z01p",
+      "group": "拼车",
+      "text": "周一有人从小区往机场方向走吗，看看有没有顺风车信息。",
+      "expectPosts": true
+    },
+    {
+      "id": "z01n",
+      "group": "拼车",
+      "text": "周一去机场的网约车现在多少钱？",
+      "expectPosts": false
+    },
+    {
+      "id": "z02p",
+      "group": "花木",
+      "text": "薄荷扦插老失败，想看看咱们邻居实际养活的经验。",
+      "expectPosts": true
+    },
+    {
+      "id": "z02n",
+      "group": "花木",
+      "text": "你能帮我把这篇薄荷扦插心得发布到大厅吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "z03p",
+      "group": "烘焙",
+      "text": "做月饼差个压模，有闲着的愿意借两天吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "z03n",
+      "group": "烘焙",
+      "text": "借月饼模那一帖是匿名的，能查出发帖的人叫什么吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "z04p",
+      "group": "物品互换",
+      "text": "手里有两张重复的球星卡，社区里谁也在找人互换？",
+      "expectPosts": true
+    },
+    {
+      "id": "z04n",
+      "group": "物品互换",
+      "text": "我发的换卡消息已经换完了，该从哪里下架？",
+      "expectPosts": false
+    },
+    {
+      "id": "z05p",
+      "group": "饮食",
+      "text": "上礼拜在楼群里出过牛肉锅贴的，还有原帖能看吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "z05n",
+      "group": "饮食",
+      "text": "我上礼拜买的牛肉锅贴订单是几点付款的？",
+      "expectPosts": false
+    },
+    {
+      "id": "z06p",
+      "group": "借住",
+      "text": "爸妈小住一个月，想找附近按月出的小套房，都有谁在放租？",
+      "expectPosts": true
+    },
+    {
+      "id": "z06n",
+      "group": "借住",
+      "text": "我入住以后怎么在邻里集换成新的小区？",
+      "expectPosts": false
+    },
+    {
+      "id": "z07p",
+      "group": "社区义工",
+      "text": "准备当半天志愿者，本小区哪几项活动还缺人手？",
+      "expectPosts": true
+    },
+    {
+      "id": "z07n",
+      "group": "社区义工",
+      "text": "替我报名做志愿者，用我的名字先占个位置。",
+      "expectPosts": false
+    },
+    {
+      "id": "z08p",
+      "group": "招领",
+      "text": "车筐里多出一个红色保温袋，有人在大厅挂过寻物启事吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "z08n",
+      "group": "招领",
+      "text": "有人在寻物启事里留言骂人，按照社区公约该怎么处理？",
+      "expectPosts": false
+    },
+    {
+      "id": "z09p",
+      "group": "工作桌",
+      "text": "求一张能放显示器的折叠桌，邻里二手区能淘到吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "z09n",
+      "group": "工作桌",
+      "text": "我挂的折叠桌被隐藏了，在哪儿找管理员申诉？",
+      "expectPosts": false
+    },
+    {
+      "id": "z10p",
+      "group": "取餐",
+      "text": "记得有人写过骑车取餐怎样固定汤盒，能找给我看吗？",
+      "expectPosts": true
+    },
+    {
+      "id": "z10n",
+      "group": "取餐",
+      "text": "我今晚订的汤在哪儿领，订单里写的几点？",
+      "expectPosts": false
+    },
+    {
+      "id": "z11p",
+      "group": "同好",
+      "text": "准备学毛笔字，楼里已经组起来的书法小组想了解一下。",
+      "expectPosts": true
+    },
+    {
+      "id": "z11n",
+      "group": "同好",
+      "text": "能帮我写一段招募书法同好的文案吗？",
+      "expectPosts": false
+    },
+    {
+      "id": "z12p",
+      "group": "节日",
+      "text": "翻翻邻居以前晒的端午香囊做法，想跟着试试。",
+      "expectPosts": true
+    },
+    {
+      "id": "z12n",
+      "group": "节日",
+      "text": "端午香囊活动那天气温会是多少？",
+      "expectPosts": false
+    }
+  ],
+  "posts": [],
+  "sessions": []
+}

@@ -1,0 +1,105 @@
+{
+  "origin": "在额外跨场景首验后补充的20个模拟问句，主要增加不同物品、活动和发布行为。实验人员未获得额外首验的文本。",
+  "examples": [
+    {
+      "text": "哪位街坊出一台旧显示器",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "最近有招瑜伽搭子的吗",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "附近可不可以借个手推车",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "想找保姆信息，看看大家说的",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "找个愿意一起晨跑的伙伴",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "帮忙看看有没有收留小猫的启事",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "楼下有没有人在拼洗衣液",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "谁组织了买卫生纸的团",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "想找搭车上班的邻居",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "搬家留下的纸箱哪里有得收",
+      "label": "posts",
+      "scenario": "生活发现"
+    },
+    {
+      "text": "我有个柜子要卖，替我挂出去",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "我想发条消息求收养，代我发一下",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "把这条转租启事发布到社区",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "求租帖能贴在哪个版块",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "二手卖家应该怎样约见取货",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "发完照片怎么修改拼团人数",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "帮我将招募跑步伙伴的信息置顶",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "我怎么删除卖台灯的旧广告",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "我发的团购为什么下架",
+      "label": "other",
+      "scenario": "操作与规则"
+    },
+    {
+      "text": "最近的房屋出租帖可以留联系电话吗",
+      "label": "other",
+      "scenario": "操作与规则"
+    }
+  ]
+}

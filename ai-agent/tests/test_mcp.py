@@ -15,7 +15,7 @@ class McpStdioTest(unittest.IsolatedAsyncioTestCase):
             async with ClientSession(reader, writer) as client:
                 await client.initialize()
                 tools = (await client.list_tools()).tools
-                self.assertEqual({t.name for t in tools}, {"search_offers", "get_my_orders", "create_draft"})
+                self.assertEqual({t.name for t in tools}, {"search_offers", "get_my_orders", "create_draft", "search_posts"})
                 for tool in tools:
                     self.assertTrue({"memberId","communityId","token"}.isdisjoint(tool.inputSchema["properties"]))
                 listed = await client.call_tool("search_offers", {})

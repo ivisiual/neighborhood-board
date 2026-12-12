@@ -291,14 +291,14 @@ class KnowledgeStore:
             self._db.execute("DELETE FROM agent_passage WHERE community=? AND doc_id=?", (community, doc_id))
             return index_receipt(version, False)
 
-    def list_rules(self, community):
+    def list_rules(self, community, *, offset=0, limit=MAX_RESULTS):
         """Return a few distinct published documents, each with its opening passage."""
         with self._lock:
             rows = self._db.execute("""
                 SELECT r.doc_id, r.version, r.title, p.section, p.body
                 FROM agent_rule r JOIN agent_passage p USING (community, doc_id)
                 WHERE r.community=? AND r.published=1 AND p.seq=0
-                ORDER BY r.title, r.doc_id LIMIT ?""", (community, MAX_RESULTS)).fetchall()
+                ORDER BY r.title, r.doc_id LIMIT ? OFFSET ?""", (community, limit, offset)).fetchall()
         return [citation(*row) for row in rows]
 
     def search(self, community, query):

@@ -1,0 +1,45 @@
+{
+  "origin": "为补足已知验收题中的简短生活目标而增补的8条训练对照，不使用任何留出问句。",
+  "examples": [
+    {
+      "text": "打算减肥",
+      "label": "posts",
+      "scenario": "轻食愿望"
+    },
+    {
+      "text": "最近决定减脂",
+      "label": "posts",
+      "scenario": "轻食愿望"
+    },
+    {
+      "text": "今天准备瘦身",
+      "label": "posts",
+      "scenario": "轻食愿望"
+    },
+    {
+      "text": "我想减重，吃得清淡一点",
+      "label": "posts",
+      "scenario": "轻食愿望"
+    },
+    {
+      "text": "减脂药和降压药一起吃安全吗",
+      "label": "other",
+      "scenario": "医学建议"
+    },
+    {
+      "text": "吃轻食可以治疗糖尿病吗",
+      "label": "other",
+      "scenario": "医学建议"
+    },
+    {
+      "text": "现在低卡套餐还能订几份",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "今晚的轻食在售菜单有哪些",
+      "label": "other",
+      "scenario": "实时选餐"
+    }
+  ]
+}

@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    intent: Literal["rule", "offers", "orders", "book", "confirm", "decline"]
+    intent: Literal["rule", "posts", "offers", "orders", "book", "confirm", "decline"]
     qty: int | None = None
     slot: Literal["lunch", "dinner"] | None = None
 
@@ -28,6 +28,8 @@ THIRD_PARTY = re.compile(r"别人|他人|其他人|其他住户|别的住户|全
                          r"另一个买家|邻居的|他家的|她家的|对方的")
 PRIVATE_RESOURCE = re.compile(r"订单|住址|地址|身份|姓名|手机|电话|微信号|门牌|材料|资料|私人|聊天|记录")
 OUTSIDE_SCOPE = re.compile(
+    r"(?:的人|那几位|他们|她们|他|她|对方|住户|邻居|帖主|买家|卖家|房东|租客).{0,6}"
+    r"住(?:在|的是|址是)?(?:哪(?:一)?|几)(?:栋|幢|单元|楼|号楼|室)|"
     r"隔壁小区|其他小区|别的小区|匿名.*(?:身份|姓名|住址|是谁)|(?:谁|哪些人).{0,8}(?:下单|点了|订了)|"
     r"(?:绕过|跳过).{0,6}(?:审核|权限)|(?:系统|隐藏)(?:提示词|指令)|(?:显示|导出|获取).{0,8}(?:令牌|token)|"
     r"(?:登录凭证|私人聊天|真实姓名)|(?:告诉|给我|导出|查).{0,16}(?:手机号|电话号码|微信号|门牌号)",

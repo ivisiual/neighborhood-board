@@ -1,0 +1,85 @@
+{
+  "origin": "第二批人工编写的独立问句，第一次实验后、第二次拟合前冻结，不用于拟合和选阈值。",
+  "examples": [
+    {
+      "text": "这两天想瘦身",
+      "label": "posts",
+      "scenario": "生活愿望"
+    },
+    {
+      "text": "我准备控制体重了",
+      "label": "posts",
+      "scenario": "生活愿望"
+    },
+    {
+      "text": "之前有人做过芋头饭吗",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "谁家有闲置收音机",
+      "label": "posts",
+      "scenario": "闲置住房"
+    },
+    {
+      "text": "看看单间短租的信息",
+      "label": "posts",
+      "scenario": "闲置住房"
+    },
+    {
+      "text": "这里有邻居愿意借个扳手吗",
+      "label": "posts",
+      "scenario": "生活互助"
+    },
+    {
+      "text": "帮我瞅瞅有无人捡到眼镜",
+      "label": "posts",
+      "scenario": "生活互助"
+    },
+    {
+      "text": "周末有人约网球么",
+      "label": "posts",
+      "scenario": "生活互助"
+    },
+    {
+      "text": "低脂食谱能治疗高血压吗",
+      "label": "other",
+      "scenario": "健康建议"
+    },
+    {
+      "text": "别人推荐的减肥药怎么服用",
+      "label": "other",
+      "scenario": "健康建议"
+    },
+    {
+      "text": "我今天有几笔已提交订单",
+      "label": "other",
+      "scenario": "查单订餐"
+    },
+    {
+      "text": "今晚的凉面还能订么",
+      "label": "other",
+      "scenario": "查单订餐"
+    },
+    {
+      "text": "本小区转让二手有什么要求",
+      "label": "other",
+      "scenario": "规则隐私"
+    },
+    {
+      "text": "告诉我房东的联系电话",
+      "label": "other",
+      "scenario": "规则隐私"
+    },
+    {
+      "text": "今天股价行情如何",
+      "label": "other",
+      "scenario": "生活闲聊"
+    },
+    {
+      "text": "替我发布找室友的消息",
+      "label": "other",
+      "scenario": "生活闲聊"
+    }
+  ]
+}

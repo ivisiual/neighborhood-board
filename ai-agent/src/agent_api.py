@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from agentflow import build_flow, reply
+from agentflow import REFERENCE_KEYS, build_flow, reply
 from agenttools import DemoTools, JavaTools, ToolError, Offer, Order, Draft
 from confirmation import ConfirmationStore
 from delegation import DelegationVerifier
@@ -94,8 +94,16 @@ class ReplyBase(Body):
     citations: list[Citation]
 
 
+class PostReference(Body):
+    postId: UuidText
+    createdAt: str = Field(json_schema_extra={"format": "date-time"})
+    title: str = Field(min_length=1, max_length=160)
+    quote: str = Field(min_length=1, max_length=500)
+
+
 class TextReply(ReplyBase):
     kind: Literal["text"]
+    postReferences: list[PostReference] | None = Field(default=None, max_length=3)
 
 
 class ClarifyReply(ReplyBase):
@@ -151,13 +159,17 @@ class TurnContext:
         if skill not in self.profile.skills:
             raise ToolError(403, "SKILL_NOT_ENABLED")
 
-    def list_rules(self):
+    def list_rules(self, **page):
         self._allow("answer_policy")
-        return self.knowledge.list_rules(self.profile.community_key(self.community))
+        return self.knowledge.list_rules(self.profile.community_key(self.community), **page)
 
     def search_rules(self, query):
         self._allow("answer_policy")
         return self.knowledge.search(self.profile.community_key(self.community), query)
+
+    def visible_posts(self, *, history=False, since=None):
+        self._allow("search_posts")
+        return self.tools.visible_posts(history=history, since=since)
 
     def offers(self):
         self._allow("search_offers")
@@ -299,6 +311,7 @@ def create_app(*, flow_for_turn=None, profile=None):
             community_key = profile.community_key(body.communityId)
             if answer["citations"] and not kb.valid(community_key, answer["citations"]):
                 answer = reply("fallback", "这条规则刚刚更新，请重新查询或联系管理员。", event="faq_unanswered")
+                memory = {key: value for key, value in memory.items() if key not in REFERENCE_KEYS}
             if answer["kind"] == "fallback":
                 answer["actions"] = list(profile.fallback_actions)
             turns.finish(ticket, memory, ctx.draft_args)

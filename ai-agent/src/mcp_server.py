@@ -10,12 +10,14 @@ from pydantic import Field
 
 from agenttools import DemoTools, JavaTools, Slot, ToolError
 from agent_profile import load_profile
+from post_skill import search_post_evidence
 
 
 _MCP_TOOLS = (
     ("search_offers", "search_offers"),
     ("get_my_orders", "get_my_orders"),
     ("create_draft", "create_draft"),
+    ("search_posts", "search_posts"),
 )
 
 
@@ -41,6 +43,14 @@ def build_server(tools, profile=None):
             """查询受委托住户所在小区当前可订的餐食，价格单位为分。"""
             require("search_offers")
             return tools.offers()
+
+    if "search_posts" in profile.skills:
+        @server.tool(annotations=read)
+        def search_posts(question: Annotated[str, Field(min_length=1, max_length=2000)]) -> dict:
+            """从受委托住户能查看的帖子查找相关原文，可问历史发布情况。"""
+            require("search_posts")
+            text, refs = search_post_evidence(question, tools)
+            return {"text": text, "postReferences": refs}
 
     if "get_my_orders" in profile.skills:
         @server.tool(annotations=read)

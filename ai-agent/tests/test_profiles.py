@@ -110,7 +110,7 @@ class ProfileLoadTest(unittest.TestCase):
         self.assertEqual(after.community_key("demo"), "after_sales:demo")
         self.assertNotEqual(after.scope_for("c", "m", "v"), meal.scope_for("c", "m", "v"))
         self.assertEqual(enabled_tool_names(after), [])
-        self.assertEqual(enabled_tool_names(meal), ["search_offers", "get_my_orders", "create_draft"])
+        self.assertEqual(enabled_tool_names(meal), ["search_offers", "get_my_orders", "create_draft", "search_posts"])
 
     def test_same_words_follow_the_profile_and_do_not_share_state(self):
         directory = tempfile.mkdtemp(prefix="agent-isolation-")

@@ -137,14 +137,15 @@ class PostgresKnowledgeStore:
                          (community, doc_id))
             return index_receipt(version, False)
 
-    def list_rules(self, community):
+    def list_rules(self, community, *, offset=0, limit=MAX_RESULTS):
         """List openable documents without embedding a generic directory question."""
         with self.connect() as conn:
             rows = conn.execute("""
                 SELECT r.doc_id, r.version, r.title, p.section, p.body
                 FROM agent_knowledge.rule r JOIN agent_knowledge.passage p USING (community, doc_id)
                 WHERE r.community=%s AND r.published AND r.encoder=%s AND p.seq=0
-                ORDER BY r.title, r.doc_id LIMIT %s""", (community, self.encoder_id, MAX_RESULTS)).fetchall()
+                ORDER BY r.title, r.doc_id LIMIT %s OFFSET %s""",
+                (community, self.encoder_id, limit, offset)).fetchall()
         return [citation(*row) for row in rows]
 
     def search(self, community, query):

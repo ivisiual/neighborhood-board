@@ -1,0 +1,149 @@
+{
+  "purpose": "第三轮人工对照。每对区分邻居公开内容与其他来源，训练集不含住户原话和验收题。",
+  "examples": [
+    {
+      "text": "记得街坊写过雨天骑行怎么保护书包，能翻出来吗",
+      "label": "posts",
+      "scenario": "邻里经验",
+      "pair": "r3-1"
+    },
+    {
+      "text": "下雨骑行怎样保护书包",
+      "label": "other",
+      "scenario": "邻里经验",
+      "pair": "r3-1"
+    },
+    {
+      "text": "哪位居民写过外带豆浆防洒的经验，帮忙找找",
+      "label": "posts",
+      "scenario": "邻里经验",
+      "pair": "r3-2"
+    },
+    {
+      "text": "外带豆浆要怎么包装才符合取餐要求",
+      "label": "other",
+      "scenario": "邻里经验",
+      "pair": "r3-2"
+    },
+    {
+      "text": "有人写过搬家打包易碎品的办法吗，想看原文",
+      "label": "posts",
+      "scenario": "邻里经验",
+      "pair": "r3-3"
+    },
+    {
+      "text": "帮我写一份搬家打包的注意事项",
+      "label": "other",
+      "scenario": "邻里经验",
+      "pair": "r3-3"
+    },
+    {
+      "text": "之前邻居发过电动车上锁的图解，在哪能看到",
+      "label": "posts",
+      "scenario": "邻里经验",
+      "pair": "r3-4"
+    },
+    {
+      "text": "小区允许把电动车停在哪儿",
+      "label": "other",
+      "scenario": "邻里经验",
+      "pair": "r3-4"
+    },
+    {
+      "text": "有没有街坊晒过自己更换净水器滤芯的步骤",
+      "label": "posts",
+      "scenario": "家务互助",
+      "pair": "r3-5"
+    },
+    {
+      "text": "我的净水器到期了该怎么更换滤芯",
+      "label": "other",
+      "scenario": "家务互助",
+      "pair": "r3-5"
+    },
+    {
+      "text": "帮我翻翻业主以前分享的空调清理教程",
+      "label": "posts",
+      "scenario": "家务互助",
+      "pair": "r3-6"
+    },
+    {
+      "text": "怎么联系管理员反映空调漏水",
+      "label": "other",
+      "scenario": "家务互助",
+      "pair": "r3-6"
+    },
+    {
+      "text": "想看看楼里谁分享过阳台种葱的小技巧",
+      "label": "posts",
+      "scenario": "家务互助",
+      "pair": "r3-7"
+    },
+    {
+      "text": "阳台种菜有哪些规定",
+      "label": "other",
+      "scenario": "家务互助",
+      "pair": "r3-7"
+    },
+    {
+      "text": "谁写过整理厨房收纳的心得，我想看看",
+      "label": "posts",
+      "scenario": "家务互助",
+      "pair": "r3-8"
+    },
+    {
+      "text": "怎么修改我写的厨房收纳心得",
+      "label": "other",
+      "scenario": "家务互助",
+      "pair": "r3-8"
+    },
+    {
+      "text": "我是新手，小区有人约着练毛笔字吗",
+      "label": "posts",
+      "scenario": "兴趣活动",
+      "pair": "r3-9"
+    },
+    {
+      "text": "社区书法活动报名有什么限制",
+      "label": "other",
+      "scenario": "兴趣活动",
+      "pair": "r3-9"
+    },
+    {
+      "text": "附近有人在找周末一起观鸟的伙伴没",
+      "label": "posts",
+      "scenario": "兴趣活动",
+      "pair": "r3-10"
+    },
+    {
+      "text": "周末适合观鸟吗天气如何",
+      "label": "other",
+      "scenario": "兴趣活动",
+      "pair": "r3-10"
+    },
+    {
+      "text": "零基础想找街坊一起练口琴，有人招募吗",
+      "label": "posts",
+      "scenario": "兴趣活动",
+      "pair": "r3-11"
+    },
+    {
+      "text": "怎么发帖招募口琴搭子",
+      "label": "other",
+      "scenario": "兴趣活动",
+      "pair": "r3-11"
+    },
+    {
+      "text": "想看邻居们发的夜间骑行组队消息",
+      "label": "posts",
+      "scenario": "兴趣活动",
+      "pair": "r3-12"
+    },
+    {
+      "text": "社区晚上骑车有什么规定",
+      "label": "other",
+      "scenario": "兴趣活动",
+      "pair": "r3-12"
+    }
+  ]
+}

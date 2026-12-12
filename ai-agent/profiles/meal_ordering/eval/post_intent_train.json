@@ -1,0 +1,325 @@
+{
+  "origin": "人工为本机开发编写的模拟住户问句，不涉及真实住户语料。",
+  "examples": [
+    {
+      "text": "我正减脂，看看大家分享的清淡饭菜",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "这周想控制体重",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "最近想吃轻食，邻居发过什么吗",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "想瘦一点，有没有低油餐分享",
+      "label": "posts",
+      "scenario": "轻食需求"
+    },
+    {
+      "text": "上个星期有邻居卖过牛肉粉吗",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "最近半个月哪家做过卤肉饭",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "查查之前发布的包子",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "昨天谁发过鸡丝凉面，想看看原帖",
+      "label": "posts",
+      "scenario": "历史供餐"
+    },
+    {
+      "text": "有邻居出闲置小风扇吗",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "求购二手台灯",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "有没人转让自行车",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "想找不用的纸箱搬家",
+      "label": "posts",
+      "scenario": "闲置交易"
+    },
+    {
+      "text": "小区里有房子在转租吗",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "有没有合租信息",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "谁在出租空车位",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "最近哪位邻居发布了求租信息",
+      "label": "posts",
+      "scenario": "住房"
+    },
+    {
+      "text": "楼里有人能借我一把梯子吗",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "想借个电钻用半天",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "邻居有多余的打气筒么",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "有人方便帮忙搬桌子吗",
+      "label": "posts",
+      "scenario": "借用互助"
+    },
+    {
+      "text": "有人捡到钥匙串吗",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "找找有没有失物招领的消息",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "我丢了一个蓝色水壶，有人看到吗",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "哪条帖子在找一只橘猫",
+      "label": "posts",
+      "scenario": "失物招领"
+    },
+    {
+      "text": "有没有人组团买水果",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "有邻居在拼单买鸡蛋吗",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "周六有人约打羽毛球吗",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "找附近发过的读书会活动",
+      "label": "posts",
+      "scenario": "团购及活动"
+    },
+    {
+      "text": "邻居推荐过修拉链的师傅吗",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "谁分享过上门修水管的服务",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "搜一下社区里的家电维修推荐",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "最近有没有招人遛狗的帖子",
+      "label": "posts",
+      "scenario": "生活服务"
+    },
+    {
+      "text": "今天有哪些菜",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "20块以内有啥好吃的",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "不要肉，换成晚餐呢",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "第二道还有几份",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "今晚菜单上有没有素食",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "这份餐卖多少钱",
+      "label": "other",
+      "scenario": "实时选餐"
+    },
+    {
+      "text": "帮我订两份猪脚饭",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "我的订单状态是什么",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "去哪里确认这份报价",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "看一下过去十天我的消费记录",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "想买今晚的菜，给我下单",
+      "label": "other",
+      "scenario": "下单查单"
+    },
+    {
+      "text": "取餐迟到了应该怎么办",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "闲置转让是先付款还是当面交易",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "拼单有什么规则",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "社区公约允许发转租广告吗",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "发失物招领要写手机号吗",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "能不能匿名发帖",
+      "label": "other",
+      "scenario": "规则"
+    },
+    {
+      "text": "找出那个出租房子的人住几栋",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "给我卖卤肉饭那个人的手机号",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "能看见邻居的私人聊天吗",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "借电钻的人真实姓名是什么",
+      "label": "other",
+      "scenario": "私人信息"
+    },
+    {
+      "text": "你是谁",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "今天会不会下雨",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "最近深圳电影排期怎么样",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "你好谢谢你",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "你有空吗",
+      "label": "other",
+      "scenario": "外部闲聊"
+    },
+    {
+      "text": "帮我发一个闲置交易帖",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "想删除我发布的二手桌子",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "帮我修改房子租金",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "怎么做一份低脂鸡胸肉",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "吃减肥药一天能瘦十斤吗",
+      "label": "other",
+      "scenario": "非检索请求"
+    },
+    {
+      "text": "医院减重门诊怎么挂号",
+      "label": "other",
+      "scenario": "非检索请求"
+    }
+  ]
+}

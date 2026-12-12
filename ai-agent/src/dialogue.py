@@ -5,7 +5,8 @@ import re
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
 from menu_filters import is_filter_followup, parse_menu_update
 from menu_scope import MORE, menu_detail, menu_scope_followup
-from planner import QUANTITY
+from planner import QUANTITY, authoritative_intent
+from post_intent import explicit_peer_lookup, is_weather_forecast, should_search_posts
 
 
 GREETING = re.compile(
@@ -136,6 +137,8 @@ def social_reply(text, profile):
 
 
 def external_reply(text):
+    if is_weather_forecast(text):
+        return "我目前查不了实时天气。"
     for _name, pattern, sentence in EXTERNAL:
         if pattern.search(text):
             return sentence
@@ -198,12 +201,41 @@ def menu_browse_request(text, memory):
     return bool(browsing and (is_filter_followup(text) or update.clear_diet or update.clear_price))
 
 
+# Asking how the platform handles an issue uses published policy. The same object
+# in a request for somebody's listing (e.g. a found pet) belongs to post discovery.
+PROCEDURE = re.compile(
+    r"(?:怎么|如何|怎样)(?:处理|办理|操作|发布|发帖|反映|反馈|举报|投诉|约.{0,3}(?:见面|碰头|交接)|联系.{0,3}交接)"
+)
+PLATFORM_ACTION = re.compile(r"(?:点|用|按).{0,7}(?:预订|下单|提交|退款).{0,3}(?:按钮|入口)|"
+                             r"(?:私密|匿名|私信|留言署名).{0,18}(?:可见|可[以]?看|能看|能读|公开)")
+SERVICE_INFORMATION = re.compile(r"取餐|取饭|确认卡|官方|公告|(?:碰头|交接).{0,12}(?:注意|怎么|如何|在哪)|"
+                                 r"(?:怎么办|需要注意).{0,8}(?:碰头|交接)")
+# A resident often supplies the reason for asking about the weather in a separate clause.
+# Keep actual requests in compound turns, including "我在找..." and "帮我订...".
+WEATHER_BACKGROUND = re.compile(r"(?:因为)?(?:我(?:们|家(?:人|孩子|小孩|娃)?)?|孩子们?)(?:现在|一会儿|明天|周末)?"
+                               r"(?:在(?!找|搜|查|借|订)|正准备去|准备去|打算去|计划去|参加|要去).{1,35}")
+INDEPENDENT_REQUEST = re.compile(r"帮我|想问|我想|我要|查|找|搜|问|有没有|哪|吗|呢|能否|能不能|[？?]")
+EXPLICIT_POST_LOOKUP = re.compile(r"搜(?:索)?|找(?:找|一下).{0,18}帖|有没有.{0,8}(?:发过|帖子)|分享过")
+
+
+def post_request(text, profile):
+    if "search_posts" not in profile.skills:
+        return False
+    if authoritative_intent(text, profile.lexicon) in ("orders", "decline"):
+        return False
+    if ((PROCEDURE.search(text) or SERVICE_INFORMATION.search(text) or PLATFORM_ACTION.search(text))
+            and not EXPLICIT_POST_LOOKUP.search(text) and not explicit_peer_lookup(text)):
+        return False
+    return should_search_posts(text)
+
+
 def supported_request(text, profile, memory=None):
     """Keep the supported question intact for retrieval or tools, and reply to independent limits."""
     questions, notices, omitted = [], [], []
-    for part in REQUEST_BREAK.split(text):
-        part = part.strip()
-        if not part:
+    parts = [part.strip() for part in REQUEST_BREAK.split(text) if part.strip()]
+    for i, part in enumerate(parts):
+        if (i + 1 < len(parts) and is_weather_forecast(parts[i + 1])
+                and WEATHER_BACKGROUND.fullmatch(part) and not INDEPENDENT_REQUEST.search(part)):
             continue
         notice = service_information(part, profile) or limit_reply(part, profile)
         if (not notice and not mentions_business(part, profile)
@@ -216,6 +248,8 @@ def supported_request(text, profile, memory=None):
             if (not notice and "search_offers" in profile.skills and DAY_MENTION.search(part)
                     and QUESTION.search(part) and not MENU_ELLIPSIS.fullmatch(DAY_MENTION.sub("", part))):
                 notice = "这个问题我暂时帮不上忙。我可以查本小区的菜单和订餐规则。"
+            if notice and post_request(part, profile):
+                notice = None
         if notice:
             omitted.append(part)
             if notice not in notices:
