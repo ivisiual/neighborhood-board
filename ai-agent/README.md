@@ -23,6 +23,12 @@ LLM_API_KEY=
 
 详细联调文档在项目负责人的 IDEA 工作区 `Requirement/协同/AI-Agent/`。Python 服务的实时接口契约见启动后的 `/openapi.json`。
 
+## 本地闲聊技能
+
+订餐助手的 `casual_chat` 技能在 [agent.yaml](profiles/meal_ordering/agent.yaml) 中启用。可按饮食类别补充品牌或食物别名。LangGraph 在规则检索前识别明确的日常闲聊，允许紧接着追问同一品牌的门店或折扣。切换话题后不再沿用该指代。关闭技能时从 skills 中移除 `casual_chat`。
+
+例如“我想吃麦当劳”会收到轻松的回应。“那附近有吗”会建议用地图按距离查找。“邻居发过麦当劳拼单吗”仍使用住户可见的帖子。本地闲聊不访问外部搜索，不获取定位，不创建订单，也不会把闲聊当作社区规则引用。覆盖范围见[路由测试](tests/test_casual_chat.py)。
+
 ## 住户问答正文
 
 邻里订餐助手的[知识正文](profiles/meal_ordering/knowledge.yaml)包含 9 篇、23 节，覆盖取餐、社区公约、留言可见范围、闲置和拼单。每节都能作为小程序可打开的引用。离线演示加载这些样稿。连接 Java 时，Agent 使用管理员在对应小区已发布并完成索引的版本。

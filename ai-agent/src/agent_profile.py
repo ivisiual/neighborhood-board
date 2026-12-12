@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 
 from capabilities import ALLOWED_ACTIONS, SKILLS, WORKFLOWS
+from casual_chat import CRAVINGS
 from knowledge import Lexicon, default_lexicon
 from turn_store import conversation_scope
 
@@ -145,6 +146,19 @@ def load_profile(name=None):
     unknown = [skill for skill in skills if skill not in SKILLS]
     if unknown:
         raise ProfileError(f"配置引用了未注册的技能：{', '.join(unknown)}")
+    chat_topics = data.get("casual_chat", {})
+    if not isinstance(chat_topics, dict):
+        raise ProfileError("casual_chat 需要按类别设置词表")
+    chat_brands = {}
+    for category, names in chat_topics.items():
+        if category not in CRAVINGS or not isinstance(names, list):
+            raise ProfileError(f"闲聊类别或词表无效：{category}")
+        for name in names:
+            if not isinstance(name, str) or not re.fullmatch(r"[\u3400-\u9fffA-Za-z0-9]{1,24}", name):
+                raise ProfileError("闲聊词条应为 1 至 24 个汉字、字母或数字")
+            if name.casefold() in chat_brands:
+                raise ProfileError(f"重复的闲聊词条：{name}")
+            chat_brands[name.casefold()] = (name, category)
     workflows = tuple(data.get("workflows") or [])
     unknown_flows = [item for item in workflows if item not in WORKFLOWS]
     if unknown_flows:
@@ -203,6 +217,7 @@ def load_profile(name=None):
     demo = tuple(str(item) for item in data.get("demo") or ())
     return Profile(
         id=identifier, title=title, directory=directory, instructions=instruction_text,
+        chat_brands=chat_brands,
         model_instructions=model_instructions.strip(),
         greeting=str(data.get("greeting") or f"你好，我是{title}。"),
         thanks=str(data.get("thanks") or "不客气。"),

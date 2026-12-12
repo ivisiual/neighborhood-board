@@ -8,6 +8,7 @@ from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
+from casual_chat import Chat, Lookup, match_topic
 from dialogue import (
     local_turn, menu_browse_request, model_fallback, post_request, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
 )
@@ -27,7 +28,7 @@ from agent_profile import load_profile
 
 
 PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(?:没有)?人|邻居|住户|街坊")
-REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset")
+REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand")
 TURN_WINDOW = ChatPromptTemplate.from_messages([
     MessagesPlaceholder("history", n_messages=1),
     ("human", "{question}"),
@@ -42,6 +43,8 @@ class TurnInput(TypedDict):
 
 class Turn(TurnInput, total=False):
     messages: Annotated[list[BaseMessage], add_messages]
+    chat: Chat
+    menu_title: str
     plan: Plan
     model_deadline: float
     previous_draft: str | None
@@ -143,6 +146,13 @@ def build_flow(planner=None, profile=None):
         memory = state["memory"]
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline"), "memory": memory}
+        if "casual_chat" in profile.skills:
+            topic = match_topic(text, profile, prior.get("chatBrand"), memory)
+            if isinstance(topic, Chat):
+                return {"chat": topic}
+            if isinstance(topic, Lookup):
+                field = "text" if topic.intent == "posts" else "menu_title"
+                return {"plan": Plan(intent=topic.intent), field: topic.subject}
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.
         if ("search_posts" in profile.skills and prior.get("postQuery") == ""
                 and is_post_time_followup(text)):
@@ -193,7 +203,18 @@ def build_flow(planner=None, profile=None):
     def decline(state):
         return outcome("fallback", profile.fallback, preserved(state["memory"], profile))
 
+    def casual_chat(state):
+        chat = state["chat"]
+        memory = preserved(state["memory"], profile)
+        if chat.brand:
+            # A new food topic ends an unfinished selection, never a quoted draft.
+            memory = {k: v for k, v in memory.items() if k == "draftId"}
+            memory["chatBrand"] = chat.brand
+        return outcome("text", chat.text, memory)
+
     nodes = {"decline": decline}
+    if "casual_chat" in profile.skills:
+        nodes["casual_chat"] = casual_chat
     if "search_posts" in profile.skills:
         nodes["posts"] = lambda state: posts_turn(state, profile)
     if "answer_policy" in profile.skills:
@@ -207,6 +228,8 @@ def build_flow(planner=None, profile=None):
         nodes["confirm"] = lambda state: confirm_turn(state, profile)
 
     def choose(state):
+        if state.get("chat"):
+            return "casual_chat"
         if state.get("reply"):
             return "remember"
         intent = state["plan"].intent

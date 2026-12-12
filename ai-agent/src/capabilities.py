@@ -13,6 +13,7 @@ SKILL_ANCHORS = {
 
 # Tool names executed by the host. A profile only grants the skills it lists.
 SKILLS = {
+    "casual_chat": {"tools": ()},
     "answer_policy": {"tools": ("search_rules",)},
     "search_offers": {"tools": ("offers",)},
     "search_posts": {"tools": ("visible_posts",)},

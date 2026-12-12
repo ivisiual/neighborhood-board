@@ -10,7 +10,14 @@ missing_evidence:
   late_charge: "本小区已发布的资料中没有找到迟到取餐的收费标准，无法确认会不会扣费或具体金额。可以联系本小区管理员核实。"
 signals: builtin
 storage: legacy
-skills: [answer_policy, search_offers, get_my_orders, create_draft, search_posts]
+skills: [answer_policy, search_offers, get_my_orders, create_draft, search_posts, casual_chat]
+casual_chat:
+  fast_food: [麦当劳, 麦记, 金拱门, 肯德基, KFC, 汉堡王, 德克士, 华莱士, 汉堡, 薯条, 炸鸡]
+  pizza: [必胜客, 达美乐, 披萨, 比萨, pizza]
+  coffee: [瑞幸咖啡, 瑞幸, 星巴克, 库迪, 咖啡, 拿铁, 美式]
+  tea: [喜茶, 蜜雪冰城, 奈雪的茶, 茶百道, 霸王茶姬, 沪上阿姨, 奶茶, 果茶]
+  hot_food: [海底捞, 呷哺呷哺, 火锅, 麻辣烫, 烧烤]
+  dessert: [冰淇淋, 冰激凌, 甜品, 蛋糕, 甜甜圈]
 workflows: [meal_booking]
 actions: [rules, offers, contact_admin]
 help_replies:
