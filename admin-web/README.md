@@ -39,3 +39,9 @@ npm run preview
 在 `admin-web/` 执行 `npm run accept:operations`，脚本启动临时 PostgreSQL、Java 和前端，用 Chrome 验证真实操作及审计。执行条件及隔离数据库配置见 [V02 任务卡](../Requirement/协同/V02-订单审核与内容治理.md)。
 
 V03 使用 `npm run accept:admin`，在隔离 PostgreSQL 上通过浏览器检查账号、配置、知识和审计。验收连接独立的真实 Python Agent，使用临时 SQLite 索引与 mock 模型；只对开发数据执行账号角色、开关等写操作。依赖与命令见 [V03 任务卡](../Requirement/协同/V03-权限配置知识与审计.md)。
+
+## 小程序订单联调
+
+先在 `idea-app` 运行 `./mvnw -DskipTests package`，然后在 `admin-web` 运行 `npm run accept:orders`。需要 JDK 21、Node.js 22 以上、已安装的前端依赖和 PostgreSQL 工具。若 `initdb`、`pg_ctl`、`psql` 未在 PATH 中，设置 `PG_BIN` 指向它们所在的目录。
+
+脚本每次创建隔离库，用随机测试密码登录买家与供餐者。它模拟小程序宿主的弹窗和回包丢失，保留真实 Java HTTP 请求，核对取消、交接、页面回执、库存和动作流水。脚本不连接日常库。
