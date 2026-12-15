@@ -10,7 +10,8 @@ DAY_WORDS = {
     "前天": -2, "昨天": -1, "昨日": -1, "昨晚": -1, "今天": 0, "今日": 0, "今晚": 0, "今早": 0,
     "明天": 1, "明日": 1, "明晚": 1, "明早": 1, "后天": 2, "大后天": 3,
 }
-DAY_TOKEN = re.compile(r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|" +
+CALENDAR_DAY = r"(?<![0-9])(?:[0-9]{4}\s*年\s*)?[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*[日号]"
+DAY_TOKEN = re.compile(CALENDAR_DAY + "|" + r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|" +
                        "|".join(sorted(DAY_WORDS, key=len, reverse=True)))
 SLOTS = re.compile(r"午餐|午饭|中午|晚餐|晚饭|晚上")
 _ANY = r"(?:不限|都(?:可以|行|可)|随便|无所谓)"
@@ -60,9 +61,18 @@ def service_date(text, ctx):
     if not tokens:
         return None
     today = local_today(ctx)
+
+    def resolve(token):
+        if token in DAY_WORDS:
+            return today + timedelta(days=DAY_WORDS[token])
+        if "月" in token:
+            fields = [int(part) for part in re.findall(r"[0-9]+", token)]
+            # A month and day without an explicit year refer to this Shanghai calendar year.
+            return date(*(fields if len(fields) == 3 else [today.year, *fields]))
+        return date.fromisoformat(token)
+
     try:
-        days = {today + timedelta(days=DAY_WORDS[token]) if token in DAY_WORDS else date.fromisoformat(token)
-                for token in tokens}
+        days = {resolve(token) for token in tokens}
     except (ValueError, OverflowError):
         return "invalid"
     if len(days) != 1:

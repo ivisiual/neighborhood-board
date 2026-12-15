@@ -136,3 +136,12 @@ class HistoryTest(unittest.TestCase):
         client = JavaTools("http://127.0.0.1:8080", "test", "delegated", "menu-test",
                            transport=httpx.MockTransport(handler))
         self.assertEqual(client.offers(day="2026-12-03", slot="dinner"), [])
+
+    def test_calendar_dates_browse_the_same_month(self):
+        self.tools.menu.append(dict(self.tools.menu[1], offerId='dec20', serviceDate="2026-12-20"))
+        for query in ("12月20日晚餐有什么饭", "12 月 20 号晚餐菜单", "2026年12月20日 晚餐有什么菜"):
+            with self.subTest(query=query):
+                self.memory = {}
+                self.assertEqual([row["offerId"] for row in self.turn(query)["offers"]], ["dec20"])
+        self.assertIn("2026-12-01", self.turn("那12月1号呢")["text"])
+        self.assertEqual(self.turn("12月32日有什么饭")["kind"], "clarify")
