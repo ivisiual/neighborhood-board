@@ -21,11 +21,67 @@ function receiptText(order) {
 Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
-    sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
+    streamText: '', streamStatus: '', sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
     dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
     realStatus: '', canChat: false, canBook: false, accessError: ''
   },
+  stopStream() {
+    const stream = this.stream;
+    if (!stream) return;
+    this.stream = null;
+    stream.cancelled = true;
+    clearTimeout(stream.timer);
+    stream.timer = null;
+    stream.fragments.length = 0;
+    stream.finish?.();
+    stream.abort?.();
+  },
+  beginStream() {
+    const stream = {fragments:[], text:'', timer:null, lastPaint:0};
+    this.stream = stream;
+    const active = () => this.stream === stream && this.accountVersion === java.sessionVersion();
+    // 只消费服务端已发的 delta。突发分块合并刷新，done 后最多再用十帧收尾。
+    const interval = 40;
+    const paint = () => {
+      stream.timer = null;
+      if (!active()) return stream.finish?.();
+      const now = Date.now();
+      const left = stream.fragments.length;
+      if (!left) return stream.finish?.();
+      const frames = stream.deadline ? Math.max(1, Math.ceil((stream.deadline-now)/interval)) : 10;
+      const count = Math.ceil(left/frames);
+      stream.text += stream.fragments.splice(0,count).join('');
+      stream.lastPaint = now;
+      this.received({streamText:stream.text, streamStatus:''});
+      if (stream.fragments.length || stream.finish) stream.timer = setTimeout(paint,interval);
+    };
+    stream.onEvent = event => {
+      if (!active()) return;
+      if (event.type === 'status') {
+        if (!stream.text) this.received({streamStatus:event.text});
+        return;
+      }
+      if (!event.text) return;
+      stream.fragments.push(event.text);
+      if (stream.timer) return;
+      const wait = interval - (Date.now() - stream.lastPaint);
+      if (stream.text && wait > 0) stream.timer = setTimeout(paint,wait);
+      else paint();
+    };
+    stream.drain = () => {
+      if (!active() || !stream.text) return;
+      const wait = interval - (Date.now() - stream.lastPaint);
+      if (!stream.timer && wait <= 0) return;
+      return new Promise(resolve => {
+        stream.finish = resolve;
+        stream.deadline = Date.now() + 10 * interval;
+        if (!stream.timer) stream.timer = setTimeout(paint,wait);
+      });
+    };
+    return stream;
+  },
   resetSession() {
+    this.stopStream();
     this.accountVersion = java.sessionVersion();
     this.session = blankSession();
     this.confirmKeys = Object.create(null);
@@ -69,10 +125,10 @@ Page({
     if (this.data.mode === 'real') return this.refreshAccess();
   },
   onHide() { this.viewEvent = null; this.accessRevision = (this.accessRevision || 0) + 1; },
-  onUnload() { this.viewEvent = null; this.epoch += 1; },
+  onUnload() { this.viewEvent = null; this.epoch += 1; this.stopStream(); },
   clearPrivateTurns(realStatus) {
     this.resetSession();
-    this.setData({ realStatus, canChat: false, canBook: false, turns: [], draft: '', canSend: false,
+    this.setData({ streamText:'', streamStatus:'', realStatus, canChat: false, canBook: false, turns: [], draft: '', canSend: false,
       booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false,
       recoverIndex: -1, contextTitle: '', contextBook: '' });
   },
@@ -166,7 +222,7 @@ Page({
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
     if (!this.data.canDemo || this.saving) return;
     this.resetSession();
-    this.setData({ mode, turns: [], draft: '', canSend: false, sending: false, saving: false, booking: null, toolsOpen: false, error: '', canRetry: false, recoverIndex: -1, dropResponse: false, unseen: false, keyboard: 0, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: '' });
+    this.setData({ mode, streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, sending: false, saving: false, booking: null, toolsOpen: false, error: '', canRetry: false, recoverIndex: -1, dropResponse: false, unseen: false, keyboard: 0, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: '' });
     if (mode === 'real') return this.refreshAccess();
   },
   onReady() { this.measureThread(); },
@@ -290,28 +346,39 @@ Page({
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
     this.cardDraft = null;
-    this.setData({ turns, booking: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
+    this.setData({ turns, streamText:'', streamStatus:'', booking: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
     this.jumpLatest();
     try {
       const reply = mode === 'demo'
         ? demoReply(this.session, body.text, Date.now(), this.data.contextTitle)
-        : await java.sendMessage(body);
+        : await java.sendMessage(body, this.beginStream());
       if (this.epoch !== epoch) return;
-      remember(this.session, reply);
+      if (this.stream) await this.stream.drain();
+      if (this.epoch !== epoch) return;
+      if (mode === 'real' && this.accountVersion !== java.sessionVersion()) return this.clearPrivateTurns('');
       const view = present(reply, { demo: mode === 'demo', question: body.text });
+      remember(this.session, reply);
       const next = this.data.turns.slice();
       const existing = next.findIndex(turn => turn.role === 'assistant' && turn.messageId === view.messageId);
       if (existing >= 0) next[existing] = view;
       else next.push(view);
-      this.received({ turns: next });
+      this.received({ turns: next, streamText:'', streamStatus:'', sending:false });
     } catch (err) {
       if (this.epoch !== epoch) return;
+      if (mode === 'real' && (this.accountVersion !== java.sessionVersion() || err?.code === 'SESSION' || err?.status === 401))
+        return this.clearPrivateTurns('');
+      if (err?.code === 'MEMBER_REVOKED' || err?.code === 'MEMBER_PENDING' ||
+          (err?.status === 403 && err.code !== 'FEATURE_DISABLED')) return this.clearPrivateTurns('restricted');
       // Restore a failed typed question without overwriting anything composed while waiting.
       const restored = !preset && !this.data.draft ? { draft: body.text, canSend: true } : {};
-      this.setData({ ...restored, error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
+      this.setData({ ...restored, streamText:'', streamStatus:'', sending:false, error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
-      if (this.epoch === epoch) { this.sending = false; this.setData({ sending: false }); }
+      if (this.epoch === epoch) {
+        this.stopStream();
+        this.sending = false;
+        if (this.data.sending) this.setData({ sending:false, streamStatus:'', streamText:'' });
+      }
     }
   },
   retry() {

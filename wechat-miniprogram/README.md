@@ -113,3 +113,14 @@ node --test wechat-miniprogram/tests/*.test.js Requirement/协同/质量验收/i
 多图发布时，原先退出表单仍继续上传和发布。现在退出后停止后续请求，已送达服务器的请求仍可能完成，迟到的回包不会跳回帖子。断网时留在原页重试可复用成功图片并保留封面顺序。匿名留言重试保留输入，发送成功后清空正文和住址。
 
 复跑上节的 Node 命令，基线 151 项，新增 5 项。微信 wcc、wcsc 编译后以模拟回复检查模板操作和 320、390 像素下的换行。本机真实接口及隔离库均已核对，复跑方式见 [历史菜单联调](../admin-web/README.md#历史菜单联调)。待真机复核上传中退出。
+
+## 2026-12-15 聊天流式回复
+
+住户登录后在「邻里小帮手」提问。小程序通过 Java 的 `POST /api/v1/chat/messages/stream` 读取 UTF-8 NDJSON，登录凭据、环境和请求体沿用原聊天接口。临时气泡只显示已收到的内容。可选的 status 显示进度，delta 先显示首段，同包短语每 40 毫秒合并刷新，收到完整回复后最多约十帧收尾。只有 done.reply 会生成正式消息和可操作卡片。历史菜单保留换行，旧选餐保持只读。
+
+### 宿主联调
+
+- 用原登录流程建立会话。让 `wx.canIUse('request.object.enableChunked')` 返回 true，提供 `wx.request(options)`。聊天页调用 `java.sendMessage(body, stream)`，其中 stream.onEvent 处理进度和文本。普通单参数调用保持原接口。
+- 流请求由 wx.request 直接发送，不经过测试用的 setTransport。宿主需同步返回带 `onChunkReceived(callback)` 和 `abort()` 的任务。按实际响应顺序传入 `callback({data:Uint8Array.from(chunk).buffer})`，结束后调 `options.success({statusCode:200,data:''})`。断网调 options.fail。观察页面 setData 中的 streamStatus、streamText 和最终 turns。可参照 [宿主用例](tests/chat-stream.test.js)。
+- 没有分块能力时使用原接口。仅在尚未开始接收事件且服务明确返回 404、405 或 501 时用同一编号兼容旧路由。已开始的流缺少 done、解码失败或断网时由住户点「重试」，复用原 messageId。聊天重试不发送订单确认请求。
+- 在小程序目录执行 `node --test tests/chat-stream.test.js`。仓库根目录执行 `node --test wechat-miniprogram/tests/*.test.js Requirement/协同/质量验收/i02-client-regressions.test.cjs`。基线 156 项，新增 16 项。wcc、wcsc 编译及模拟宿主检查涵盖 320、375、390 像素下的长餐名、状态提示、临时气泡、引用、菜单和确认卡。长餐名及长状态原会撑宽滚动区，现已折行。本机 D001 联调与跨端隔离库已验证分块传输、增量显示及断流重试，待微信真机复核。

@@ -8,6 +8,8 @@ let eventOwner; // undefined until /me verifies the current token; null for an u
 let loginInFlight = null;
 let binding = '';
 let transport = null;
+const chatStream = require('./chat-stream');
+const streams = new Set();
 
 function baseUrl() {
   return String(config.javaBase || '').trim().replace(/\/$/, '');
@@ -140,6 +142,8 @@ function sessionError() {
 }
 function clearSession(purge = false) {
   generation++;
+  for (const stream of streams) stream.abort?.();
+  streams.clear();
   binding = '';
   cachedToken = '';
   loginInFlight = null;
@@ -240,7 +244,10 @@ async function request(method, path, data, key, media = {}) {
   const token = await ensureSession(service);
   checkVersion(version,service.scope);
   try {
-    const result = await http({ method,path,data,header:auth(token,key),...media },service.base);
+    const result = media.stream
+      ? await chatStream.receive({url:service.base+path, header:auth(token), data, stream:media.stream,
+          describe, check:()=>checkVersion(version,service.scope)})
+      : await http({ method,path,data,header:auth(token,key),...media },service.base);
     checkVersion(version,service.scope);
     if (method === 'GET' && path === '/api/v1/me') {
       const me = result.body;
@@ -330,7 +337,22 @@ async function openPreview() {
     listPickup: cursor => read(collectionPath('/api/v1/form-options/pickup', cursor))
   };
 }
-function sendMessage(body) { return request('POST', '/api/v1/chat/messages', body); }
+async function sendMessage(body, stream) {
+  const path = '/api/v1/chat/messages';
+  if (!stream || !chatStream.supported()) return request('POST', path, body);
+  const version = generation;
+  streams.add(stream);
+  try {
+    return await request('POST', path+'/stream', body, undefined, {stream});
+  } catch (err) {
+    // 只有旧服务器明确不提供这条路由，且还没收到流事件时才兼容旧接口。
+    if (!err.noStreamRoute || version !== generation || stream.cancelled) throw err;
+    return request('POST', path, body);
+  } finally {
+    streams.delete(stream);
+    stream.abort = null;
+  }
+}
 function confirmDraft(draftId, key) {
   return request('POST', '/api/v1/order-drafts/' + encodeURIComponent(draftId) + '/confirm', undefined, key);
 }

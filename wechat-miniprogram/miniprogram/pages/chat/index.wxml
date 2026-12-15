@@ -107,7 +107,11 @@
           <view wx:if="{{item.actions.length && (mode==='demo' || canChat)}}" class="fallback-actions"><button wx:for="{{item.actions}}" wx:for-item="action" wx:key="id" class="pill-action" data-action="{{action.id}}" data-text="{{action.text}}" disabled="{{sending}}" bindtap="fallbackAction">{{action.label}}</button></view>
         </block>
       </view>
-      <view wx:if="{{sending}}" class="pending" role="status"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>正在回复</text><text class="dots">···</text></view>
+      <view wx:if="{{sending && streamText}}" class="turn assistant">
+        <view class="byline"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>邻里小帮手</text></view>
+        <view class="bubble"><text selectable="true">{{streamText}}</text><text class="cursor" aria-hidden="true"></text></view>
+      </view>
+      <view wx:elif="{{sending}}" class="pending" role="status"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>{{streamStatus || '正在回复'}}</text><text class="dots">···</text></view>
       <view wx:if="{{error && recoverIndex<0}}" class="problem" role="alert"><text>{{error}}</text>
         <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" data-keep="1" bindtap="retry">重试</button><button wx:if="{{mode==='real' && canBook}}" class="pill-action" bindtap="openResident">手动预订</button></view>
       </view>

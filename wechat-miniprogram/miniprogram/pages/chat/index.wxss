@@ -81,3 +81,15 @@ page {height:100%;background:#f7f7ef}
 .input-shell .send {width:42px;height:42px;padding:0;border-radius:13px;background:#28553d;color:white;font-size:24px}
 .dock .jump {position:absolute;right:14px;bottom:100%;margin-bottom:6px;border:1px solid #bfd0b9;background:#fffefa;font-size:13px}
 @media (max-width:350px) {.thread {padding-left:10px;padding-right:10px}.welcome-copy {padding:12px}.welcome-title {font-size:21px}}
+/* 微信滚动容器与内部 flex 子项均需允许收窄，长名称和无空格文本也能折行。 */
+.chat-screen,.chat-main,.thread,.input-shell {width:100%;min-width:0;box-sizing:border-box}
+.chat-screen {max-width:100%}
+.thread {overflow-wrap:anywhere;word-break:break-word}
+.turn,.bubble,.pending,.pending text,.context,.meal-card,.card-title,.citation,.citation-link text,.fallback-actions,.problem,.toolbar-actions,.session-name {min-width:0}
+.bubble text,.context,.pending text,.citation-link text,.card-title,.caption,.pickup,.problem text,.welcome-desc {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-all}
+.pending .dots,.input-shell .send {flex:none}
+.input-shell textarea {width:0;flex:1 1 0%}
+.card-actions,.toolbar,.toolbar-actions {flex-wrap:wrap}
+.card-actions,.fallback-actions {max-width:100%}
+.chat-screen button {min-width:0;white-space:normal;overflow-wrap:anywhere}
+.cursor {display:inline-block;width:3px;height:1em;vertical-align:-.13em;background:#43815c;border-radius:2px;margin-left:3px}
