@@ -38,3 +38,15 @@ test('体验版仅按住户订单接口约定转发详情、取消和登记取�
     assert.equal(allows(target), false, target);
   }
 });
+
+test('流式聊天只允许 POST，绕开缓存、压缩与代理缓冲', () => {
+  const base = '/api/v1/chat/messages';
+  for (const target of [base, base + '/stream']) assert.ok(allows('POST:' + target));
+  for (const target of ['GET:' + base + '/stream', 'POST:' + base + '/stream/',
+    'POST:' + base + '/stream/extra', 'POST:/internal/v1/turns/stream']) assert.equal(allows(target), false);
+  const block = template.match(/location = \/api\/v1\/chat\/messages\/stream \{([\s\S]*?)\n    \}/)?.[1] || '';
+  for (const item of ['proxy_buffering off;', 'proxy_cache off;', 'gzip off;', 'proxy_http_version 1.1;',
+    'proxy_set_header Accept-Encoding "";', 'if ($neighborhood_wechat_allowed = 0) { return 404; }']) {
+    assert.ok(block.includes(item), item);
+  }
+});
