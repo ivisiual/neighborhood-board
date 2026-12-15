@@ -45,3 +45,7 @@ V03 使用 `npm run accept:admin`，在隔离 PostgreSQL 上通过浏览器检�
 先在 `idea-app` 运行 `./mvnw -DskipTests package`，然后在 `admin-web` 运行 `npm run accept:orders`。需要 JDK 21、Node.js 22 以上、已安装的前端依赖和 PostgreSQL 工具。若 `initdb`、`pg_ctl`、`psql` 未在 PATH 中，设置 `PG_BIN` 指向它们所在的目录。
 
 脚本每次创建隔离库，用随机测试密码登录买家与供餐者。它模拟小程序宿主的弹窗和回包丢失，保留真实 Java HTTP 请求，核对取消、交接、页面回执、库存和动作流水。脚本不连接日常库。
+
+## 历史菜单联调
+
+在上述环境中装好 `ai-agent/.venv` 的依赖，运行 `npm run accept:menu-history`。脚本在临时库设置昨天和明天同名不同价的菜品，启动真实 Java 和 Python 服务，在 Node 中模拟微信宿主调用聊天页面。它核对截单和售罄记录、单价追问、旧卡失效、重选份数，并检查前后草稿数、订单数和每道菜的库存。

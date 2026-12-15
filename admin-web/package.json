@@ -15,6 +15,7 @@
     "accept": "node scripts/accept.mjs",
     "accept:accounts": "node scripts/accept-accounts.mjs",
     "accept:orders": "node scripts/accept-orders.mjs",
+    "accept:menu-history": "node scripts/accept-menu-history.mjs",
     "accept:events": "node scripts/accept-events.mjs",
     "accept:supplier": "node scripts/accept-supplier.mjs",
     "accept:membership": "node scripts/accept-membership.mjs",
