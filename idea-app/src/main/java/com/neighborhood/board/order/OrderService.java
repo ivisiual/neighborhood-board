@@ -156,12 +156,12 @@ public class OrderService {
 
     private DraftResponse createDraft(MemberRow member, String requestKey, byte[] hash, UUID offerId, String slot,
                                       int qty, String source, UUID conversationId) {
+        requireLocked(member.communityId(), member.memberId());
         var existing = orders.lockDraftByKey(member.communityId(), member.memberId(), requestKey);
         if (existing.isPresent()) {
             return replayDraft(existing.get(), hash);
         }
         requireBooking(member.communityId());
-        requireLocked(member.communityId(), member.memberId());
         OfferLock offer = orders.lockOffer(member.communityId(), offerId).orElseThrow(ApiException::notFound);
         requireLocked(member.communityId(), offer.sellerId());
         var raced = orders.lockDraftByKey(member.communityId(), member.memberId(), requestKey);
@@ -207,6 +207,7 @@ public class OrderService {
     }
 
     private OrderResponse confirmDraft(MemberRow member, UUID draftId, String requestKey, byte[] hash, UUID proposed) {
+        requireLocked(member.communityId(), member.memberId());
         IdempotencyRow fresh = beginIdempotency(member, "confirm-draft", requestKey, hash, proposed);
         if (fresh == null) {
             return replayOrder(member, "confirm-draft", requestKey, hash, true);
@@ -218,7 +219,6 @@ public class OrderService {
             return toOrder(existing.get());
         }
         requireBooking(member.communityId());
-        requireLocked(member.communityId(), member.memberId());
         OfferLock offer = orders.lockOffer(member.communityId(), draft.offerId()).orElseThrow(ApiException::notFound);
         requireLocked(member.communityId(), offer.sellerId());
         if (!sameTerms(draft, offer)) {
@@ -242,6 +242,7 @@ public class OrderService {
     }
 
     private OrderResponse finish(MemberRow member, UUID orderId, String requestKey, byte[] hash, boolean cancel) {
+        requireLocked(member.communityId(), member.memberId());
         String operation = cancel ? "cancel-order" : "complete-order";
         IdempotencyRow fresh = beginIdempotency(member, operation, requestKey, hash, orderId);
         if (fresh == null) {
@@ -378,6 +379,8 @@ public class OrderService {
         return toOrder(done);
     }
 
+    // Take the actor's shared lock inside every attempt, before reading replay results.
+    // Admin review locks the same member FOR UPDATE, so a committed revocation wins.
     private void requireLocked(UUID communityId, UUID memberId) {
         String status = orders.lockMember(communityId, memberId).orElse("revoked");
         if (!"approved".equals(status)) {

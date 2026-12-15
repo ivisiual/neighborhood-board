@@ -1,5 +1,6 @@
 package com.neighborhood.board;
 
+import com.neighborhood.board.order.OrderRepository;
 import com.neighborhood.board.security.TokenHasher;
 import com.neighborhood.board.support.TcpProxy;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
@@ -485,6 +486,194 @@ class OrderTransactionIT {
         assertEquals(0, idempotency(lateKey));
         assertEquals(0, ordersOf(lateDraft));
         assertEquals(3, remaining(offerId));
+    }
+
+    @Test
+    @Order(8)
+    void buyerRevokedWhileCancellingCannotRestock() throws Exception {
+        checkRevokedTransition(true);
+    }
+
+    @Test
+    @Order(9)
+    void sellerRevokedWhileCompletingCannotRecordPickup() throws Exception {
+        checkRevokedTransition(false);
+    }
+
+    private static void checkRevokedTransition(boolean cancelOrder) throws Exception {
+        UUID offer = cloneOffer(3);
+        UUID order = submitted(offer, 2);
+        UUID actor = cancelOrder ? BUYER : jdbc().queryForObject(
+                "SELECT seller_id FROM board.meal_order WHERE id=?", UUID.class, order);
+        String requestKey = key();
+        HttpResult denied = revokeWhileWaiting(actor, requestKey, () -> cancelOrder
+                ? cancel(buyer, order, requestKey) : complete(seller, order, requestKey));
+        assertError(denied, 403, "MEMBER_REVOKED", "当前成员资格已撤销");
+        assertEquals(0, idempotency(requestKey));
+        assertEquals(1, remaining(offer));
+        assertEquals(1, count("SELECT count(*) FROM board.meal_order WHERE id=? AND status='SUBMITTED' AND version=1", order));
+        assertEquals(1, count("SELECT count(*) FROM board.order_action WHERE order_id=?", order));
+        assertEquals(1, count("SELECT count(*) FROM board.business_event WHERE business_key=?", order));
+    }
+
+    @Test
+    @Order(10)
+    void cancellationReplayCannotReturnOrderAfterRevocation() throws Exception {
+        UUID offer = cloneOffer(2);
+        UUID order = submitted(offer, 2);
+        String requestKey = key();
+        assertEquals(200, cancel(buyer, order, requestKey).status);
+        HttpResult denied = revokeWhileWaiting(BUYER, requestKey, () -> cancel(buyer, order, requestKey));
+        assertError(denied, 403, "MEMBER_REVOKED", "当前成员资格已撤销");
+        assertEquals(2, remaining(offer));
+        assertEquals(1, idempotency(requestKey));
+        assertEquals(1, actions(order, "CANCELLED"));
+        assertEquals(1, events("order_cancelled", order));
+    }
+
+    @Test
+    @Order(11)
+    void confirmationReplayAfterRevocationCannotDiscloseExistingOrder() throws Exception {
+        UUID offer = cloneOffer(2);
+        HttpResult draft = createDraft(buyer, offer, "dinner", 1, key());
+        UUID draftId = UUID.fromString(draft.json.path("draftId").asText());
+        String requestKey = key();
+        assertEquals(200, confirm(buyer, draftId, requestKey).status);
+        HttpResult denied = revokeWhileWaiting(BUYER, requestKey, () -> confirm(buyer, draftId, requestKey));
+        assertError(denied, 403, "MEMBER_REVOKED", "当前成员资格已撤销");
+        assertEquals(1, remaining(offer));
+        assertEquals(1, ordersOf(draftId));
+        assertEquals(1, idempotency(requestKey));
+    }
+
+    @Test
+    @Order(12)
+    void cutoffStopsNewOrdersButConcurrentCancellationRestocksOnlyOnce() throws Exception {
+        // Fixture: the last portion was submitted at 11:56. The test clock is exactly the cutoff.
+        UUID offer = cloneOffer(1);
+        UUID draft = UUID.randomUUID();
+        UUID order = UUID.randomUUID();
+        jdbc().update("UPDATE board.meal_offer SET cutoff_at=TIMESTAMPTZ '2026-12-02 12:00:00+08' WHERE id=?", offer);
+        insertQuotedDraft(offer, draft, "2026-12-02 11:55:00+08", "2026-12-02 12:00:00+08");
+        var repository = app.getBean(OrderRepository.class);
+        var at = OffsetDateTime.parse("2026-12-02T11:56:00+08:00");
+        assertTrue(repository.deduct(COMMUNITY, offer, 1));
+        repository.insertOrder(COMMUNITY, order, draft, at);
+        repository.insertAction(COMMUNITY, order, null, "SUBMITTED", BUYER, key(), at);
+        repository.insertEvent(COMMUNITY, "order_submitted", at,
+                app.getBean(TokenHasher.class).actorKey(COMMUNITY, BUYER), key(), order);
+        assertEquals(0, remaining(offer));
+
+        String cancelKey = key();
+        for (var result : together(() -> cancel(buyer, order, cancelKey), () -> cancel(buyer, order, cancelKey))) {
+            assertEquals(200, result.status, result.body);
+            assertEquals("CANCELLED", result.json.path("status").asText());
+            assertEquals(2, result.json.path("version").asInt());
+        }
+        assertEquals(1, idempotency(cancelKey));
+        assertEquals(1, actions(order, "CANCELLED"));
+        assertEquals(1, events("order_cancelled", order));
+        assertEquals(1, remaining(offer));
+        assertFalse(listed(offer));
+        assertError(createDraft(buyer, offer, "dinner", 1, key()), 410, "CUTOFF_REACHED", "餐食已截单");
+        assertEquals(1, ordersOf(draft));
+    }
+
+    @Test
+    @Order(13)
+    void concurrentSellerPickupReplaysOnlyForTheSameOrder() throws Exception {
+        UUID offer = cloneOffer(4);
+        UUID order = submitted(offer, 2);
+        UUID another = submitted(offer, 1);
+        String pickupKey = key();
+        for (var result : together(() -> complete(seller, order, pickupKey), () -> complete(seller, order, pickupKey))) {
+            assertEquals(200, result.status, result.body);
+            assertEquals("COMPLETED", result.json.path("status").asText());
+            assertEquals(order.toString(), result.json.path("orderId").asText());
+        }
+        assertError(complete(seller, another, pickupKey), 409, "IDEMPOTENCY_CONFLICT", "同一键已用于其他请求");
+        assertEquals(1, idempotency(pickupKey));
+        assertEquals(1, remaining(offer));
+        assertEquals(1, actions(order, "COMPLETED"));
+        assertEquals(1, events("order_completed", order));
+        assertEquals(0, actions(another, "COMPLETED"));
+        assertEquals(0, events("order_completed", another));
+        for (String token : List.of(buyer, seller)) {
+            HttpResult detail = exchange("GET", "/api/v1/orders/" + order, null, token, null);
+            assertEquals(200, detail.status, detail.body);
+            assertEquals("COMPLETED", detail.json.path("status").asText());
+            assertEquals(3600, detail.json.path("totalFen").asInt());
+            assertEquals(2, detail.json.path("history").size());
+            assertEquals("SUBMITTED", detail.json.at("/history/0/status").asText());
+            assertEquals("COMPLETED", detail.json.at("/history/1/status").asText());
+            assertEquals("seller", detail.json.at("/history/1/actorKind").asText());
+        }
+    }
+
+    @Test
+    @Order(14)
+    void draftReplayAfterRevocationCannotReturnTheQuote() throws Exception {
+        UUID offer = cloneOffer(3);
+        String requestKey = key();
+        HttpResult draft = createDraft(buyer, offer, "dinner", 2, requestKey);
+        assertEquals(200, draft.status, draft.body);
+        HttpResult denied = revokeWhileWaiting(BUYER, requestKey,
+                () -> createDraft(buyer, offer, "dinner", 2, requestKey));
+        assertError(denied, 403, "MEMBER_REVOKED", "当前成员资格已撤销");
+        assertEquals(1, count("SELECT count(*) FROM board.order_draft WHERE offer_id=?", offer));
+        assertEquals(1, events("order_draft_created", UUID.fromString(draft.json.path("draftId").asText())));
+        assertEquals(3, remaining(offer));
+    }
+
+    private static UUID submitted(UUID offer, int qty) throws Exception {
+        var draft = createDraft(buyer, offer, "dinner", qty, key());
+        assertEquals(200, draft.status, draft.body);
+        var order = confirm(buyer, UUID.fromString(draft.json.path("draftId").asText()), key());
+        assertEquals(200, order.status, order.body);
+        return UUID.fromString(order.json.path("orderId").asText());
+    }
+
+    // Hold the same member row lock as admin review. Wait for the HTTP transaction
+    // to queue behind it before committing, so this race does not rely on timing.
+    private static HttpResult revokeWhileWaiting(UUID member, String requestKey, Call request) throws Exception {
+        try (var pool = Executors.newSingleThreadExecutor();
+             var connection = app.getBean(DataSource.class).getConnection()) {
+            connection.setAutoCommit(false);
+            int pid;
+            try (var lock = connection.prepareStatement(
+                    "SELECT pg_backend_pid() FROM board.member WHERE id=? AND status='approved' FOR UPDATE")) {
+                lock.setObject(1, member);
+                try (var row = lock.executeQuery()) {
+                    assertTrue(row.next());
+                    pid = row.getInt(1);
+                }
+            }
+            // Replays can block on a previously saved result instead of a new foreign key.
+            for (String sql : List.of(
+                    "SELECT id FROM board.idempotency_record WHERE buyer_id=? AND request_key=? FOR UPDATE",
+                    "SELECT id FROM board.order_draft WHERE buyer_id=? AND request_key=? FOR UPDATE")) {
+                try (var lock = connection.prepareStatement(sql)) {
+                    lock.setObject(1, member);
+                    lock.setString(2, requestKey);
+                    lock.executeQuery().close();
+                }
+            }
+            var result = pool.submit(request::run);
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (count("SELECT count(*) FROM pg_stat_activity WHERE ?=ANY(pg_blocking_pids(pid))", pid) == 0) {
+                assertFalse(result.isDone(), "request did not wait for the locked row");
+                assertTrue(System.nanoTime() < deadline, "HTTP transaction did not reach the lock");
+                Thread.sleep(10);
+            }
+            try (var update = connection.prepareStatement("UPDATE board.member SET status='revoked' WHERE id=?")) {
+                update.setObject(1, member);
+                assertEquals(1, update.executeUpdate());
+            }
+            connection.commit();
+            return result.get(10, TimeUnit.SECONDS);
+        } finally {
+            jdbc().update("UPDATE board.member SET status='approved' WHERE id=? AND status='revoked'", member);
+        }
     }
 
     private static void insertQuotedDraft(UUID offerId, UUID draftId, String createdAt, String expiresAt) {

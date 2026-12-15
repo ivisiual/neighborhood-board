@@ -163,6 +163,15 @@ curl -sS -D - -H "Authorization: Bearer <accessToken>" \
 
 Swagger UI：<http://127.0.0.1:8080/swagger-ui.html>。Authorize 只填令牌，不填 `Bearer` 前缀。公开分组 JSON：<http://127.0.0.1:8080/v3/api-docs/public-admin>。
 
+### 小程序订单履约与重试
+
+- 买家和供餐者均可用 `GET /api/v1/orders/{id}` 读取本人订单和 `history`。同区旁人、跨区住户或买卖角色用反时返回 404。已撤权的有效会话返回 403 `MEMBER_REVOKED`，令牌已注销则返回 401。
+- 已提交的订单由买家取消或供餐者完成交接。截单阻止新预订，原订单仍能取消，返库不会重新开放预订。供餐日前能否登记交接仍待确认，沿用原行为。
+- 取消与交接各自保存本次操作的 `Idempotency-Key`，弱网重试沿用原键。同一操作把原键用于另一单会返回 409 `IDEMPOTENCY_CONFLICT`。相反终态竞争返回 409 `ALREADY_FINAL`，此时重新获取详情，不在客户端自行增减库存。
+- 2026-12-15 隔离复验。旧实现中，先通过鉴权、再等待事务锁的请求可能在撤权已提交后仍成功。取消、交接、重放取消、重放确认和重放草稿五例均复现 200。现在每次事务尝试先锁定并复核调用人成员资格，再处理幂等记录，撤权先提交时五例均返回 403。原订单、库存、动作和事件保持不变。
+- 在 `idea-app` 运行 `./mvnw -o -B verify -Dit.test=OrderTransactionIT` 复跑 14 项订单集成测试。两连接通过 PostgreSQL 锁等待同步，覆盖并发撤权、同键双击、截单时取消和互斥终态。使用隔离库和随机端口，不依赖日常订单。完整回归运行 `./mvnw -o -B verify`。
+- 完整回归还依赖本机的 `../Requirement`（数据库设计、OpenAPI 和比对脚本）、带 PyYAML 的 python3 及 `../ai-agent/.venv`。新检出且缺少这些资料时，可独立运行上面的订单集成测试。离线模式要求 Maven 依赖已缓存。
+
 ## 管理台
 
 演示账号 `demo-super`、`demo-ops`、`demo-viewer`，口令都是 `demo-local-only`，只在开发种子里存在。会话 Cookie 名 `NB_ADMIN_SESSION`，HttpOnly、SameSite=Lax。写请求再带由该 Cookie 派生的 `X-CSRF-Token`。先读 CSRF，登录后 Cookie 会轮换，要再读一次。HTTPS 部署设置 `APP_ADMIN_COOKIE_SECURE=true`；本地 HTTP 保持默认关闭。
