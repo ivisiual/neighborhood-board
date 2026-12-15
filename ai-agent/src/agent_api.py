@@ -175,6 +175,10 @@ class TurnContext:
         self._allow("search_offers")
         return self.tools.offers()
 
+    def menu_history(self, day):
+        self._allow("search_offers")
+        return self.tools.menu_history(day)
+
     def my_orders(self, draft_id=None):
         self._allow("get_my_orders")
         return self.tools.my_orders(draft_id)

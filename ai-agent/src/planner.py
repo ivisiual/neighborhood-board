@@ -73,7 +73,7 @@ def quantity(text):
 
 def meal_slot(text):
     lunch = any(w in text for w in ("午餐", "午饭", "中午"))
-    dinner = any(w in text for w in ("晚餐", "晚饭", "晚上", "今晚", "明晚"))
+    dinner = any(w in text for w in ("晚餐", "晚饭", "晚上", "今晚", "明晚", "昨晚"))
     if lunch != dinner:
         return "lunch" if lunch else "dinner"
     return None
@@ -129,7 +129,7 @@ FOLLOWUP_PARTS = re.compile(
 
 
 def booking_followup(text, memory):
-    if not (memory.get("candidateIds") or memory.get("booking")):
+    if not (memory.get("candidateIds") or memory.get("booking") or "historyOffset" in memory):
         return False
     text = text.strip()
     if re.search(r"有(?:什么|啥|哪些)|吃什么|几份|多少钱|怎么|哪里|吗|[？?]", text):

@@ -75,8 +75,11 @@ class MealSnapshot(Card):
     pickupNote: PickupNote
 
 
-class Offer(MealSnapshot):
-    remainingQty: Count
+class HistoricalMeal(Card):
+    """Resident-facing menu record with no bookable identifier or pickup information."""
+    title: Title
+    serviceDate: str
+    unitPriceFen: Count
     slots: Annotated[list[Slot], Field(min_length=1, max_length=2, json_schema_extra={"uniqueItems": True})]
 
     @field_validator("slots")
@@ -85,6 +88,10 @@ class Offer(MealSnapshot):
         if len(set(slots)) != len(slots):
             raise ValueError("repeated meal slot")
         return slots
+
+
+class Offer(MealSnapshot, HistoricalMeal):
+    remainingQty: Count
 
 
 class BookingSnapshot(MealSnapshot):
@@ -228,6 +235,12 @@ class JavaTools:
     def offers(self):
         return self._list("offers", Offer)
 
+    def menu_history(self, day):
+        rows = self._list("menu-history", HistoricalMeal, {"serviceDate": day, "limit": 100})
+        if any(row["serviceDate"] != day for row in rows):
+            raise ToolError(502, "INVALID_TOOL_RESPONSE")
+        return rows
+
     def my_orders(self, draft_id=None):
         if draft_id is not None:
             valid_java_id(draft_id)
@@ -266,6 +279,10 @@ class DemoTools:
     def visible_posts(self, *, history=False, since=None):
         # This demo contains synthetic meal offers, with no resident post corpus.
         raise ToolError(503, "POSTS_SOURCE_UNAVAILABLE")
+
+    def menu_history(self, day):
+        # The offline demo has no historical menu archive.
+        return []
 
     def offers(self):
         return self._offers_at(self._clock().astimezone(_BEIJING))

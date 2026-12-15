@@ -32,6 +32,9 @@ class Tools:
         self.calls.append("offers")
         return self.menu
 
+    def menu_history(self, day):
+        return []
+
     def create_draft(self, offer, slot, qty):
         self.calls.append(("draft", offer, slot, qty))
         return {"draftId": "d1", "offerId": offer, "slot": slot, "qty": qty,

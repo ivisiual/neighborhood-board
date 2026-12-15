@@ -4,7 +4,7 @@ import re
 
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
 from menu_filters import is_filter_followup, parse_menu_update
-from menu_scope import MORE, menu_detail, menu_scope_followup
+from menu_scope import DAY_TOKEN, MORE, menu_detail, menu_scope_followup
 from planner import QUANTITY, authoritative_intent
 from post_intent import explicit_peer_lookup, is_weather_forecast, should_search_posts
 
@@ -175,8 +175,9 @@ def service_information(text, profile):
 
 # A direct request for a menu can be served locally even without a booking workflow.
 MENU_OVERVIEW = re.compile(
-    r"(?:那|请问|帮我)?(?:今天|今日|明天|后天|今晚|明晚)?(?:午餐|晚餐|午饭|晚饭)?"
+    rf"(?:那|请问|帮我)?(?:(?:{DAY_TOKEN.pattern})\s*)?(?:午餐|晚餐|午饭|晚饭|中午|晚上)?"
     r"(?:有(?:什么|哪些|啥)(?:好吃的|可订的)?(?:饭|菜|餐食|套餐)|(?:看一下|看看|查一下|查|看)(?:今天的|全部|所有)?菜单|全部菜单)"
+    rf"|(?:请问|帮我)?(?:看一下|看看|查一下|查|看)?(?:{DAY_TOKEN.pattern})\s*(?:的)?(?:午餐|晚餐|午饭|晚饭|中午|晚上)?(?:菜单|吃了?(?:什么|啥))"
 )
 # A price in a rule or a personal order is not a menu budget.
 NON_MENU_SUBJECT = re.compile(r"订单|罚款|违约|迟到|退款|退订|扣费|配送费|规则|规定|政策|公约|投诉")

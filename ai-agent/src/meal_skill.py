@@ -207,6 +207,47 @@ def describe_recommendations(filters, rows, scope, today, available):
     return message
 
 
+def history_turn(scope, filters, records, previous, *, today=False, more=False, detail=""):
+    # History can be browsed, never reused as the input to a quote.
+    memory = {"menuScope": scope}
+    if previous.get("draftId"):
+        memory["draftId"] = previous["draftId"]
+    if filters.active:
+        memory["menuFilters"] = asdict(filters)
+    slot = scope.get("slot")
+    rows = [row for row in records if (not slot or slot in row["slots"]) and filters.matches(row)]
+    rows.sort(key=lambda row: "lunch" not in row["slots"])
+    start = previous.get("historyOffset", 0) if more or detail else 0
+    if more:
+        start += 10
+    shown = rows[start:start + 10]
+    memory["historyOffset"] = start
+    day = scope["date"]
+    if not shown:
+        if more:
+            return outcome("text", f"{day} 的菜单已经看完了。", previous)
+        period = day + " " + SLOT_NAME.get(slot, "")
+        condition = "符合条件的" if filters.active else ""
+        return outcome("text", f"{period}没有查到{condition}供餐记录。要换一天看看吗？", memory)
+    memory["menuTitles"] = [row["title"] for row in shown]
+    if detail:
+        match = MENU_ORDINAL.search(detail)
+        if match:
+            token = match[1]
+            index = NUMBERS.get(token, int(token) if token.isdecimal() and len(token) <= 3 else 0)
+            if not 1 <= index <= len(shown):
+                return outcome("text", "这一页没有这道菜。", memory)
+            shown = [shown[index - 1]]
+        else:
+            shown = [row for row in shown if row["title"] in detail] or shown
+    lines = [f"{day} 的菜单"]
+    lines.extend(f"{slot_label(row)} · {row['title']} · {yuan(row['unitPriceFen'])} 元/份" for row in shown)
+    lines.append("这些餐食已截单或售罄，不能预订。" if today else "当天供餐已结束，不能预订。")
+    if start + 10 < len(rows):
+        lines.append("回复“下一页”查看更多。")
+    return outcome("text", "\n".join(lines), memory)
+
+
 def offers_turn(state, profile):
     text = state["text"]
     previous = state["memory"]
@@ -216,12 +257,13 @@ def offers_turn(state, profile):
     memory = preserved(previous, profile)
     update = parse_menu_update(text)
     old_filters = MenuFilters(**previous.get("menuFilters", {}))
-    more = bool(MORE.fullmatch(text) and "candidateIds" in previous)
+    more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous))
     referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
     detail = referenced_detail or (old_filters.active and not update.active and (
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
     ))
-    continuing = update.active or more or detail or menu_scope_followup(text)
+    continuing = (update.active or more or detail or menu_scope_followup(text)
+                  or ("historyOffset" in previous and menu_detail(text, previous)))
     scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
     if scope is None:
         return outcome("clarify", "想看哪一天、哪一餐？请告诉我一个有效的供餐日期和餐次。", previous)
@@ -232,7 +274,20 @@ def offers_turn(state, profile):
         memory = {"draftId": previous["draftId"]} if previous.get("draftId") else {}
     if scope:
         memory["menuScope"] = scope
-    rows = visible_offers(state["context"].offers(), scope.get("slot"), scope.get("date"))
+    ctx = state["context"]
+    day = scope.get("date")
+    today = local_today(ctx).isoformat()
+    history_detail = text if "historyOffset" in previous and menu_detail(text, previous) else ""
+    if day and (day < today or (day == today and "historyOffset" in previous and (more or history_detail))):
+        return history_turn(scope, filters, ctx.menu_history(day), previous,
+                            more=more, today=day == today, detail=history_detail)
+    rows = visible_offers(ctx.offers(), scope.get("slot"), day)
+    if day == today and not rows and not title and not detail:
+        records = ctx.menu_history(day)
+        if any(not scope.get("slot") or scope["slot"] in row["slots"] for row in records):
+            return history_turn(scope, filters, records, previous, today=True, more=more)
+    if "historyOffset" in previous:
+        more = False
     if title:
         rows = [row for row in rows if title.casefold() in row["title"].casefold()]
         if not rows:
@@ -318,6 +373,14 @@ def book_turn(state, profile):
     scope = old.get("menuScope", {})
     slot = explicit_slot or old.get("slot") or scope.get("slot")
     day = service_date(text, ctx) or old.get("date") or scope.get("date")
+    if day and day != "invalid" and (day < local_today(ctx).isoformat()
+                                    or ("historyOffset" in old and day == scope.get("date"))):
+        if day == scope.get("date") and "historyOffset" in old:
+            return outcome("text", f"{day} 的这份菜单仅供回顾，不能预订。要看看可订的菜单吗？", old)
+        keep = {"menuScope": {"date": day}, "historyOffset": 0}
+        if old.get("draftId"):
+            keep["draftId"] = old["draftId"]
+        return outcome("text", f"{day} 的这次供餐已结束，不能预订。要看看可订的菜单吗？", keep)
     memory = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
     if "menuFilters" in old:
         memory.update(menuFilters=old["menuFilters"], candidateIds=old.get("candidateIds", []), menuScope=scope)
@@ -425,6 +488,8 @@ def meal_intercept(text, memory, profile):
     refers_to_dish = re.search(r"帮我|我要|订|预|菜|菜单|饭", text)
     bare_qty = re.fullmatch(r"(?:来|要)?\s*[0-9一二两三四五六七八九十]+\s*份[吧呀。！! ]*", text or "")
     slot_and_qty = quantity(text) is not None and meal_slot(text) and len(text) <= 12
+    if "historyOffset" in memory and (bare_qty or slot_and_qty) and not DAY_TOKEN.search(text):
+        return {"plan": Plan(intent="book")}
     if not active and not refers_to_dish and (bare_qty or slot_and_qty):
         return {"reply": reply("clarify", "想订哪道菜？可以直接说菜名。")}
     return None
