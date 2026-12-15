@@ -48,6 +48,7 @@ public class OpenApiConfig {
                 .pathsToMatch("/internal/**")
                 .packagesToScan("com.neighborhood.board.api.internal")
                 .addOpenApiCustomizer(new B03ContractCustomizer("/openapi/internal.yaml", "I01", "java"))
+                .addOpenApiCustomizer(new B03ContractCustomizer("/openapi/internal.yaml", "MENU_HISTORY", "java"))
                 .build();
     }
 }

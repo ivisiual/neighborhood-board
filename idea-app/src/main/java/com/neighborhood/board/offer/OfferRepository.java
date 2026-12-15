@@ -170,7 +170,7 @@ public class OfferRepository {
                 rs.getString("pickup_note"));
     }
 
-    private static List<String> slots(ResultSet rs) throws SQLException {
+    static List<String> slots(ResultSet rs) throws SQLException {
         Array array = rs.getArray("slots");
         if (array == null) {
             return List.of();

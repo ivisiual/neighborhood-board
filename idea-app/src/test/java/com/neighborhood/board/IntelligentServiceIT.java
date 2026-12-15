@@ -791,6 +791,104 @@ class IntelligentServiceIT {
         assertTrue(citation.path("quote").asText().contains("北门"), restored.body);
     }
 
+    @Test
+    @Order(12)
+    void menuHistoryRequiresOffersReadAndValidShanghaiDay() throws Exception {
+        String route = "/internal/tools/menu-history";
+        String today = route + "?serviceDate=" + day;
+        UUID conversation = UUID.randomUUID();
+        String resident = tokens().issue(BUYER, COMMUNITY, conversation);
+        assertEquals(401, exchange("GET", today, null, null, null, resident, null).status);
+        assertEquals(401, tool("GET", today, null, null, null).status);
+        ObjectNode claims = (ObjectNode) JSON.readTree(Base64.getUrlDecoder().decode(resident.split("\\.")[1]));
+        claims.put("scope", "posts.read");
+        assertEquals(403, tool("GET", today, null, null, sign(claims)).status);
+        assertEquals(403, tool("GET", today, null, null, tokens().issue(PENDING, COMMUNITY, conversation)).status);
+        assertEquals(403, tool("GET", today, null, null, tokens().issue(BUYER, id(2), conversation)).status);
+        for (String query : List.of("", "?serviceDate=", "?serviceDate=2026-02-30", "?serviceDate=0000-01-01",
+                "?serviceDate=" + day.plusDays(1), "?serviceDate=" + day + "&limit=0",
+                "?serviceDate=" + day + "&limit=101", "?serviceDate=" + day + "&cursor=bogus")) {
+            assertEquals(400, tool("GET", route + query, null, null, resident).status, query);
+        }
+        claims.put("scope", "offers.read");
+        historyMeal(COMMUNITY, id(102), "恰到截单", day, "open", true);
+        historyMeal(COMMUNITY, id(102), "已关闭", day, "closed", true);
+        HttpResult page = tool("GET", today, null, null, sign(claims));
+        assertEquals(200, page.status, page.body);
+        var titles = new java.util.HashSet<String>();
+        for (JsonNode item : page.json.path("items")) {
+            assertEquals(java.util.Set.of("title", "serviceDate", "slots", "unitPriceFen"), item.propertyNames());
+            titles.add(item.path("title").asText());
+        }
+        assertEquals(java.util.Set.of("已过截单时间的餐食", "已售罄的餐食", "恰到截单"), titles);
+        JsonNode schema = exchange("GET", "/v3/api-docs/internal", null, null, null, null, null)
+                .json.path("paths").path(route).path("get");
+        assertEquals("offers.read", schema.path("x-required-scope").asText());
+        assertEquals(2, schema.path("security").get(0).size());
+    }
+
+    @Test
+    @Order(13)
+    void menuHistoryPaginatesBySupplyDayAndRechecksVisibility() throws Exception {
+        UUID conversation = UUID.randomUUID();
+        String resident = tokens().issue(BUYER, COMMUNITY, conversation);
+        LocalDate yesterday = day.minusDays(1);
+        String route = "/internal/tools/menu-history?serviceDate=";
+        String query = route + yesterday + "&limit=1";
+        UUID seller = id(102);
+        historyMeal(COMMUNITY, seller, "昨日午餐", yesterday, "open", true);
+        historyMeal(COMMUNITY, seller, "昨日晚餐", yesterday, "open", true);
+        historyMeal(COMMUNITY, seller, "已隐藏", yesterday, "hidden", true);
+        historyMeal(COMMUNITY, seller, "禁用", yesterday, "open", false);
+        historyMeal(id(2), id(105), "外小区", yesterday, "open", true);
+        historyMeal(COMMUNITY, seller, "前日午餐", yesterday.minusDays(1), "open", true);
+        HttpResult first = tool("GET", query, null, null, resident);
+        assertEquals(200, first.status, first.body);
+        assertEquals(1, first.json.path("items").size());
+        JsonNode meal = first.json.path("items").get(0);
+        assertEquals(yesterday.toString(), meal.path("serviceDate").asText());
+        assertEquals(1685, meal.path("unitPriceFen").asInt());
+        assertEquals(JSON.readTree("[\"dinner\"]"), meal.path("slots"));
+        String suffix = "&cursor=" + first.json.path("nextCursor").asText();
+        HttpResult last = tool("GET", query + suffix, null, null, resident);
+        assertEquals(1, last.json.path("items").size(), last.body);
+        assertTrue(last.json.path("nextCursor").isNull());
+        assertEquals(java.util.Set.of("昨日午餐", "昨日晚餐"), java.util.Set.of(
+                meal.path("title").asText(), last.json.path("items").get(0).path("title").asText()));
+        assertEquals(400, tool("GET", route + day + suffix, null, null, resident).status);
+        assertEquals(400, tool("GET", query + suffix, null, null, tokens().issue(seller, COMMUNITY, conversation)).status);
+        String altered = suffix.substring(0, suffix.length() - 1) + (suffix.endsWith("0") ? "1" : "0");
+        assertEquals(400, tool("GET", query + altered, null, null, resident).status);
+        HttpResult available = tool("GET", "/internal/tools/offers?serviceDate=" + yesterday, null, null, resident);
+        assertEquals(200, available.status);
+        assertEquals(0, available.json.path("items").size());
+        jdbc().update("UPDATE board.member SET status='revoked' WHERE id=?", seller);
+        try {
+            assertEquals(403, tool("GET", query, null, null, tokens().issue(seller, COMMUNITY, conversation)).status);
+            HttpResult revoked = tool("GET", query + suffix, null, null, resident);
+            assertEquals(200, revoked.status);
+            assertTrue(revoked.json.path("items").isEmpty());
+        } finally {
+            jdbc().update("UPDATE board.member SET status='approved' WHERE id=?", seller);
+        }
+    }
+
+    private static void historyMeal(UUID community, UUID seller, String title, LocalDate serviceDay,
+                                    String state, boolean enabled) {
+        var cutoff = serviceDay.atTime(12, 0).atZone(SHANGHAI).toOffsetDateTime();
+        jdbc().update("""
+                WITH posted AS (
+                    INSERT INTO board.post(community_id,owner_id,category,title,body,state,created_at,service_date,
+                                           slots,cutoff_at,request_key)
+                    VALUES(?,?,'meal',?,'测试',?,?,?,ARRAY['dinner'],?,?)
+                    RETURNING *
+                )
+                INSERT INTO board.meal_offer(community_id,post_id,seller_id,service_date,slots,cutoff_at,
+                                             unit_price_fen,remaining_qty,pickup_note,enabled)
+                SELECT community_id,id,owner_id,service_date,slots,cutoff_at,1685,5,'不得回传',? FROM posted
+                """, community, seller, title, state, cutoff.minusDays(2), serviceDay, cutoff, key(), enabled);
+    }
+
     private static UUID fixturePost(UUID community, UUID owner, String state, java.time.OffsetDateTime created,
                                     java.time.OffsetDateTime cutoff) {
         UUID post = UUID.randomUUID();

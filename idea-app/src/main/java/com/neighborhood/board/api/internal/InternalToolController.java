@@ -1,10 +1,12 @@
 package com.neighborhood.board.api.internal;
 
+import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.api.CreateDraftRequest;
 import com.neighborhood.board.api.DraftResponse;
 import com.neighborhood.board.api.OfferPageResponse;
 import com.neighborhood.board.api.OrderPageResponse;
 import com.neighborhood.board.chat.DelegationActor;
+import com.neighborhood.board.offer.MenuHistory;
 import com.neighborhood.board.offer.OfferService;
 import com.neighborhood.board.order.OrderService;
 import com.neighborhood.board.security.ApiException;
@@ -23,10 +25,12 @@ public class InternalToolController {
 
     private final OfferService offers;
     private final OrderService orders;
+    private final MenuHistory history;
 
-    public InternalToolController(OfferService offers, OrderService orders) {
+    public InternalToolController(OfferService offers, OrderService orders, MenuHistory history) {
         this.offers = offers;
         this.orders = orders;
+        this.history = history;
     }
 
     @Operation(operationId = "agentListOffers")
@@ -38,6 +42,15 @@ public class InternalToolController {
                                     @RequestParam(required = false) Integer limit,
                                     @AuthenticationPrincipal DelegationActor actor) {
         return offers.list(member(actor), serviceDate, slot, query, cursor, limit);
+    }
+
+    @Operation(operationId = "agentListMenuHistory")
+    @GetMapping(value = "/internal/tools/menu-history", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ItemPage<MenuHistory.Meal> menuHistory(@RequestParam(required = false) String serviceDate,
+                                                  @RequestParam(required = false) String cursor,
+                                                  @RequestParam(defaultValue = "100") int limit,
+                                                  @AuthenticationPrincipal DelegationActor actor) {
+        return history.list(require(actor), serviceDate, cursor, limit);
     }
 
     @Operation(operationId = "agentListMyOrders")

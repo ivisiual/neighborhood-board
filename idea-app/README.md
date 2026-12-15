@@ -1,6 +1,6 @@
 # 邻里集 Java 后端（B01、B02、B03、I01）
 
-Java 21、Spring Boot 4.1.3、JDBC、Flyway、PostgreSQL 16。提供就绪探针、开发会话、本人资格、可订餐食查询、手动预订，住户客服、已发布规则原文、给 Python 的三个内部工具，以及管理台会话、运营处置、字典、功能开关、看板和审计。小程序页面、离线运营原型和 Python 代理不在本模块。`dev`/`test` 另有同源联调页 `/admin.html`，生产配置不注册该页面。
+Java 21、Spring Boot 4.1.3、JDBC、Flyway、PostgreSQL 16。提供就绪探针、开发会话、本人资格、可订餐食查询、手动预订，住户客服、已发布规则原文、给 Python 的内部工具，以及管理台会话、运营处置、字典、功能开关、看板和审计。小程序页面、离线运营原型和 Python 代理不在本模块。`dev`/`test` 另有同源联调页 `/admin.html`，生产配置不注册该页面。
 
 ## 环境
 
@@ -221,3 +221,11 @@ sh Requirement/harness/verify-backend.sh all
 ```
 
 `baseline` 跑小程序既有用例。`backend` 用 Failsafe 跑 `BackendFoundationIT` 的六项：迁移、就绪探针随数据库断开与恢复、已审核餐食、未登录/待审/撤权、Swagger 契约、生产配置隐藏文档和演示令牌。同一轮还会跑 `OrderTransactionIT`、`AdminOperationsIT` 和 `IntelligentServiceIT`。订单测试覆盖两份 3600 分、同键去重、最后一份并发、取消只返库一次、改价、截单、下架和预订开关。管理测试覆盖三类角色、CSRF、看板对账、客户端事件、管理台完成与并发、住户审核、匿名留言、历史原因、旧会话失效、功能开关、知识索引失败与撤回、取餐字典和跨小区 404。测试使用嵌入式 PostgreSQL，不依赖本机 Docker。
+
+## 历史菜单只读查询
+
+Agent 查询“昨天有什么饭”时，请按上海供餐日调用 `GET /internal/tools/menu-history?serviceDate=2026-12-14&limit=100`。服务端要求服务 Bearer 和具有 `offers.read` 的住户委托。仅接受上海当天或过去的日期，每页 1 至 100 条，默认 100。逐页传入上次的 `nextCursor`，返回 null 时结束。游标不可跨小区、住户或供餐日复用。
+
+结果仅含 `title`、`serviceDate`、`slots` 和 `unitPriceFen`。餐食必须已截单（含截单时刻）或已售罄，仍启用，关联帖子已发布且处于 open 状态，供餐人与查阅者均须为同小区已审核住户。回顾菜单不提供下单入口。查可订菜单仍调用 `GET /internal/tools/offers`。Java 契约见 `src/main/resources/openapi/internal.yaml` 的 `MENU_HISTORY`，保留原 I01 四项内部操作验收。
+
+2026-12-15 本机复验中，旧版两条新增用例均返回 404。补齐后，隔离库执行 `./mvnw -o -B verify` 通过 3 项单元测试与 83 项集成测试。只读查询 D001 的 12 月 14 日，历史菜单返回午餐番茄牛腩饭 2350 分、晚餐红烧猪脚饭 1950 分，当日可订列表为空。后续由 Agent 和小程序复核住户实际问答。
