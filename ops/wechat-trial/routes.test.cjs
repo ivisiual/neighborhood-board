@@ -24,3 +24,17 @@ test('体验版不转发开发身份、后台、任意路径或其他账号操�
     assert.equal(allows(route), false, route);
   }
 });
+
+test('体验版仅按住户订单接口约定转发详情、取消和登记取餐', () => {
+  const id = 'db1b9dc3-5df5-4307-a894-8f46c51a0ce9';
+  const path = '/api/v1/orders/' + id;
+  for (const target of ['GET:' + path, 'POST:' + path + '/cancel', 'POST:' + path + '/complete']) {
+    assert.ok(allows(target), target);
+  }
+  for (const target of ['POST:' + path, 'DELETE:' + path, 'GET:' + path + '/cancel',
+    'GET:' + path + '/complete', 'POST:' + path + '/refund', 'POST:' + path + '/cancel/extra',
+    'POST:/api/v1/orders/all/cancel', 'GET:/api/v1/orders/' + id.slice(1),
+    'POST:/api/v1/admin/orders/' + id + '/complete', 'GET:/api/v1/seller/orders/' + id]) {
+    assert.equal(allows(target), false, target);
+  }
+});
