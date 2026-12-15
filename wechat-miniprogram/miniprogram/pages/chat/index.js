@@ -9,6 +9,15 @@ function userTurn(text, messageId) {
   return { id: 'u-' + messageId, role: 'user', text, messageId };
 }
 
+function activeReceipt(order) {
+  return order && !order.demo && order.status === 'SUBMITTED';
+}
+
+function receiptText(order) {
+  return order.stale ? '这是一条历史记录，最新状态请查看「我的订单」。'
+    : (order.demo ? '演示订单' : '订单') + order.statusLabel + '，详情见下方订单卡。';
+}
+
 Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
@@ -17,6 +26,7 @@ Page({
     realStatus: '', canChat: false, canBook: false, accessError: ''
   },
   resetSession() {
+    this.accountVersion = java.sessionVersion();
     this.session = blankSession();
     this.confirmKeys = Object.create(null);
     this.cardDraft = null;
@@ -60,7 +70,51 @@ Page({
   },
   onHide() { this.viewEvent = null; this.accessRevision = (this.accessRevision || 0) + 1; },
   onUnload() { this.viewEvent = null; this.epoch += 1; },
+  clearPrivateTurns(realStatus) {
+    this.resetSession();
+    this.setData({ realStatus, canChat: false, canBook: false, turns: [], draft: '', canSend: false,
+      booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false,
+      recoverIndex: -1, contextTitle: '', contextBook: '' });
+  },
+  async refreshReceipts(epoch, revision) {
+    // One list request per return, even when several messages reference the same order.
+    const pending = new Set();
+    for (const turn of this.data.turns) {
+      if (activeReceipt(turn.order)) pending.add(turn.order.orderId);
+      for (const order of turn.orders || []) if (activeReceipt(order)) pending.add(order.orderId);
+    }
+    if (!pending.size) return;
+    const current = () => this.epoch === epoch && this.accessRevision === revision;
+    let rows = [];
+    try {
+      rows = (await java.listOrders()).items;
+    } catch (err) {
+      if (!current()) return;
+      if (err.status === 403) return this.clearPrivateTurns('restricted');
+      if (err.status === 401 || err.code === 'SESSION') throw err;
+      // Keep old receipts readable offline with an explicit historical label.
+    }
+    if (!current()) return;
+    if (this.accountVersion !== java.sessionVersion()) return this.clearPrivateTurns('');
+    const latest = new Map(rows.map(row => [row.orderId, row]));
+    const refresh = order => {
+      if (!activeReceipt(order) || !pending.has(order.orderId)) return order;
+      const row = latest.get(order.orderId);
+      return row ? viewOrder(row) : { ...order, stale: true, statusLabel: '上次查询时已提交' };
+    };
+    const turns = this.data.turns.map(turn => {
+      const next = { ...turn };
+      if (activeReceipt(turn.order)) {
+        next.order = refresh(turn.order);
+        next.text = receiptText(next.order);
+      }
+      if (turn.orders?.length) next.orders = turn.orders.map(refresh);
+      return next;
+    });
+    this.setData({ turns });
+  },
   async refreshAccess() {
+    if (this.accountVersion !== java.sessionVersion()) this.clearPrivateTurns('loading');
     const epoch = this.epoch;
     const revision = this.accessRevision = (this.accessRevision || 0) + 1;
     this.setData({ realStatus: 'loading', canChat: false, canBook: false, accessError: '' });
@@ -69,8 +123,7 @@ Page({
       if (this.epoch !== epoch || this.accessRevision !== revision) return;
       const actions = me.allowedActions || [];
       if (me.status !== 'approved') {
-        this.resetSession();
-        this.setData({ realStatus: 'restricted', turns: [], draft: '', canSend: false, booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false, recoverIndex: -1 });
+        this.clearPrivateTurns('restricted');
         return;
       }
       const canChat = actions.includes('chat.send');
@@ -80,13 +133,16 @@ Page({
         this.viewEvent = 'recorded';
         events.track('agent_open');
       }
+      await this.refreshReceipts(epoch, revision);
+      if (this.epoch !== epoch || this.accessRevision !== revision) return;
       if (canChat && this.askRulesOnEntry) {
         this.askRulesOnEntry = false;
         await this.send('社区规则');
       }
     } catch (err) {
-      if (this.epoch === epoch && this.accessRevision === revision)
-        this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
+      if (this.epoch !== epoch || this.accessRevision !== revision) return;
+      if (err.status === 401 || err.code === 'SESSION' || err.status === 403) this.clearPrivateTurns('error');
+      this.setData({ realStatus: 'error', accessError: err.message || '住户资格查询失败，请重试。' });
     }
   },
   applyHandoff() {
@@ -421,7 +477,7 @@ Page({
     if (!turn) return;
     const receipt = viewOrder(order);
     turns[index] = { ...turn, recovery: '', order: receipt, draft: null,
-      text: (receipt.demo ? '演示订单' : '订单') + receipt.statusLabel + '，详情见下方订单卡。' };
+      text: receiptText(receipt) };
     this.setData({ turns, error: '', recoverIndex: -1 });
   }
 });

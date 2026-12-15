@@ -347,3 +347,58 @@ test('兜底里的规则按钮按原意提问，社区规则可追问具体主�
   assert.equal(sent[2],'匿名留言谁能看见我的房间号');
   assert.equal(model.present({actions:['rules']},{demo:true}).actions[0].text,'怎么取餐');
 });
+
+function receiptPage(t) {
+  t.mock.method(java, 'getMe', async () => ({ status: 'approved', allowedActions: ['chat.send'] }));
+  const view = page();
+  const order = { ...model.demoOrder(model.demoDraft({ qty: 1, slot: 'dinner' })), demo: false, status: 'SUBMITTED' };
+  view.data.turns = [{ id: 'receipt' }, model.present({ kind: 'orders', orders: [order] })];
+  view.attachOrder(0, order);
+  return { view, order };
+}
+
+test('从我的订单返回后，一次查询同步聊天回执和历史订单卡，保留新消息', async t => {
+  const { view, order } = receiptPage(t);
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  const list = t.mock.method(java, 'listOrders', () => pending);
+  const shown = view.onShow();
+  await new Promise(done => setImmediate(done));
+  view.setData({ turns: [...view.data.turns, { text: '后来的一条消息' }] });
+  resolve({ items: [{ ...order, status: 'CANCELLED' }] });
+  await shown;
+  assert.equal(list.mock.callCount(), 1);
+  assert.match(view.data.turns[0].text, /已取消/);
+  assert.equal(view.data.turns[1].orders[0].statusLabel, '已取消');
+  assert.equal(view.data.turns[2].text, '后来的一条消息');
+  view.onHide();
+  await view.onShow();
+  assert.equal(list.mock.callCount(), 1, '终态不应再请求');
+});
+
+test('订单刷新失败或目标单不在首页时标明旧记录，服务恢复后更新', async t => {
+  const { view, order } = receiptPage(t);
+  const list = t.mock.method(java, 'listOrders', async () => { throw Error('断网'); });
+  await view.onShow();
+  assert.match(view.data.turns[0].text, /我的订单/);
+  assert.match(view.data.turns[1].orders[0].statusLabel, /上次/);
+  list.mock.mockImplementation(async () => ({ items: [] }));
+  await view.onShow();
+  assert.match(view.data.turns[0].order.statusLabel, /上次/);
+  list.mock.mockImplementation(async () => ({ items: [{ ...order, status: 'COMPLETED' }] }));
+  await view.onShow();
+  assert.equal(view.data.turns[0].order.statusLabel, '已完成');
+});
+
+test('回查过程中撤权，或重新登录另一个已审核住户，不恢复旧对话', async t => {
+  const { view } = receiptPage(t);
+  t.mock.method(java, 'listOrders', async () => { throw Object.assign(Error('资格已变更'), { status: 403 }); });
+  await view.onShow();
+  assert.equal(view.data.realStatus, 'restricted');
+  assert.deepEqual(view.data.turns, []);
+  view.setData({ turns: [{ text: '仅当前账号可见' }], draft: '未发送' });
+  java.reset();
+  await view.onShow();
+  assert.deepEqual(view.data.turns, []);
+  assert.equal(view.data.draft, '');
+});
