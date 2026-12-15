@@ -418,3 +418,45 @@ test('页面返回两次，先发的订单回查不能覆盖后来已完成的�
   assert.equal(view.data.turns[0].order.status, 'COMPLETED');
   assert.equal(view.data.turns[1].orders[0].status, 'COMPLETED');
 });
+
+test('社区规则 → 昨日只读菜单 → 今日报价，保留原文和换行，不继承旧选择', async t => {
+  const history = '昨天的菜单（仅供回顾）\n午餐 · 番茄牛腩饭 16.85 元\n晚餐 · 烤鱼 20.00 元';
+  const offer = {offerId:'today', title:'番茄牛腩饭', serviceDate:'2026-12-15', unitPriceFen:1685, slots:['lunch'], remainingQty:4};
+  const cite = {docId:'rule', version:1, section:'交接', title:'社区规则'};
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send','drafts.create']}));
+  t.mock.method(java,'knowledge',async()=>({...cite, sections:[{section:'交接',text:'当面核对'}]}));
+  t.mock.method(java,'sendMessage',async body=>{
+    const base = {conversationId:'thread', messageId:body.messageId};
+    if (body.text==='社区规则') return {...base,kind:'sources',text:'请看规则',citations:[cite]};
+    if (body.text==='昨天有什么饭') return {...base,kind:'text',text:history};
+    return {...base,kind:'offers',text:'今日供应',offers:[offer]};
+  });
+  const draft = t.mock.method(java,'createDraft',async()=>{throw Error('不应创建草稿');});
+  const view = page({topic:'rules'});
+  await view.onShow();
+  await view.openCitation(tap({index:1,cite:0}));
+  await view.send('昨天有什么饭');
+  const past = view.data.turns.at(-1);
+  assert.equal(past.text,history);
+  assert.deepEqual([past.offers,past.draft,past.actions,past.citations],[[],null,[],[]]);
+  assert.equal(view.data.turns[1].citations[0].body,'当面核对');
+  await view.send('今天有什么饭');
+  const previous = tap({index:5,id:offer.offerId});
+  view.startBooking(previous);
+  view.stepQty(tap({delta:1}));
+  assert.equal(view.data.booking.qty,2);
+  await view.send('昨天有什么饭');
+  assert.equal(view.data.booking,null);
+  view.startBooking(previous);
+  await view.requestDraft();
+  assert.equal(draft.mock.callCount(),0);
+  await view.send('今天有什么饭');
+  view.startBooking(tap({index:9,id:offer.offerId}));
+  assert.equal(view.data.booking.qty,1);
+  assert.equal(view.data.booking.totalLabel,'16.85 元');
+});
+
+test('纯文字即使混入旧报价或草稿字段，也不生成预订控件',()=>{
+  const turn = model.present({kind:'text',text:'昨天菜单',offers:[{}],draft:{},actions:['offers']});
+  assert.deepEqual([turn.offers,turn.draft,turn.actions],[[],null,[]]);
+});

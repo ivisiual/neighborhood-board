@@ -232,10 +232,10 @@ function present(reply, extra = {}) {
       missing: false
     })),
     postReferences: viewPostReferences(reply, extra.demo),
-    offers: (reply.offers || []).map(viewOffer),
-    draft: reply.draft ? viewDraft(reply.draft) : null,
+    offers: reply.kind === 'text' ? [] : (reply.offers || []).map(viewOffer),
+    draft: reply.kind !== 'text' && reply.draft ? viewDraft(reply.draft) : null,
     orders: (reply.orders || []).map(viewOrder),
-    actions: replyActions(reply, extra),
+    actions: reply.kind === 'text' ? [] : replyActions(reply, extra),
     demo: !!extra.demo
   };
 }

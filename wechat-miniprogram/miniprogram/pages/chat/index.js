@@ -213,6 +213,8 @@ Page({
     const { index, id } = e.currentTarget.dataset;
     const turn = this.data.turns[index];
     if (this.data.mode === 'real' && !(this.data.canBook && this.data.canChat)) return;
+    // 旧菜单保留供回看，仅允许从最近一轮报价开始选餐。
+    if (Number(index) !== this.data.turns.length - 1) return;
     const offer = turn && turn.offers && turn.offers.find(row => row.offerId === id);
     if (!offer || !offer.slots.length || offer.remainingQty < 1 || this.sending || this.saving) return;
     this.setData({ booking: { index: Number(index), id, title: offer.title, serviceDate: offer.serviceDate, slots: offer.slots,
@@ -279,7 +281,7 @@ Page({
       if (wx.showToast) wx.showToast({ title: '请填写消息', icon: 'none' });
       return;
     }
-    if (this.sending || (this.data.mode === 'real' && !this.data.canChat)) return;
+    if (this.sending || this.saving || (this.data.mode === 'real' && !this.data.canChat)) return;
     this.sending = true;
     const epoch = this.epoch;
     const mode = this.data.mode;
@@ -287,7 +289,8 @@ Page({
     const turns = this.data.turns.slice();
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
-    this.setData({ turns, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
+    this.cardDraft = null;
+    this.setData({ turns, booking: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
     this.jumpLatest();
     try {
       const reply = mode === 'demo'
