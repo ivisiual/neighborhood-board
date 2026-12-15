@@ -626,3 +626,83 @@ test('餐帖资格查询断网可保留公开正文，刷新后按权限恢复�
   assert.equal(detail.data.canBook,true);
   assert.equal(detail.data.canChat,false);
 });
+
+test('多图上传中返回，已在途的首张完成后不再上传、不发布、不跳转', async t=>{
+  const writes=[];
+  let release;
+  await host(t,q=>{
+    if(q.method==='OPTIONS')return 'GET, POST, OPTIONS';
+    writes.push(q.path);
+    if(writes.length===1)return new Promise(done=>{release=done;});
+    return {photoId:'p2',postId:'stale'};
+  });
+  const routes=[];
+  wx.redirectTo=({url})=>routes.push(url);
+  const page=view('compose');
+  await page.onShow();
+  page.setData({title:'绘本',body:'周末自取',photos:[{key:'a',path:'a.jpg'},{key:'b',path:'b.jpg'}]});
+  const pending=page.submit();
+  await new Promise(done=>setImmediate(done));
+  page.onUnload();
+  release({photoId:'p1'});
+  await pending;
+  assert.deepEqual(writes,['/api/v1/photos']);
+  assert.deepEqual(routes,[]);
+});
+
+test('多图弱网重试保留成功图片、封面顺序和请求键，发帖回包迟到不再跳转', async t=>{
+  const images=[],posts=[],routes=[];
+  let release;
+  await host(t,q=>{
+    if(q.method==='OPTIONS')return 'GET, POST, OPTIONS';
+    if(q.path==='/api/v1/photos') {
+      images.push([q.filePath,q.header['Idempotency-Key']]);
+      if(images.length===2)throw Object.assign(Error('断网'),{status:503});
+      return {photoId:'id-'+q.filePath};
+    }
+    posts.push(q);
+    return new Promise(done=>{release=done;});
+  });
+  wx.redirectTo=({url})=>routes.push(url);
+  const page=view('compose');
+  await page.onShow();
+  page.setData({title:'绘本',body:'自取',photos:[{key:'a',path:'a.jpg'},{key:'b',path:'b.jpg'}]});
+  page.setCover(tap({key:'b'}));
+  await page.submit();
+  assert.ok(page.data.error);
+  assert.equal(posts.length,0);
+  const pending=page.submit();
+  await page.submit();
+  await new Promise(done=>setImmediate(done));
+  assert.deepEqual(images.map(x=>x[0]),['b.jpg','a.jpg','a.jpg']);
+  assert.equal(images[1][1],images[2][1]);
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0].data.photoIds,['id-b.jpg','id-a.jpg']);
+  page.onUnload();
+  release({postId:'posted'});
+  await pending;
+  assert.deepEqual(routes,[]);
+});
+
+test('匿名留言断网保留正文与选填住址，重试防连点并沿用原键，成功清空输入',async t=>{
+  const writes=[];
+  await host(t,q=>{
+    if(q.path==='/api/v1/posts/book')return {postId:'book',category:'idle',state:'open',title:'绘本',photos:[]};
+    if(q.method==='GET')return {items:[]};
+    writes.push(q);
+    if(writes.length===1)throw Object.assign(Error('断网'),{status:503});
+    return {};
+  });
+  wx.showToast=()=>{};
+  const page=view('detail',{id:'book'});
+  await page.refresh();
+  page.setData({draft:'周六可以吗？',building:'三栋',room:'602',anonymous:true});
+  await page.send();
+  assert.ok(page.data.commentError);
+  assert.equal(page.data.room,'602');
+  await Promise.all([page.send(),page.send()]);
+  assert.equal(writes.length,2);
+  assert.equal(writes[0].header['Idempotency-Key'],writes[1].header['Idempotency-Key']);
+  assert.deepEqual(writes[1].data,{visibility:'anonymous',building:'三栋',room:'602',body:'周六可以吗？'});
+  assert.deepEqual([page.data.draft,page.data.building,page.data.room],['','','']);
+});

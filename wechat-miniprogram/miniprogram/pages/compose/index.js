@@ -83,7 +83,7 @@ Page({
       if (revision === this.revision) this.setData({error:message(err)});
     }
   },
-  onUnload() { this.revision++; this.pickupRevision++; },
+  onUnload() { this.unloaded = true; this.revision++; this.pickupRevision++; },
   choose(e) {
     const i = Number(e.currentTarget.dataset.i);
     const category = categories[i].id;
@@ -164,13 +164,14 @@ Page({
   previewDraft(e) {
     wx.previewImage({ current: e.currentTarget.dataset.path, urls: this.data.photos.map(p => p.path) });
   },
-  async stagePhotos(photos, draftKey) {
+  async stagePhotos(photos, draftKey, active) {
     if (!photos.length) return [];
     const javaMode = !this.data.sample && !require('../../config').env;
     const canvas = javaMode ? null : await canvasFor(this);
     if (!this.uploaded) this.uploaded = new Map();
     const attachments = [];
     for (const [index, photo] of photos.entries()) {
+      if (!active()) return;
       this.setData({ progress: '正在处理图片 ' + (index + 1) + '/' + photos.length });
       if (this.data.sample) {
         attachments.push(await preparePhoto(canvas, photo.path));
@@ -185,6 +186,7 @@ Page({
           result = { id: photoRef.photoId };
         } else {
           const encoded = await preparePhoto(canvas, photo.path);
+          if (!active()) return;
           result = await api('stagePhoto', { ...encoded, key: draftKey, photoKey: photo.key });
         }
         entry = { id: result.id, at: Date.now() };
@@ -228,7 +230,7 @@ Page({
     });
   },
   async submit() {
-    if (this.data.busy || this.data.picking || this.data.subscribing || this.data.publishUnavailable || !this.data.ready)
+    if (this.unloaded || this.data.busy || this.data.picking || this.data.subscribing || this.data.publishUnavailable || !this.data.ready)
       return;
     const {category, title, body, price, day, stock, pickupCode} = this.data;
     const existing = this.data.offerFor ? this.existingPost : null;
@@ -254,32 +256,40 @@ Page({
       this.requestKey = key();
       this.fingerprint = fingerprint;
     }
+    // 离开表单或切换身份后，不能继续上传、发帖或跳转到旧帖。
+    const session = java.sessionVersion();
+    const active = () => !this.unloaded && session === java.sessionVersion();
     this.setData({ busy: true, fieldErrors:{}, error: '' });
     try {
       if (existing) {
         await board.openOffer(this.data.offerFor,fields.offer,this.requestKey);
+        if (!active()) return;
         const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : [];
         const previous = pages[pages.length - 2];
         if (previous?.route === 'pages/detail/index' && previous.options?.id === this.data.offerFor) wx.navigateBack();
         else wx.redirectTo({url:'/pages/detail/index?id=' + encodeURIComponent(this.data.offerFor)});
         return;
       }
-      const attachments = await this.stagePhotos(photos, this.requestKey);
+      const attachments = await this.stagePhotos(photos, this.requestKey, active);
+      if (!active()) return;
       this.setData({ progress: '正在发布…' });
       const r = this.data.sample ? samples.publish(fields, this.requestKey, attachments)
         : await api(attachments.length || category === 'meal' ? 'publishWithMedia' : 'publish',
           { ...fields, photos: attachments, templateId: this.data.grantedTemplate, key: this.requestKey });
+      if (!active()) return;
       wx.redirectTo({ url: '/pages/detail/index?id=' + r.id + (this.data.sample ? '&sample=1' : '') });
     } catch (e) {
+      if (!active()) return;
       if (e.code === 'PICKUP_UNAVAILABLE') {
         this.setData({pickupIndex:0, pickupCode:'', pickupLabel:''});
         await this.loadPickup();
+        if (!active()) return;
         this.showFieldErrors({pickup:'这个取餐点已停用，请重新选择公共取餐点'});
       } else {
         this.setData({ error: [404,405,501].includes(e.status) ? '发帖或图片服务暂不可用，已保留填写的内容。' : message(e) });
       }
     } finally {
-      this.setData({ busy: false, progress: '' });
+      if (active()) this.setData({ busy: false, progress: '' });
     }
   }
 });
