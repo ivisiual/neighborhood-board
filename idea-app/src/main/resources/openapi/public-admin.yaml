@@ -1132,6 +1132,55 @@ paths:
           $ref: '#/components/responses/E503'
         '504':
           $ref: '#/components/responses/E504'
+  /api/v1/chat/messages/stream:
+    post:
+      operationId: streamChatMessage
+      summary: 分帧接收智能客服回复
+      tags: [智能客服]
+      x-stage: CHAT_STREAM
+      x-owner: java
+      security:
+      - MemberBearer: []
+      description: |-
+        与普通消息共用会话、messageId、请求内容校验及每分钟 10 次限制。断线请用原请求重试。
+        流开始前失败返回原 HTTP 错误与 JSON。开始后每行一帧，按 UTF-8 和换行解析，网络分块与帧边界可能不同。
+        start 在请求 Agent 前发出，可选 status 仅用于进度提示。服务端复核资格和完整回复后才发 delta。
+        按顺序拼接 delta.text 即 done.reply.text，卡片仅消费 done.reply。error 也是终止帧，不会跟随 done。
+        未收到终止帧视作中断，不得将部分正文当作订单结果。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatText'
+      responses:
+        '200':
+          description: UTF-8 NDJSON，schema 描述单行 JSON 对象。每行后均有换行。
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: '#/components/schemas/ChatStreamFrame'
+              example: |
+                {"type":"start"}
+                {"type":"delta","text":"您好，"}
+                {"type":"delta","text":"我是邻里小帮手。"}
+                {"type":"done","reply":{"conversationId":"00000000-0000-4000-8000-000000000020","messageId":"00000000-0000-4000-8000-000000000021","kind":"text","text":"您好，我是邻里小帮手。","citations":[]}}
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '404':
+          $ref: '#/components/responses/E404'
+        '409':
+          $ref: '#/components/responses/E409'
+        '422':
+          $ref: '#/components/responses/E422'
+        '429':
+          $ref: '#/components/responses/E429'
+        '503':
+          $ref: '#/components/responses/E503'
   /api/v1/knowledge/{id}/versions/{revision}:
     get:
       operationId: getPublishedRule
@@ -2943,6 +2992,33 @@ components:
           minimum: 1
           nullable: true
       description: 经服务端筛选的变更摘要。可为空对象。字段按本次动作选择。
+    ChatStreamFrame:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        required: [type]
+        properties:
+          type: {type: string, enum: [start]}
+      - type: object
+        additionalProperties: false
+        required: [type, text]
+        properties:
+          type: {type: string, enum: [status, delta]}
+          text: {type: string}
+      - type: object
+        additionalProperties: false
+        required: [type, reply]
+        properties:
+          type: {type: string, enum: [done]}
+          reply:
+            $ref: '#/components/schemas/ChatReply'
+      - type: object
+        additionalProperties: false
+        required: [type, code, message]
+        properties:
+          type: {type: string, enum: [error]}
+          code: {type: string}
+          message: {type: string}
     ChatReply:
       oneOf:
       - $ref: '#/components/schemas/ReplySources'

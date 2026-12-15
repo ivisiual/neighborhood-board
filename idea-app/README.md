@@ -229,3 +229,11 @@ Agent 查询“昨天有什么饭”时，请按上海供餐日调用 `GET /inte
 结果仅含 `title`、`serviceDate`、`slots` 和 `unitPriceFen`。餐食必须已截单（含截单时刻）或已售罄，仍启用，关联帖子已发布且处于 open 状态，供餐人与查阅者均须为同小区已审核住户。回顾菜单不提供下单入口。查可订菜单仍调用 `GET /internal/tools/offers`。Java 契约见 `src/main/resources/openapi/internal.yaml` 的 `MENU_HISTORY`，保留原 I01 四项内部操作验收。
 
 2026-12-15 本机复验中，旧版两条新增用例均返回 404。补齐后，隔离库执行 `./mvnw -o -B verify` 通过 3 项单元测试与 83 项集成测试。只读查询 D001 的 12 月 14 日，历史菜单返回午餐番茄牛腩饭 2350 分、晚餐红烧猪脚饭 1950 分，当日可订列表为空。后续由 Agent 和小程序复核住户实际问答。
+
+## 客服流式接口
+
+`POST /api/v1/chat/messages/stream` 接收旧接口的 JSON 请求和同一住户 Bearer。请求头可使用 `Accept: application/x-ndjson`，在流开始前，验证失败返回 HTTP 错误和 JSON，限流保留 Retry-After。成功时按 UTF-8 和换行解析，不能把一个网络包当作一帧。
+
+Java 在调用 Agent 之前立即 flush 第一行 `start`。Agent 仍返回完整对象。Java 再次检查住户资格、会话、客服开关、消息关联和回复格式，去掉内部事件后按短语发送 `delta.text`，每行单独 flush。完整卡片只在 `done.reply` 提供。流内出错用 `error` 结束，断线或缺终止帧请用原 messageId 和相同请求重试。流式与普通接口共享幂等记录和每分钟额度。契约在 `src/main/resources/openapi/public-admin.yaml` 的 `CHAT_STREAM`。
+
+2026-12-15 本机隔离复验。旧版未注册路径，4 组测试首先复现 404。新增 `ChatStreamIT` 以阻塞的本机 Agent 替身验证首行早于上游响应，检查异常、流中撤权、退出与客服开关。使用 `IntelligentServiceIT` 运行真实 Python 进程和 mock 模型，流式重放和旧接口重试只生成一份草稿，订单数和库存不变。复跑命令为 `./mvnw -o -B verify -Dit.test=ChatStreamIT,IntelligentServiceIT`。 全量执行 `./mvnw -o -B verify` 通过 3 项单元测试与 90 项集成测试，无跳过。

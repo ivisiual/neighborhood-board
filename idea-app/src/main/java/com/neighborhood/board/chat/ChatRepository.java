@@ -27,6 +27,14 @@ public class ChatRepository {
         return rows.stream().findFirst();
     }
 
+    public boolean sessionActive(UUID communityId, UUID memberId, UUID sessionId, OffsetDateTime now) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM board.member_session
+                 WHERE community_id=:communityId AND member_id=:memberId AND id=:sessionId
+                   AND revoked_at IS NULL AND expires_at > :now)
+                """, ids(communityId, memberId).addValue("sessionId", sessionId).addValue("now", now), Boolean.class));
+    }
+
     public Optional<TurnRow> lockOpening(UUID communityId, UUID memberId, UUID messageId) {
         var params = ids(communityId, memberId).addValue("messageId", messageId, Types.OTHER);
         return one(jdbc.query("""

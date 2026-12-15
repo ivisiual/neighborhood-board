@@ -4,6 +4,7 @@ import com.neighborhood.board.community.MemberRepository;
 import com.neighborhood.board.community.MemberRow;
 import com.neighborhood.board.feature.FeatureGate;
 import com.neighborhood.board.security.ApiException;
+import com.neighborhood.board.security.MemberPrincipal;
 import com.neighborhood.board.security.TokenHasher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +24,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 @Service
 public class ChatService {
@@ -55,28 +57,43 @@ public class ChatService {
         this.transactions = new TransactionTemplate(transactions);
     }
 
-    public JsonNode send(UUID memberId, JsonNode body) {
+    /** Validate and reserve once, before an HTTP response is committed. No DB locks during the Agent call. */
+    public Supplier<JsonNode> prepare(MemberPrincipal principal, JsonNode body) {
+        if (principal == null || principal.memberId() == null) throw ApiException.unauthorized();
+        UUID memberId = principal.memberId();
         ChatText text = parse(body);
         Reserved reserved = retry(() -> reserve(memberId, text));
         if (reserved.limited()) {
             throw ApiException.rateLimited(retryAfter());
         }
         String delegation = tokens.issue(reserved.memberId(), reserved.communityId(), reserved.conversationId());
+        return () -> complete(reserved, text, delegation, principal.sessionId());
+    }
+
+    private JsonNode complete(Reserved reserved, ChatText text, String delegation, UUID sessionId) {
         JsonNode reply = agent.turn(reserved.communityId(), reserved.memberId(), reserved.conversationId(),
                 text.messageId(), text.text(), delegation);
-        JsonNode pub = publish(reply, reserved, text.messageId());
+        JsonNode pub = transactions.execute(tx -> {
+            requireAccess(reserved.communityId(), reserved.memberId());
+            if (!chats.sessionActive(reserved.communityId(), reserved.memberId(), sessionId, OffsetDateTime.now(clock))) {
+                throw ApiException.unauthorized();
+            }
+            return publish(reply, reserved, text.messageId());
+        });
         log.info("chat completed conversation={} message={} kind={}",
                 reserved.conversationId(), text.messageId(), pub.path("kind").asText());
         return pub;
     }
 
+    private void requireAccess(UUID communityId, UUID memberId) {
+        String status = chats.lockMember(communityId, memberId).orElse("revoked");
+        if (!"approved".equals(status)) throw statusException(status);
+        features.require(communityId, "assistant");
+    }
+
     private Reserved reserve(UUID memberId, ChatText text) {
         MemberRow member = members.findById(memberId).orElseThrow(ApiException::notFound);
-        String status = chats.lockMember(member.communityId(), member.memberId()).orElse("revoked");
-        if (!"approved".equals(status)) {
-            throw statusException(status);
-        }
-        features.require(member.communityId(), "assistant");
+        requireAccess(member.communityId(), member.memberId());
         if (!settings.turnConfigured()) {
             throw ApiException.status(503, "SERVICE_UNAVAILABLE", "依赖暂时不可用。");
         }
@@ -234,7 +251,7 @@ public class ChatService {
         return second == 0 ? 60 : 60 - second;
     }
 
-    private <T> T retry(java.util.function.Supplier<T> work) {
+    private <T> T retry(Supplier<T> work) {
         TransientDataAccessException last = null;
         for (int attempt = 0; attempt < 3; attempt++) {
             try {

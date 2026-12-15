@@ -36,6 +36,7 @@ public class OpenApiConfig {
                 .addOpenApiCustomizer(new B03ContractCustomizer("B02"))
                 .addOpenApiCustomizer(new B03ContractCustomizer())
                 .addOpenApiCustomizer(new B03ContractCustomizer("I01"))
+                .addOpenApiCustomizer(new B03ContractCustomizer("CHAT_STREAM"))
                 .addOpenApiCustomizer(new B03ContractCustomizer("WX"))
                 .build();
     }

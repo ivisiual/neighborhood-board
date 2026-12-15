@@ -4,6 +4,7 @@ import com.neighborhood.board.api.ErrorBody;
 import com.neighborhood.board.security.ApiException;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -23,7 +24,7 @@ public class ApiExceptionHandler {
         if (ex.retryAfterSeconds() != null) {
             response.header(HttpHeaders.RETRY_AFTER, Integer.toString(ex.retryAfterSeconds()));
         }
-        return response.body(body(ex.status() == 0 ? "" : ex.code(), ex.getMessage()));
+        return response.contentType(MediaType.APPLICATION_JSON).body(body(ex.status() == 0 ? "" : ex.code(), ex.getMessage()));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
@@ -60,7 +61,7 @@ public class ApiExceptionHandler {
     }
 
     private static ResponseEntity<ErrorBody> error(int status, String code, String message) {
-        return ResponseEntity.status(status).body(body(code, message));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body(code, message));
     }
 
     private static ErrorBody body(String code, String message) {

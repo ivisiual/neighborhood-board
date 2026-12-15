@@ -561,6 +561,10 @@ class IntelligentServiceIT {
         assertTrue(limited.retryAfter >= 1, limited.body);
         assertEquals(60, limited.retryAfter);
         assertEquals(11, rate(LIMITED));
+        HttpResult stream = exchange("POST", "/api/v1/chat/messages/stream",
+                chatBody(null, UUID.randomUUID(), "你好12").toString(), resident, null, null, null);
+        assertError(stream, 429, "RATE_LIMITED", "请求过多，按 Retry-After 秒数等待。");
+        assertEquals(60, stream.retryAfter);
     }
 
     @Test
@@ -871,6 +875,42 @@ class IntelligentServiceIT {
         } finally {
             jdbc().update("UPDATE board.member SET status='approved' WHERE id=?", seller);
         }
+    }
+
+    @Test
+    @Order(14)
+    void streamAndLegacyShareOneRealAgentDraft() throws Exception {
+        String resident = insertSession(VISITOR, "stream-" + UUID.randomUUID());
+        var message = chatBody(null, UUID.randomUUID(), "我要订番茄牛腩饭晚餐两份");
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/chat/messages/stream"))
+                .timeout(Duration.ofSeconds(25)).header("Authorization", "Bearer " + resident)
+                .header("Content-Type", "application/json").header("Accept", "application/x-ndjson")
+                .POST(HttpRequest.BodyPublishers.ofString(message.toString())).build();
+        int drafts = count("SELECT count(*) FROM board.order_draft");
+        int orders = count("SELECT count(*) FROM board.meal_order");
+        int stock = remaining();
+        var result = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, result.statusCode(), result.body());
+        var frames = result.body().lines().map(JSON::readTree).toList();
+        assertEquals("start", frames.getFirst().path("type").asString());
+        assertEquals("done", frames.getLast().path("type").asString(), result.body());
+        for (var frame : frames.subList(0, frames.size() - 1)) {
+            assertFalse(frame.has("draft") || frame.has("reply") || frame.has("event"));
+        }
+        var reply = frames.getLast().path("reply");
+        assertEquals("draft", reply.path("kind").asString(), result.body());
+        assertFalse(reply.has("event"));
+        var replay = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, replay.statusCode());
+        var end = replay.body().lines().map(JSON::readTree).toList().getLast();
+        assertEquals("done", end.path("type").asString());
+        assertEquals(reply.at("/draft/draftId"), end.at("/reply/draft/draftId"));
+        HttpResult retry = chat(resident, message);
+        assertEquals(200, retry.status, retry.body);
+        assertEquals(reply.at("/draft/draftId"), retry.json.at("/draft/draftId"));
+        assertEquals(drafts + 1, count("SELECT count(*) FROM board.order_draft"));
+        assertEquals(orders, count("SELECT count(*) FROM board.meal_order"));
+        assertEquals(stock, remaining());
     }
 
     private static void historyMeal(UUID community, UUID seller, String title, LocalDate serviceDay,
