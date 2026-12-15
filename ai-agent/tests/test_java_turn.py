@@ -41,7 +41,7 @@ class InternalHTTP(unittest.TestCase):
                 status = 200
                 if revoked:
                     status, payload = 403, {"code":"MEMBER_REVOKED"}
-                elif self.path == "/internal/tools/offers":
+                elif self.path.partition("?")[0] == "/internal/tools/offers":
                     payload = {"items": [item], "nextCursor": None}
                 elif self.path == "/internal/tools/order-drafts" and self.command == "POST":
                     fields = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

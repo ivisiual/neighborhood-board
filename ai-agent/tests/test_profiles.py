@@ -191,7 +191,7 @@ class ProfileLoadTest(unittest.TestCase):
             def search_rules(self, query):
                 return []
 
-            def offers(self):
+            def offers(self, *, day=None, slot=None):
                 raise AssertionError("offers")
 
             def my_orders(self, draft_id=None):

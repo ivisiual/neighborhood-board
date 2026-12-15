@@ -207,6 +207,18 @@ def describe_recommendations(filters, rows, scope, today, available):
     return message
 
 
+def menu_exhausted(scope, previous, *, history=False):
+    period = " ".join(part for part in (scope.get("date"), SLOT_NAME.get(scope.get("slot"))) if part)
+    subject = "供餐记录" if history else "可订餐食"
+    condition = "符合条件的" if previous.get("menuFilters") else ""
+    message = f"{period}{condition}{subject}已经看完了。"
+    if scope.get("slot") == "dinner":
+        message += "想换换口味，可以问我“明天午餐有什么菜”。"
+    else:
+        message += "想换个餐次或调整预算吗？"
+    return outcome("text", message, previous) if history else outcome("offers", message, previous, offers=[])
+
+
 def history_turn(scope, filters, records, previous, *, today=False, more=False, detail=""):
     # History can be browsed, never reused as the input to a quote.
     memory = {"menuScope": scope}
@@ -225,7 +237,7 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
     day = scope["date"]
     if not shown:
         if more:
-            return outcome("text", f"{day} 的菜单已经看完了。", previous)
+            return menu_exhausted(scope, previous, history=True)
         period = day + " " + SLOT_NAME.get(slot, "")
         condition = "符合条件的" if filters.active else ""
         return outcome("text", f"{period}没有查到{condition}供餐记录。要换一天看看吗？", memory)
@@ -257,7 +269,8 @@ def offers_turn(state, profile):
     memory = preserved(previous, profile)
     update = parse_menu_update(text)
     old_filters = MenuFilters(**previous.get("menuFilters", {}))
-    more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous))
+    more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous
+                                          or previous.get("menuScope") or previous.get("menuFilters")))
     referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
     detail = referenced_detail or (old_filters.active and not update.active and (
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
@@ -281,7 +294,7 @@ def offers_turn(state, profile):
     if day and (day < today or (day == today and "historyOffset" in previous and (more or history_detail))):
         return history_turn(scope, filters, ctx.menu_history(day), previous,
                             more=more, today=day == today, detail=history_detail)
-    rows = visible_offers(ctx.offers(), scope.get("slot"), day)
+    rows = visible_offers(ctx.offers(day=day, slot=scope.get("slot")), scope.get("slot"), day)
     if day == today and not rows and not title and not detail:
         records = ctx.menu_history(day)
         if any(not scope.get("slot") or scope["slot"] in row["slots"] for row in records):
@@ -306,11 +319,10 @@ def offers_turn(state, profile):
                            previous, offers=[])
     if more:
         # Keep stable IDs across pages even when an offer sells out or the live order changes.
-        seen = set(previous.get("menuSeen", ())) | set(previous["candidateIds"])
+        seen = set(previous.get("menuSeen", ())) | set(previous.get("candidateIds", ()))
         rows = [row for row in rows if row["offerId"] not in seen]
         if not rows:
-            return outcome("offers", "符合刚才条件的菜已经看完了。想换个餐次或调整预算吗？",
-                           previous, offers=[])
+            return menu_exhausted(scope, previous)
         memory["menuSeen"] = sorted(seen)
     if filters.active and not detail:
         shown = rows[:10]
@@ -328,7 +340,7 @@ def offers_turn(state, profile):
         return outcome("offers", message, memory, offers=[])
     if detail:
         # An item inquiry does not make the other cards on the previous page unseen.
-        memory["menuSeen"] = sorted(set(previous.get("menuSeen", ())) | set(previous["candidateIds"]))
+        memory["menuSeen"] = sorted(set(previous.get("menuSeen", ())) | set(previous.get("candidateIds", ())))
     message, shown = describe_offers(text, rows, previous)
     shown = shown[:10]
     memory["menuTitles"] = [row["title"] for row in shown]
@@ -391,7 +403,7 @@ def book_turn(state, profile):
     if day == "invalid":
         memory.pop("date", None)
         return outcome("clarify", "请提供有效的供餐日期。", memory)
-    rows = visible_offers(ctx.offers(), slot, day)
+    rows = visible_offers(ctx.offers(day=day, slot=slot), slot, day)
     if "menuFilters" in old:
         # Recheck live price, diet and stock before drafting. A replacement offer
         # or one outside the last ten displayed cards cannot take an ordinal's place.

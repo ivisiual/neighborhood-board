@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import httpx
 
@@ -110,3 +111,28 @@ class HistoryTest(unittest.TestCase):
         last_day = "2026-12-02"
         with self.assertRaises(ToolError):
             client.menu_history("2026-12-01")
+
+    def test_no_other_choice_at_dinner_keeps_live_or_closed_scope(self):
+        for more in ("没别的了", "没有其他的了吗？", "就这些吗", "还有别的菜吗", "没别的了吗"):
+            with self.subTest(more=more):
+                self.memory = {}
+                self.turn("今晚有什么饭")
+                with patch("agentflow.post_request", return_value=True):
+                    result = self.turn(more)
+                self.assertIn("晚餐", result["text"])
+                self.assertIn("看完", result["text"])
+                self.assertEqual(self.memory["menuScope"], {"date": "2026-12-02", "slot": "dinner"})
+                self.turn("昨晚有什么饭")
+                past = self.turn(more)
+                self.assertIn("晚餐", past["text"])
+                self.assertIn("2026-12-01", past["text"])
+                self.assertNotIn("offers", past)
+
+    def test_live_offers_request_includes_date_slot_and_large_page(self):
+        def handler(request):
+            self.assertEqual(request.url.path, "/internal/tools/offers")
+            self.assertEqual(dict(request.url.params), {"serviceDate": "2026-12-03", "slot": "dinner", "limit": "100"})
+            return httpx.Response(200, json={"items": [], "nextCursor": None})
+        client = JavaTools("http://127.0.0.1:8080", "test", "delegated", "menu-test",
+                           transport=httpx.MockTransport(handler))
+        self.assertEqual(client.offers(day="2026-12-03", slot="dinner"), [])

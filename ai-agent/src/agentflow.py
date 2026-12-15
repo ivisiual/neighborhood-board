@@ -17,7 +17,7 @@ from knowledge import MAX_RESULTS
 from meal_skill import (
     ABANDON, book_turn, confirm_turn, guard_omitted_booking, named_menu_reply, offers_turn, orders_turn,
 )
-from menu_scope import menu_detail
+from menu_scope import MORE, menu_detail
 from post_search import is_post_time_followup, refine_post_question
 from post_skill import posts_turn
 from planner import (
@@ -105,6 +105,10 @@ def build_flow(planner=None, profile=None):
                 local = local_turn(text, memory, profile)
                 if local is not None:
                     return local
+        # A short continuation of an active menu is more specific than a post classifier hit.
+        if ("search_offers" in profile.skills and MORE.fullmatch(text)
+                and menu_browse_request(text, memory)):
+            return {"plan": Plan(intent="offers")}
         # Post discovery is a local, trained route. Neither resident queries nor published
         # posts are sent to the planning provider, including when no evidence is found.
         if post_request(text, profile):

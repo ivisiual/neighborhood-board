@@ -171,9 +171,9 @@ class TurnContext:
         self._allow("search_posts")
         return self.tools.visible_posts(history=history, since=since)
 
-    def offers(self):
+    def offers(self, *, day=None, slot=None):
         self._allow("search_offers")
-        return self.tools.offers()
+        return self.tools.offers(day=day, slot=slot)
 
     def menu_history(self, day):
         self._allow("search_offers")

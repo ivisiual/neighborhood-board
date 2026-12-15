@@ -28,7 +28,7 @@ class Tools:
         self.calls.append("search")
         return self.hits
 
-    def offers(self):
+    def offers(self, *, day=None, slot=None):
         self.calls.append("offers")
         return self.menu
 

@@ -270,7 +270,7 @@ class PlannerBoundaryTest(unittest.TestCase):
             def today(self):
                 return date(2026, 12, 2)
 
-            def offers(self):
+            def offers(self, *, day=None, slot=None):
                 self.calls.append("offers")
                 return self.menu
 
@@ -290,7 +290,7 @@ class PlannerBoundaryTest(unittest.TestCase):
             def __init__(self):
                 self.calls = []
 
-            def offers(self):
+            def offers(self, *, day=None, slot=None):
                 self.calls.append("offers")
                 return []
 

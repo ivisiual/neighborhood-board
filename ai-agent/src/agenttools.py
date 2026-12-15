@@ -232,8 +232,13 @@ class JavaTools:
         from post_source import visible_posts
         return visible_posts(self, history=history, since=since)
 
-    def offers(self):
-        return self._list("offers", Offer)
+    def offers(self, *, day=None, slot=None):
+        params = {"limit": 100}
+        if day:
+            params["serviceDate"] = day
+        if slot:
+            params["slot"] = slot
+        return self._list("offers", Offer, params)
 
     def menu_history(self, day):
         rows = self._list("menu-history", HistoricalMeal, {"serviceDate": day, "limit": 100})
@@ -284,8 +289,10 @@ class DemoTools:
         # The offline demo has no historical menu archive.
         return []
 
-    def offers(self):
-        return self._offers_at(self._clock().astimezone(_BEIJING))
+    def offers(self, *, day=None, slot=None):
+        rows = self._offers_at(self._clock().astimezone(_BEIJING))
+        return [row for row in rows if (not day or row["serviceDate"] == day)
+                and (not slot or slot in row["slots"])]
 
     @staticmethod
     def _offers_at(now):
