@@ -339,6 +339,10 @@ function listOrders(draftId, cursor) {
   const filter = draftId ? (cursor ? '&' : '?') + 'draftId=' + encodeURIComponent(draftId) : '';
   return request('GET', path + filter);
 }
+function orderPath(id) { return '/api/v1/orders/' + encodeURIComponent(id); }
+function getOrder(id) { return request('GET', orderPath(id)); }
+function cancelOrder(id, key) { return request('POST', orderPath(id) + '/cancel', undefined, key); }
+function completeOrder(id, key) { return request('POST', orderPath(id) + '/complete', undefined, key); }
 function listSellerOrders(cursor) { return request('GET', collectionPath('/api/v1/seller/orders', cursor)); }
 function createDraft(body, key) { return request('POST', '/api/v1/order-drafts', body, key); }
 function knowledge(docId, revision) {
@@ -347,5 +351,5 @@ function knowledge(docId, revision) {
 
 module.exports = {
   loginWechat, loginPhone, loginDev, cancelLogin, identity, isLoggedIn, logout, changePassword, validPassword, sessionVersion, showLogin, requestPreview, consumePreview,
-  request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, createDraft, knowledge
+  request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, getOrder, cancelOrder, completeOrder, createDraft, knowledge
 };

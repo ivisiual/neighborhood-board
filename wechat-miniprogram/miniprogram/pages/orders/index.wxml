@@ -15,6 +15,37 @@
       <text class="total">{{item.totalLine}}</text>
     </view>
     <view wx:if="{{visibleOrderNumber===item.orderId}}" class="copy-fallback"><text>未能复制，可长按单号：</text><text selectable="true">{{item.orderId}}</text></view>
+    <button class="detail-switch" bindtap="toggleDetail" data-id="{{item.orderId}}" disabled="{{saving}}"
+      aria-expanded="{{expanded===item.orderId}}" aria-label="{{expanded===item.orderId?'收起':'查看'}}订单详情，{{item.title}}，尾号 {{item.tail}}">
+      <text>{{expanded===item.orderId?'收起详情':'查看详情'}}</text>
+      <view class="chevron {{expanded===item.orderId?'up':''}}" aria-hidden="true"></view>
+    </button>
+    <view wx:if="{{expanded===item.orderId}}" class="detail-panel">
+      <view wx:if="{{reading}}" class="detail-hint" aria-role="status">{{saving?'正在核对订单状态…':'正在读取详情…'}}</view>
+      <block wx:elif="{{detailError}}">
+        <view class="detail-warning" aria-role="alert">{{detailError}}</view>
+        <button class="detail-retry" data-id="{{item.orderId}}" bindtap="refreshDetail">重新查询订单</button>
+      </block>
+      <block wx:elif="{{detail && detail.orderId===item.orderId}}">
+        <view wx:if="{{detailNote}}" class="detail-hint" aria-role="status">{{detailNote}}</view>
+        <view class="detail-row"><text>单价 × 份数</text><text>{{detail.priceLine}}</text></view>
+        <view wx:if="{{detail.sourceLabel}}" class="detail-row"><text>预订方式</text><text>{{detail.sourceLabel}}</text></view>
+        <view class="detail-row"><text>下单时间</text><text>{{detail.createdLabel}}</text></view>
+        <view class="detail-row"><text>截单时间</text><text>{{detail.cutoffLabel}}</text></view>
+        <view class="detail-row"><text>订单号</text><text selectable="true">{{detail.orderId}}</text></view>
+        <view class="history-head"><text>订单记录</text><text>北京时间</text></view>
+        <view wx:for="{{detail.steps}}" wx:for-item="step" wx:key="index" class="history-step">
+          <text>{{step.actor}} · {{step.label}}</text><text>{{step.time}}</text>
+        </view>
+        <view wx:if="{{!detail.steps.length}}" class="detail-hint">暂无操作记录</view>
+        <block wx:if="{{detail.action && item.status==='SUBMITTED'}}">
+          <view wx:if="{{detail.action==='complete'}}" class="handover-note">请核对 {{item.serviceDate}} 的{{item.slotLabel}}，实际交餐后再登记。</view>
+          <button class="order-action {{detail.action}}" data-id="{{item.orderId}}" disabled="{{saving}}" bindtap="confirmAction">
+            {{saving?'正在处理…':detail.action==='cancel'?'取消订单':'登记已取餐'}}
+          </button>
+        </block>
+      </block>
+    </view>
   </view>
   <view wx:if="{{busy}}" class="empty" aria-role="status">正在加载订单…</view>
   <view wx:elif="{{restricted}}" class="empty">

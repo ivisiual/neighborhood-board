@@ -402,3 +402,19 @@ test('回查过程中撤权，或重新登录另一个已审核住户，不恢�
   assert.deepEqual(view.data.turns, []);
   assert.equal(view.data.draft, '');
 });
+
+test('页面返回两次，先发的订单回查不能覆盖后来已完成的回执', async t => {
+  const { view, order } = receiptPage(t);
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  const list = t.mock.method(java, 'listOrders', () => pending);
+  const earlier = view.onShow();
+  await new Promise(done => setImmediate(done));
+  view.onHide();
+  list.mock.mockImplementation(async () => ({ items: [{ ...order, status: 'COMPLETED' }] }));
+  await view.onShow();
+  resolve({ items: [order] });
+  await earlier;
+  assert.equal(view.data.turns[0].order.status, 'COMPLETED');
+  assert.equal(view.data.turns[1].orders[0].status, 'COMPLETED');
+});
