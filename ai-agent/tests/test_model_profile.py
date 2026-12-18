@@ -13,7 +13,7 @@ class ProfileModelPromptTest(unittest.TestCase):
     def test_default_openai_model_and_explicit_overrides(self):
         config = {"LLM_PROVIDER": "openai", "LLM_API_KEY": "test"}
         self.assertIsInstance(planner_from_env({}), MockPlanner)
-        self.assertEqual(planner_from_env(config).model, "gpt-6.1-terra")
+        self.assertEqual(planner_from_env(config).model, "gpt-5.6-luna")
         self.assertEqual(planner_from_env(dict(config, LLM_MODEL="fixture")).model, "fixture")
         with self.assertRaises(ValueError):
             planner_from_env(dict(config, LLM_PROVIDER="xai"))

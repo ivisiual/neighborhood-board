@@ -36,13 +36,13 @@ STUDIO_LOCAL_MODEL=linli-qwen3:4b .venv/bin/python -B eval/local_answers.py
 本机联调时，在 `ai-agent/.env` 填写 OpenAI 模型配置，该文件由 Git 忽略。
 ```dotenv
 LLM_PROVIDER=openai
-LLM_MODEL=gpt-6.1-terra
+LLM_MODEL=gpt-5.6-luna
 LLM_API_KEY=
 ```
 
 配置好 Java 服务间凭据后，用 `.venv/bin/python src/main.py serve --port 8010` 启动。在未导出 `LLM_PROVIDER` 且上述文件已经存在时，本地服务在每轮新消息读取文件。Key 留空时可用 mock 验证 Java 链路，填入后保存，下一条新消息即使用配置的模型。进程里显式设置的 `LLM_PROVIDER` 继续走原环境变量配置。离线 demo 仍使用 mock。
 
-验证真实模型时，在本目录运行 `.venv/bin/python -B eval/verify_live_model.py`。脚本使用当前模型配置、演示餐食和临时数据库，实际验证菜单、取消规则引用，以及人为缩短模型响应时限后的回退。输出只列出模型名、函数、业务工具、响应类型和耗时。一次完整验收最多发出三次模型请求。明确的菜单查询直接调用业务工具。规则问答优先在本地判断明确意图，首条命中唯一匹配的章节或目录标题时可省去模型选择证据。其他情况按需交给 GPT 判断。所有引用均在本地复核。仅在 OpenAI 模式下，省略 LLM_MODEL 默认使用 gpt-6.1-terra，可显式指定其他型号。
+验证真实模型时，在本目录运行 `.venv/bin/python -B eval/verify_live_model.py`。脚本使用当前模型配置、演示餐食和临时数据库，实际验证菜单、取消规则引用，以及人为缩短模型响应时限后的回退。输出只列出模型名、函数、业务工具、响应类型和耗时。一次完整验收最多发出三次模型请求。明确的菜单查询直接调用业务工具。规则问答优先在本地判断明确意图，首条命中唯一匹配的章节或目录标题时可省去模型选择证据。其他情况按需交给 GPT 判断。所有引用均在本地复核。仅在 OpenAI 模式下，省略 LLM_MODEL 默认使用 gpt-5.6-luna，可显式指定其他型号。
 
 ### 本机住户服务与规则导入
 

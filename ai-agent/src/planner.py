@@ -321,7 +321,7 @@ class FunctionPlanner:
         return selection.index
 
 
-DEFAULT_OPENAI_MODEL = "gpt-6.1-terra"
+DEFAULT_OPENAI_MODEL = "gpt-5.6-luna"
 
 
 def planner_from_env(settings=None, profile=None):
