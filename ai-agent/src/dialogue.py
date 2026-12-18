@@ -4,7 +4,7 @@ import re
 
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
 from menu_filters import is_filter_followup, parse_menu_update
-from menu_scope import DAY_TOKEN, MORE, menu_detail, menu_scope_followup
+from menu_scope import DAY_TOKEN, EXTRA_MEAL, MORE, extra_period, has_menu_context, menu_detail, menu_scope_followup
 from planner import QUANTITY, authoritative_intent
 from post_intent import explicit_peer_lookup, is_weather_forecast, should_search_posts
 
@@ -189,7 +189,7 @@ def menu_browse_request(text, memory):
         return True
     if NON_MENU_SUBJECT.search(text) or external_reply(text):
         return False
-    browsing = "candidateIds" in memory or memory.get("menuScope") or memory.get("menuFilters")
+    browsing = "candidateIds" in memory or "menuScope" in memory or memory.get("menuFilters")
     if browsing and (menu_detail(text, memory) or MORE.fullmatch(text)
                      or (not memory.get("booking") and menu_scope_followup(text))):
         return True
@@ -217,6 +217,10 @@ WEATHER_BACKGROUND = re.compile(r"(?:因为)?(?:我(?:们|家(?:人|孩子|小�
                                r"(?:在(?!找|搜|查|借|订)|正准备去|准备去|打算去|计划去|参加|要去).{1,35}")
 INDEPENDENT_REQUEST = re.compile(r"帮我|想问|我想|我要|查|找|搜|问|有没有|哪|吗|呢|能否|能不能|[？?]")
 EXPLICIT_POST_LOOKUP = re.compile(r"搜(?:索)?|找(?:找|一下).{0,18}帖|有没有.{0,8}(?:发过|帖子)|分享过")
+MEAL_LISTING = re.compile(
+    rf"(?:请|帮我|想|那就|最近|看看|找找|找|查|小区|有(?:没有)?人|邻居|发过|卖过?|的)*+"
+    rf"(?:{EXTRA_MEAL.pattern})(?:的?帖子?|吗|呢|[？?。])*+"
+)
 
 
 def post_request(text, profile):
@@ -224,6 +228,8 @@ def post_request(text, profile):
         return False
     if authoritative_intent(text, profile.lexicon) in ("orders", "decline"):
         return False
+    if MEAL_LISTING.fullmatch(text) and re.search(r"帖|卖|发过", text):
+        return True
     if ((PROCEDURE.search(text) or SERVICE_INFORMATION.search(text) or PLATFORM_ACTION.search(text))
             and not EXPLICIT_POST_LOOKUP.search(text) and not explicit_peer_lookup(text)):
         return False
@@ -239,9 +245,13 @@ def supported_request(text, profile, memory=None):
                 and WEATHER_BACKGROUND.fullmatch(part) and not INDEPENDENT_REQUEST.search(part)):
             continue
         notice = service_information(part, profile) or limit_reply(part, profile)
-        if (not notice and not mentions_business(part, profile)
-                and not ("search_offers" in profile.skills and menu_browse_request(part, memory or {}))):
+        if not notice and not mentions_business(part, profile):
             notice = external_reply(part)
+            if not notice and "search_offers" in profile.skills and (
+                    menu_browse_request(part, memory or {})
+                    or extra_period(part, browsing=has_menu_context(memory or {}))):
+                questions.append(part)
+                continue
             if not notice and "search_offers" in profile.skills and PRICE_QUERY.search(part):
                 subject = QUANTITY.sub("", PRICE_QUERY.sub("", part))
                 if not PRICE_REFERENCE.fullmatch(subject):

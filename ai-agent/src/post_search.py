@@ -97,6 +97,8 @@ def is_historical_question(question):
 # Equivalences for common neighborhood terms. Object forms remain specific: a paper cup
 # is not a plastic cup, a parking space is not a flat, and pork soup is not a rice meal.
 _ALIASES = {
+    "早餐": ("早餐", "早饭"),
+    "夜宵": ("夜宵", "宵夜"),
     "猪脚饭": ("猪脚盖浇饭", "猪脚盖饭", "猪蹄盖饭", "猪手盖饭", "猪蹄饭", "猪手饭", "猪脚饭"),
     "塑料杯": ("塑胶杯子", "塑料杯子", "塑胶杯", "塑料杯"),
     "门禁卡": ("门禁卡", "门卡", "小区出入卡"),
@@ -192,7 +194,7 @@ _MEMORY_OBJECT = re.compile(
     r"(?:(?:番茄|西红柿|土豆|青椒|咖喱|清炖|红烧|清炒|香菇|葱香|双菇|广式|隆江|焖|葱爆|蒜香|香煎|清蒸|"
     r"折叠|便携|迷你|实木|一次性|透明|带盖|小|大|儿童|厨房))*"
     r"(?:"
-    r"猪脚饭|盖浇饭|牛腩饭|牛柳|鸡柳|鱼片|鸡翅|豆腐|排骨|小笼包|塑料杯|玻璃杯|纸杯|钥匙|门禁卡|公交卡|耳机|雨伞|行李箱|"
+    r"早午餐|早餐|夜宵|下午茶|猪脚饭|盖浇饭|牛腩饭|牛柳|鸡柳|鱼片|鸡翅|豆腐|排骨|小笼包|塑料杯|玻璃杯|纸杯|钥匙|门禁卡|公交卡|耳机|雨伞|行李箱|"
     r"(?:扭力|扭矩|力矩|活动|梅花|套筒|内六角)?扳手|(?:萝卜丝|南瓜|葱油|土豆|鸡蛋|韭菜|红豆|玉米)饼|"
     r"编织|钩针|书法|观鸟|骑行|口琴|瑜伽|乒乓球|"
     r"(?:洗衣机|净水器|空气净化器|空调|冰箱|油烟机)(?:滤网|滤芯|排水管|密封圈|过滤器)?|"
@@ -262,6 +264,7 @@ def _object_terms(query):
     # Remove the requested action separately from the object; otherwise cross-word
     # bigrams like “买燕” work accidentally only when a listing repeats the question.
     core = SPAN.sub(" ", query).replace("历史", " ")
+    core = re.sub(r"(早餐|下午茶|夜宵)帖(?!子)", r"\1 ", core)
     core = ASK_LOSER.sub(" ", GIFT.sub(" ", META.sub(" ", core)))
     if GIFT.search(query):
         core = re.sub(r"住户|多出来|多余|空余|看看|(?:搬家|打包)用[，,]|免费", " ", core)

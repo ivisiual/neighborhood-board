@@ -3,17 +3,26 @@ import re
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from planner import MENU_ORDINAL, meal_slot
+from menu_filters import is_filter_followup
+from planner import MENU_ORDINAL, QUANTITY, meal_slot
 
 
 DAY_WORDS = {
     "前天": -2, "昨天": -1, "昨日": -1, "昨晚": -1, "今天": 0, "今日": 0, "今晚": 0, "今早": 0,
-    "明天": 1, "明日": 1, "明晚": 1, "明早": 1, "后天": 2, "大后天": 3,
+    "昨早": -1, "明天": 1, "明日": 1, "明晚": 1, "明早": 1, "明儿": 1, "后天": 2, "大后天": 3,
 }
 CALENDAR_DAY = r"(?<![0-9])(?:[0-9]{4}\s*年\s*)?[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*[日号]"
 DAY_TOKEN = re.compile(CALENDAR_DAY + "|" + r"(?<![0-9])[0-9]{4}-[0-9]{2}-[0-9]{2}(?![0-9])|" +
                        "|".join(sorted(DAY_WORDS, key=len, reverse=True)))
 SLOTS = re.compile(r"午餐|午饭|中午|晚餐|晚饭|晚上")
+# These are conversational periods only. The menu API accepts lunch and dinner.
+EXTRA_MEAL = re.compile(
+    r"(?P<brunch>早午餐)|(?P<breakfast>早餐|早饭|早点(?=儿?(?:吗|呢|有|吃|的|[？?。！!]|$)))"
+    r"|(?P<tea>下午茶)|(?P<late>夜宵|宵夜)"
+)
+MORNING = re.compile(r"[今明昨]早(?:上|晨)?|早上|早晨|清早|上午|一大早")
+CLOCK = re.compile(r"(?:[0-9一二三四五六七八九十两]{1,3}点半?|[0-9]{1,2}[:：][0-9]{2})(?:左右)?")
+PERIOD_LABELS = {"breakfast": "早餐", "brunch": "早午餐", "tea": "下午茶", "late": "夜宵"}
 _ANY = r"(?:不限|都(?:可以|行|可)|随便|无所谓)"
 ANY_DAY = re.compile(rf"(?:日期|日子|哪天){_ANY}|不(?:限|挑)(?:制)?日期")
 ANY_SLOT = re.compile(rf"(?:午(?:餐|饭)?(?:和|或|、)?晚(?:餐|饭)|午晚餐|餐(?:次|别)|哪(?:一)?餐){_ANY}|不(?:限|挑)(?:制)?餐(?:次|别)")
@@ -24,7 +33,11 @@ OLD_DAY = re.compile(rf"(?:{DAY_TOKEN.pattern})(?={REPLACEMENT}(?:{DAY_TOKEN.pat
 OLD_SLOT = re.compile(rf"(?:{SLOTS.pattern})(?={REPLACEMENT}(?:{SLOTS.pattern}))")
 SCOPE_FILLER = re.compile(
     r"(?:[，,。!！?？、\s]|那|还是|说错了|我说错了|是|而是|不对|其实|改成|改为|改回|换成|换到|换回|"
-    r"同样(?:的)?条件|其他(?:条件)?不变|看看|的话|只看|换|改|有啥|有什么|有哪些|推荐|的|吧|呢|呀)*"
+    r"同样(?:的)?条件|其他(?:条件)?不变|帮我|看看|看一下|查一下|只看|看|的话|换|改|有啥|有什么|有哪些|推荐|的|吧|呢|呀|啊|就|可以)*+"
+)
+MEAL_QUESTION = re.compile(
+    r"(?:还?(?:有啥|有什么|有哪些|有没有|有吗)(?:好吃的|吃的|可订的|饭|菜|餐食)?|吃(?:点)?(?:什么|啥)|"
+    r"(?:还)?(?:能|可以|可)订(?:什么|啥)|菜单)(?:呢|呀|啊|[。？！?!\s])*+$"
 )
 MORE = re.compile(
     r"(?:那|请|再)?(?:还(?:有(?:没有|什么|啥)?|能看看)(?:点)?(?:别的|其他的?|其它的?)(?:菜|餐食|选择)?"
@@ -83,9 +96,44 @@ def service_date(text, ctx):
 def menu_scope_followup(text):
     if not (DAY_TOKEN.search(text) or SLOTS.search(text) or ANY_SLOT.search(text) or ANY_DAY.search(text)):
         return False
+    # A named slot without a new date can still have a full question attached.
+    if SLOTS.search(text) and not DAY_TOKEN.search(text):
+        text = MEAL_QUESTION.sub("", text)
+        text = re.sub(rf"(?:不是|不要|不看)?(?:{EXTRA_MEAL.pattern})(?=改成|换成|[，,]?是)", "", text)
     for pattern in (NEGATED, ANY_SLOT, ANY_DAY, DAY_TOKEN, SLOTS):
         text = pattern.sub("", text)
     return SCOPE_FILLER.fullmatch(text) is not None
+
+
+def has_menu_context(memory):
+    return any(key in memory for key in ("candidateIds", "menuScope", "menuFilters", "booking"))
+
+
+def extra_period(text, *, browsing, pending=None):
+    """Resolve a named meal or a short time edit, never a time attached to an explicit lunch/dinner."""
+    positive = NEGATED.sub("", text)
+    meal = EXTRA_MEAL.search(positive)
+    if meal:
+        # In “今晚有夜宵吗”, 今晚 provides the date, not a request for dinner.
+        if re.search(r"午[餐饭]|晚[餐饭]", EXTRA_MEAL.sub("", positive)):
+            return None
+        return meal.lastgroup
+    if meal_slot(positive) or ANY_SLOT.search(text):
+        return None
+    if browsing and "下午" in positive and SCOPE_FILLER.fullmatch(
+            MEAL_QUESTION.sub("", DAY_TOKEN.sub("", positive.replace("下午", "")))):
+        return "afternoon"
+    if MORNING.search(positive):
+        remainder = CLOCK.sub("", DAY_TOKEN.sub("", MORNING.sub("", positive)))
+        if browsing and (SCOPE_FILLER.fullmatch(MEAL_QUESTION.sub("", remainder))
+                         or is_filter_followup(remainder)):
+            return "breakfast"
+        if QUANTITY.search(remainder) or re.search(
+                r"吃|菜单|餐食|套餐|饭|菜|粥|包子|豆浆|油条|面包|馒头|饺子|几份|[订定]餐|能订(?:啥|什么)", remainder):
+            return "breakfast"
+    if pending and (menu_scope_followup(text) or is_filter_followup(text)):
+        return pending
+    return None
 
 
 def apply_scope(text, previous, ctx):

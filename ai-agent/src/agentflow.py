@@ -15,7 +15,7 @@ from dialogue import (
 from rule_catalog import catalog_turn, unbound_reference
 from knowledge import MAX_RESULTS
 from meal_skill import (
-    ABANDON, book_turn, confirm_turn, guard_omitted_booking, named_menu_reply, offers_turn, orders_turn,
+    ABANDON, book_turn, confirm_turn, guard_omitted_booking, menu_period_turn, named_menu_reply, offers_turn, orders_turn,
 )
 from menu_scope import MORE, menu_detail
 from post_search import is_post_time_followup, refine_post_question
@@ -28,7 +28,7 @@ from agent_profile import load_profile
 
 
 PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(?:没有)?人|邻居|住户|街坊")
-REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand")
+REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod")
 TURN_WINDOW = ChatPromptTemplate.from_messages([
     MessagesPlaceholder("history", n_messages=1),
     ("human", "{question}"),
@@ -183,7 +183,10 @@ def build_flow(planner=None, profile=None):
                 return {"reply": reply("text", notice), "memory": memory}
             if revised:
                 decision = {"plan": Plan(intent="posts"), "text": revised}
-            else:
+            elif "search_offers" in profile.skills and not PEER_LISTING.search(question):
+                decision = menu_period_turn(question, memory, prior.get("menuPeriod"), state["context"],
+                                            can_search_posts="search_posts" in profile.skills)
+            if decision is None:
                 decision = catalog_turn(question, memory | prior, profile, state["context"])
             if decision is None:
                 decision = decide(question, memory)

@@ -5,11 +5,12 @@ from dataclasses import asdict
 from datetime import timedelta
 
 from capabilities import SKILL_ANCHORS, register_interceptor
-from dialogue import POLICY_OBJECT, REQUEST_BREAK, outcome, preserved, reply
+from dialogue import NON_MENU_SUBJECT, POLICY_OBJECT, REQUEST_BREAK, external_reply, outcome, preserved, reply
 from preferences import personalize
 from menu_filters import MenuFilters, parse_menu_update
 from menu_scope import (
-    DAY_TOKEN, MORE, apply_scope, local_today, menu_detail, menu_scope_followup, service_date,
+    DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_detail,
+    menu_scope_followup, service_date,
 )
 from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, Plan, authoritative_intent, meal_slot, quantity
 
@@ -47,6 +48,63 @@ DISH_FILLER = re.compile(
 )
 SLOT_NAME = {"lunch": "午餐", "dinner": "晚餐"}
 ORDER_STATE = {"SUBMITTED": "已提交", "CANCELLED": "已取消", "COMPLETED": "已完成"}
+
+ACCEPT_MENU = re.compile(
+    r"(?:那就|那)?(?:好[的啊呀哇]?|可以|行啊?|要|嗯嗯?|麻烦了|(?:帮我)?(?:看看|查查|找找|搜搜|[看查找搜]一?下))"
+    r"(?:[，,\s]*(?:帮我)?(?:看看|查查|找找|搜搜|[看查找搜]一?下))?[吧呀啊啦。！!~～\s]*"
+)
+DECLINE_MENU = re.compile(r"(?:那就|那)?(?:不(?:用|要|看|了)|算了|先不看)(?:了|啦|吧|谢谢|[，,。！!\s])*")
+OTHER_SUBJECT = re.compile(r"取[餐饭]|交接|取消|退款|帖|拼单|拼团|团购|留言|售后|快递|卖过|发过|几点取|配送|怎么做|教程|做法")
+
+
+def menu_period_turn(text, memory, pending, ctx, *, can_search_posts):
+    """Only an explicit switch or a reply to our last suggestion may choose an alternative."""
+    if pending:
+        if DECLINE_MENU.fullmatch(text):
+            keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
+            return outcome("text", "好，先不查了。", keep)
+        if ACCEPT_MENU.fullmatch(text):
+            if pending["next"] == "posts":
+                if not can_search_posts:
+                    return None
+                label = PERIOD_LABELS[pending["period"]]
+                return {"plan": Plan(intent="posts"), "text": f"最近七天有人发过{label}帖子吗"}
+            return {"plan": Plan(intent="offers"), "text": SLOT_NAME[pending["next"]]}
+        if MENU_ORDINAL.fullmatch(text.strip(" ？?！!。")):
+            return outcome("clarify", "这里还没有可选的菜。想看午餐还是晚餐？", memory)
+    if (ABANDON.search(text) or NON_MENU_SUBJECT.search(text) or OTHER_SUBJECT.search(text)
+            or external_reply(text)):
+        return None
+    period = extra_period(text, browsing=has_menu_context(memory), pending=pending and pending["period"])
+    if not period:
+        return None
+    # Changing to an unavailable period ends any partial selection. Only retain
+    # the day, the resident's filters and an independently issued confirmation card.
+    previous_day = memory.get("menuScope", {}).get("date") or memory.get("date")
+    day = service_date(text, ctx) or previous_day
+    keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
+    if day == "invalid":
+        return outcome("clarify", "想看哪一天的菜单？请告诉我一个有效的日期。", keep)
+    keep["menuScope"] = {"date": day} if day else {}
+    filters = parse_menu_update(text).apply(MenuFilters(**memory.get("menuFilters", {})))
+    if filters.active:
+        keep["menuFilters"] = asdict(filters)
+    when = day_label(day, local_today(ctx)) + "的" if day else ""
+    if period == "afternoon":
+        return outcome("clarify", f"下午想看哪一餐？我可以查{when}午餐或晚餐。", keep)
+    label = PERIOD_LABELS[period]
+    # A second request for the same meal is a reason to offer a different source.
+    # Never silently turn today's menu query into a historical listing search.
+    if (pending and period == pending["period"] and day == previous_day
+            and can_search_posts and not filters.active):
+        keep["menuPeriod"] = {"period": period, "next": "posts"}
+        return outcome("text", f"你想找的是{when}{label}。预订菜单只列午餐和晚餐，"
+                       f"要我找找最近一周邻居发的{label}帖子吗？", keep)
+    alternative = "dinner" if period in ("late", "tea") else "lunch"
+    keep["menuPeriod"] = {"period": period, "next": alternative}
+    condition = f"按「{filters.describe()}」" if filters.active else ""
+    return outcome("text", f"我这边只能查午餐和晚餐，查不到{when}{label}。"
+                   f"要{condition}看看{when}{SLOT_NAME[alternative]}吗？", keep)
 
 
 def visible_offers(rows, slot, day):
@@ -183,12 +241,15 @@ def empty_menu_reason(filters, available, period, has_scope):
     return f"{period}{subject}里，没有每份价格{prices}的。想换个价格范围看看吗？"
 
 
-def describe_recommendations(filters, rows, scope, today, available):
+def day_label(day, today):
     labels = {(today + timedelta(days=offset)).isoformat(): name
-              for offset, name in enumerate(("今天", "明天", "后天"))}
+              for offset, name in enumerate(("前天", "昨天", "今天", "明天", "后天"), -2)}
+    return labels.get(day, day)
 
+
+def describe_recommendations(filters, rows, scope, today, available):
     def when(day, slot):
-        return labels.get(day, day) + slot
+        return day_label(day, today) + slot
 
     if not rows:
         period = when(scope.get("date", ""), SLOT_NAME.get(scope.get("slot"), "")) or "目前"
@@ -253,9 +314,16 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
             shown = [shown[index - 1]]
         else:
             shown = [row for row in shown if row["title"] in detail] or shown
-    lines = [f"{day} 的菜单"]
-    lines.extend(f"{slot_label(row)} · {row['title']} · {yuan(row['unitPriceFen'])} 元/份" for row in shown)
-    lines.append("这些餐食已截单或售罄，不能预订。" if today else "当天供餐已结束，不能预订。")
+    if slot:
+        period = SLOT_NAME[slot]
+        lines = [f"今天的{period}已截单或售罄，不能预订。" if today
+                 else f"{day} 的{period}已结束，不能预订。"]
+        lines.extend(f"{i}. {row['title']} · {yuan(row['unitPriceFen'])} 元/份"
+                     for i, row in enumerate(shown, 1))
+    else:
+        lines = [f"{day} 的菜单"]
+        lines.extend(f"{slot_label(row)} · {row['title']} · {yuan(row['unitPriceFen'])} 元/份" for row in shown)
+        lines.append("这些餐食已截单或售罄，不能预订。" if today else "当天供餐已结束，不能预订。")
     if start + 10 < len(rows):
         lines.append("回复“下一页”查看更多。")
     return outcome("text", "\n".join(lines), memory)
@@ -384,6 +452,9 @@ def book_turn(state, profile):
     text, ctx = state["text"], state["context"]
     old = state["memory"]
     plan = state["plan"]
+    # Last line of defence when a mixed request or planner bypasses the menu prompt.
+    if extra_period(text, browsing=True):
+        return outcome("clarify", "目前只能预订午餐或晚餐。请选好餐次再告诉我菜名和份数。")
     # The model cannot invent an order quantity or slot. Require evidence from this turn or memory.
     explicit_qty, explicit_slot = quantity(text), meal_slot(text)
     if plan.qty is not None and explicit_qty != plan.qty:
