@@ -24,6 +24,29 @@ ORDINALS = dict(zip("一二三四五六七八九", range(1, 10)), 两=2)
 PAGE = re.compile(r"(?:再看|看看|看|翻到)?(?P<step>上一页|下一页|下一批|还有哪些|还有|更多规则)")
 
 
+TOPIC_OVERVIEW = re.compile(rf"(?P<topic>.+?)(?:的)?{WHICH}{RULES}[？?。！! ]*")
+
+
+def display_title(title):
+    if title.startswith("示例") and " · " in title:
+        return title.split(" · ", 1)[1]
+    return title
+
+
+def direct_rule_match(text, hits):
+    """Only bypass model selection for an unambiguous, top-ranked heading or guide."""
+    question = text.strip().rstrip("？?。！! ")
+    if not hits or not question:
+        return False
+    exact = [i for i, hit in enumerate(hits) if hit["section"].rstrip("？?。！! ") == question]
+    if exact:
+        return exact == [0]
+    overview = TOPIC_OVERVIEW.fullmatch(question)
+    if not overview or display_title(hits[0]["title"]) != overview["topic"]:
+        return False
+    return all(hit["docId"] == hits[0]["docId"] for hit in hits)
+
+
 def unbound_reference(text):
     """An orphaned ordinal is not evidence for a fresh knowledge search."""
     question = re.sub(r"\s+", "", text).rstrip("？?。！!呀啊呢嘛吗吧～~")
@@ -113,9 +136,7 @@ def catalog_turn(text, memory, profile, context):
 
     titles = []
     for index, document in enumerate(documents, offset + 1):
-        title = document["title"]
-        if title.startswith("示例") and " · " in title:
-            title = title.split(" · ", 1)[1]
+        title = display_title(document["title"])
         titles.append(f"{index}. {title}")
     hint = "回复序号或点开原文。"
     if len(rows) > MAX_RESULTS:

@@ -222,6 +222,61 @@ class IntegrationTest(unittest.TestCase):
                 flow.invoke({"text":text, "context":tools, "memory":{"candidateIds":["m1","m2"]}})
         self.assertFalse(any(isinstance(call, tuple) for call in tools.calls))
 
+    def test_exact_rule_heading_is_local_and_revalidated(self):
+        from unittest.mock import Mock
+        planner = MockPlanner()
+        planner.plan = Mock(side_effect=AssertionError("No external classification needed"))
+        planner.evidence_index = Mock(side_effect=AssertionError("Exact section already matched"))
+        flow = build_flow(planner)
+        for heading in ("匿名留言谁能看到", "交接后怎样标记完成"):
+            tools = Tools()
+            hit = dict(tools.hits[0], section=heading, quote="已审核的公开说明。")
+            turn = {"text": heading + "？", "context": tools, "memory": {}}
+            tools.search_rules = Mock(side_effect=[[hit], [hit], [hit], []])
+            self.assertEqual(flow.invoke(turn)["reply"]["citations"], [hit])
+            self.assertEqual(flow.invoke(turn)["reply"]["citations"], [])
+            self.assertEqual(tools.search_rules.call_count, 4)
+
+    def test_visibility_paraphrases_need_only_evidence_selection(self):
+        from unittest.mock import Mock
+        planner = MockPlanner()
+        planner.plan = Mock(side_effect=AssertionError("Visibility is a policy question"))
+        planner.evidence_index = Mock(return_value=0)
+        tools = Tools()
+        tools.hits = [dict(tools.hits[0], section="匿名留言谁能看到", quote="可见范围以公开公约为准。")]
+        flow = build_flow(planner)
+        for question in ("匿名留言别人看得见吗？", "别人能看见我的匿名留言吗？", "我的匿名留言对谁可见？"):
+            answer = flow.invoke({"text": question, "context": tools, "memory": {}})["reply"]
+            self.assertEqual(answer["citations"], tools.hits)
+        self.assertEqual(planner.evidence_index.call_count, 3)
+
+    def test_catalog_title_overview_uses_best_verified_passage(self):
+        from unittest.mock import Mock
+        planner = MockPlanner()
+        planner.plan = Mock(side_effect=AssertionError("Explicit policy question"))
+        planner.evidence_index = Mock(return_value=-1)
+        tools = Tools()
+        tools.hits = [dict(tools.hits[0], docId="guide", title="示例取餐指引 · 赴约与现场交接",
+                           section=heading, quote=body) for heading, body in (
+                           ("现场交接", "先核对菜名与数量。"), ("迟到", "提前告知帖主。"))]
+        turn = {"text": "赴约与现场交接有什么规定？", "context": tools, "memory": {}}
+        flow = build_flow(planner)
+        self.assertEqual(flow.invoke(turn)["reply"]["citations"], tools.hits[:1])
+        planner.evidence_index.assert_not_called()
+        tools.hits[1]["docId"] = "another"
+        self.assertFalse(flow.invoke(turn)["reply"]["citations"])
+        planner.evidence_index.assert_called_once()
+
+    def test_ambiguous_rule_heading_still_needs_evidence_selection(self):
+        from unittest.mock import Mock
+        planner = MockPlanner()
+        planner.evidence_index = Mock(return_value=-1)
+        tools = Tools()
+        tools.hits = [dict(tools.hits[0], section="匿名留言谁能看到", docId=key) for key in ("a", "b")]
+        answer = build_flow(planner).invoke({"text": "匿名留言谁能看到？", "context": tools, "memory": {}})
+        self.assertEqual(answer["reply"]["citations"], [])
+        planner.evidence_index.assert_called_once()
+
     def test_rule_withdrawn_during_selection(self):
         tools = Tools()
         class WithdrawingPlanner(MockPlanner):

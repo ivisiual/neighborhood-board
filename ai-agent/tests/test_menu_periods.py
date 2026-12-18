@@ -79,6 +79,15 @@ class MenuPeriods(unittest.TestCase):
         self.unavailable("今晚有夜宵吗", "夜宵")
         self.assertIn("天气", self.unavailable("明早来两份番茄牛腩饭，天气如何"))
 
+    def test_slot_correction_beats_post_vote(self):
+        from unittest.mock import patch
+        self.ask("今晚15元以内有什么饭")
+        self.unavailable("明天早上呢")
+        with patch("dialogue.should_search_posts", return_value=True):
+            lunch = self.ask("那中午呢")
+        self.assertEqual([o["offerId"] for o in lunch["offers"]], ["veg"])
+        self.assertEqual(self.tools.calls, ["offers"])
+
     def test_keep_date_and_budget_but_never_selection(self):
         self.ask("今晚15元以内有什么饭")
         self.unavailable("明天早上呢")

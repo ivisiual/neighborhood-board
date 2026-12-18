@@ -12,12 +12,12 @@ from casual_chat import Chat, Lookup, match_topic
 from dialogue import (
     local_turn, menu_browse_request, model_fallback, post_request, no_rule, outcome, preserved, reply, supported_request, visibility_topic,
 )
-from rule_catalog import catalog_turn, unbound_reference
+from rule_catalog import TOPIC_OVERVIEW, catalog_turn, direct_rule_match, unbound_reference
 from knowledge import MAX_RESULTS
 from meal_skill import (
     ABANDON, book_turn, confirm_turn, guard_omitted_booking, menu_period_turn, named_menu_reply, offers_turn, orders_turn,
 )
-from menu_scope import MORE, menu_detail
+from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
 from post_skill import posts_turn
 from planner import (
@@ -81,7 +81,11 @@ def build_flow(planner=None, profile=None):
                 remaining = state["model_deadline"] - monotonic()
                 if remaining <= 0:
                     return model_fallback(memory)
-                index = planner.evidence_index(state["text"], hits, timeout=remaining)
+                # All paths revalidate the published excerpt below.
+                if direct_rule_match(state["text"], hits):
+                    index = 0
+                else:
+                    index = planner.evidence_index(state["text"], hits, timeout=remaining)
             except ModelUnavailable:
                 return model_fallback(memory)
             if 0 <= index < len(hits):
@@ -112,7 +116,7 @@ def build_flow(planner=None, profile=None):
                 if local is not None:
                     return local
         # A short continuation of an active menu is more specific than a post classifier hit.
-        if ("search_offers" in profile.skills and MORE.fullmatch(text)
+        if ("search_offers" in profile.skills and (MORE.fullmatch(text) or menu_scope_followup(text))
                 and menu_browse_request(text, memory)):
             return {"plan": Plan(intent="offers")}
         # Post discovery is a local, trained route. Neither resident queries nor published
@@ -137,6 +141,8 @@ def build_flow(planner=None, profile=None):
         authoritative = authoritative_intent(text, profile.lexicon)
         if authoritative is not None:
             decision = gate_intent(Plan(intent=authoritative), profile)
+        elif "answer_policy" in profile.skills and TOPIC_OVERVIEW.fullmatch(text):
+            decision = Plan(intent="rule")
         elif "meal_booking" in profile.workflows and CONFIRM.search(text):
             decision = gate_intent(Plan(intent="confirm"), profile)
         else:

@@ -13,10 +13,26 @@ class ProfileModelPromptTest(unittest.TestCase):
     def test_default_openai_model_and_explicit_overrides(self):
         config = {"LLM_PROVIDER": "openai", "LLM_API_KEY": "test"}
         self.assertIsInstance(planner_from_env({}), MockPlanner)
-        self.assertEqual(planner_from_env(config).model, "gpt-6.3-astra")
+        self.assertEqual(planner_from_env(config).model, "gpt-6.1-terra")
         self.assertEqual(planner_from_env(dict(config, LLM_MODEL="fixture")).model, "fixture")
         with self.assertRaises(ValueError):
             planner_from_env(dict(config, LLM_PROVIDER="xai"))
+
+    def test_visibility_signal_and_heading_are_preserved_without_free_text(self):
+        payloads = []
+
+        def capture(request):
+            payloads.append(json.loads(json.loads(request.content)["input"]))
+            return httpx.Response(200, json={"output": [
+                {"type": "function_call", "name": "cite_rule", "arguments": '{"index":0}'}]})
+        planner = FunctionPlanner("openai", "fixture", "test", transport=httpx.MockTransport(capture))
+        hit = {"title": "留言公约", "section": "匿名留言谁能看到", "quote": "测试路 88 号，留言留言可见。"}
+        planner.evidence_index("匿名留言别人看得见吗？", [hit])
+        payload = payloads[0]
+        self.assertIn("看得见", payload["question"]["terms"])
+        self.assertIn("谁能看到", payload["passages"][0]["heading"])
+        self.assertEqual(payload["passages"][0]["terms"].count("留言"), 1)
+        self.assertNotIn("测试路", json.dumps(payload, ensure_ascii=False))
 
     def test_domains_constrain_classification_and_evidence_requests(self):
         for name, expected in (
