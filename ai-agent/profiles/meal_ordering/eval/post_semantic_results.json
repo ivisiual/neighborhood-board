@@ -1,0 +1,213 @@
+{
+  "training_rows": 92,
+  "base_lexical_rows": 72,
+  "additional_rows": 20,
+  "encoder": "BAAI/bge-small-zh-v1.5",
+  "revision": "7999e1d3359715c523056ef9478215996d62a620",
+  "C": 100,
+  "margin_threshold": 1.4,
+  "selection": "训练内四折的组合分类结果选择C和阈值，优先精确率达到0.96的候选。",
+  "out_of_fold_training": {
+    "correct": 86,
+    "total": 92,
+    "tp": 41,
+    "fp": 1,
+    "tn": 45,
+    "fn": 5,
+    "precision": 0.9762,
+    "recall": 0.8913,
+    "f1": 0.9318,
+    "errors": [
+      {
+        "text": "查查之前发布的包子",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "求购二手台灯",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "想借个电钻用半天",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "你有空吗",
+        "label": "other",
+        "scenario": "外部闲聊",
+        "prediction": "posts"
+      },
+      {
+        "text": "帮忙看看有没有收留小猫的启事",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "搬家留下的纸箱哪里有得收",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      }
+    ]
+  },
+  "evaluation": {
+    "first_32_regression": {
+      "lexical": {
+        "correct": 32,
+        "total": 32,
+        "tp": 16,
+        "fp": 0,
+        "tn": 16,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "semantic_only": {
+        "correct": 30,
+        "total": 32,
+        "tp": 14,
+        "fp": 0,
+        "tn": 16,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333,
+        "errors": [
+          {
+            "text": "过去一周谁卖过云吞面呀",
+            "label": "posts",
+            "scenario": "历史供餐",
+            "prediction": "other"
+          },
+          {
+            "text": "有团购牛奶的消息吗",
+            "label": "posts",
+            "scenario": "团购及活动",
+            "prediction": "other"
+          }
+        ]
+      },
+      "combined": {
+        "correct": 32,
+        "total": 32,
+        "tp": 16,
+        "fp": 0,
+        "tn": 16,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    },
+    "second_16_regression": {
+      "lexical": {
+        "correct": 16,
+        "total": 16,
+        "tp": 8,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "semantic_only": {
+        "correct": 14,
+        "total": 16,
+        "tp": 6,
+        "fp": 0,
+        "tn": 8,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571,
+        "errors": [
+          {
+            "text": "之前有人做过芋头饭吗",
+            "label": "posts",
+            "scenario": "历史供餐",
+            "prediction": "other"
+          },
+          {
+            "text": "看看单间短租的信息",
+            "label": "posts",
+            "scenario": "闲置住房",
+            "prediction": "other"
+          }
+        ]
+      },
+      "combined": {
+        "correct": 16,
+        "total": 16,
+        "tp": 8,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    },
+    "requested": {
+      "lexical": {
+        "correct": 4,
+        "total": 4,
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "semantic_only": {
+        "correct": 2,
+        "total": 4,
+        "tp": 2,
+        "fp": 0,
+        "tn": 0,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6667,
+        "errors": [
+          {
+            "text": "过去十天有没有人卖过猪脚饭",
+            "label": "posts",
+            "prediction": "other"
+          },
+          {
+            "text": "最近有人转租吗",
+            "label": "posts",
+            "prediction": "other"
+          }
+        ]
+      },
+      "combined": {
+        "correct": 4,
+        "total": 4,
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    }
+  },
+  "limitations": "两批开发期间检查过的回归问句以及四条显式需求都不作为泛化成绩。语义模型只判断是否搜帖子，文档召回和证据由检索链路处理。"
+}

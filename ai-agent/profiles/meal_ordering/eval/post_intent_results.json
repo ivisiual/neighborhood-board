@@ -1,0 +1,560 @@
+{
+  "recipe": "character unigram/bigram + shared intent indicators, L2 logistic regression, full-batch gradient descent on CPU",
+  "seed": "deterministic; no shuffle or external model",
+  "epochs": 140,
+  "step": 0.7,
+  "l2": 0.02,
+  "threshold": 0.76,
+  "training_rows": 72,
+  "holdout_rows": 32,
+  "initial_training_rows": 64,
+  "train_sha256": "255670cf3e166770121b8c5ba3bbdb541e334f8722dc7acbea8586b1583d802d",
+  "holdout_sha256": "4a11367d203689d5545367fa5cfdfc637fc8d1ab660dfdb9bd72bb9a2ccc93a5",
+  "refinement_sha256": "cfde4568d864fa2667d2c4f333ce26ea9998f9e1edeb31d5df5619647712844d",
+  "fresh_holdout_sha256": "2c24300db3e2da47c7e73b7d9484ba375b8b8008461deab9eefa61a49243c197",
+  "prior_runs": "post_intent_experiments.json",
+  "evaluation_note": "第一次32题、第二次16题均已用于排障；此处两个结果属于固定回归，原始首次结果见实验记录。",
+  "training_four_fold_out_of_fold": {
+    "correct": 67,
+    "total": 72,
+    "tp": 31,
+    "fp": 0,
+    "tn": 36,
+    "fn": 5,
+    "precision": 1.0,
+    "recall": 0.8611,
+    "f1": 0.9254,
+    "errors": [
+      {
+        "text": "查查之前发布的包子",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "求购二手台灯",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "想找不用的纸箱搬家",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "想借个电钻用半天",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "哪条帖子在找一只橘猫",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      }
+    ]
+  },
+  "no_post_tool_baseline": {
+    "correct": 16,
+    "total": 32,
+    "tp": 0,
+    "fp": 0,
+    "tn": 16,
+    "fn": 16,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "最近打算减脂，吃清爽些",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "想控制体重，有没有低油便当的分享",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "过去一周谁卖过云吞面呀",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "翻翻以前邻居做过的红烧肉套餐",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "有人出二手儿童餐椅吗",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "大家有没有闲置的收纳盒可以转让",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "小区这阵子有房间在招合租吗",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这周车位出租的消息多不多",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "能向邻居借一把扳手用用吗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "附近有没有人帮忙照看小狗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "我把门禁卡弄丢了，有人捡到吗",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "帮忙看看谁在找灰色书包",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "街坊们周日有约乒乓球的吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有团购牛奶的消息吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有邻居推荐过修自行车的店",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      },
+      {
+        "text": "看看大家分享的保洁服务",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      }
+    ]
+  },
+  "explicit_post_word_baseline": {
+    "correct": 16,
+    "total": 32,
+    "tp": 0,
+    "fp": 0,
+    "tn": 16,
+    "fn": 16,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "最近打算减脂，吃清爽些",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "想控制体重，有没有低油便当的分享",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "过去一周谁卖过云吞面呀",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "翻翻以前邻居做过的红烧肉套餐",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "有人出二手儿童餐椅吗",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "大家有没有闲置的收纳盒可以转让",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "小区这阵子有房间在招合租吗",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这周车位出租的消息多不多",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "能向邻居借一把扳手用用吗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "附近有没有人帮忙照看小狗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "我把门禁卡弄丢了，有人捡到吗",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "帮忙看看谁在找灰色书包",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "街坊们周日有约乒乓球的吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有团购牛奶的消息吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有邻居推荐过修自行车的店",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      },
+      {
+        "text": "看看大家分享的保洁服务",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      }
+    ]
+  },
+  "heldout_regression": {
+    "correct": 32,
+    "total": 32,
+    "tp": 16,
+    "fp": 0,
+    "tn": 16,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "errors": []
+  },
+  "by_scenario": {
+    "轻食需求": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "历史供餐": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "闲置交易": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "住房": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "借用互助": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "失物招领": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "团购及活动": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "生活服务": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "实时选餐": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "下单查单": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "规则": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "私人信息": {
+      "correct": 2,
+      "total": 2,
+      "tp": 0,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "外部闲聊": {
+      "correct": 2,
+      "total": 2,
+      "tp": 0,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "非检索请求": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    }
+  },
+  "second_split_before_training": {
+    "correct": 8,
+    "total": 16,
+    "tp": 0,
+    "fp": 0,
+    "tn": 8,
+    "fn": 8,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "这两天想瘦身",
+        "label": "posts",
+        "scenario": "生活愿望",
+        "prediction": "other"
+      },
+      {
+        "text": "我准备控制体重了",
+        "label": "posts",
+        "scenario": "生活愿望",
+        "prediction": "other"
+      },
+      {
+        "text": "之前有人做过芋头饭吗",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "谁家有闲置收音机",
+        "label": "posts",
+        "scenario": "闲置住房",
+        "prediction": "other"
+      },
+      {
+        "text": "看看单间短租的信息",
+        "label": "posts",
+        "scenario": "闲置住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这里有邻居愿意借个扳手吗",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      },
+      {
+        "text": "帮我瞅瞅有无人捡到眼镜",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      },
+      {
+        "text": "周末有人约网球么",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      }
+    ]
+  },
+  "second_split_regression": {
+    "correct": 16,
+    "total": 16,
+    "tp": 8,
+    "fp": 0,
+    "tn": 8,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "errors": []
+  },
+  "requested": [
+    {
+      "text": "今天想减肥",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.8855
+    },
+    {
+      "text": "过去十天有没有人卖过猪脚饭",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.9771
+    },
+    {
+      "text": "有没有人有闲置塑料杯",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.955
+    },
+    {
+      "text": "最近有人转租吗",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.9259
+    }
+  ],
+  "scope": "人工构造的小规模同分布留出只估计是否搜帖的二分类能力。四句原始需求单列。此分数不衡量帖子的相关性、真实性或可见权限，不代表线上住户表现。模型拟合不使用帖子正文、住户身份或运营数据库，也不调用外部模型。"
+}

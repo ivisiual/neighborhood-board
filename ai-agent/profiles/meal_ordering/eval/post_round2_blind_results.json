@@ -1,0 +1,300 @@
+{
+  "protocol": "逐题调用编译后的 LangGraph 和本地 BGE。住户账号、帖子、可见性、日期和其他工具使用合成替身。路由检查真正发出的搜帖调用。检索整轮通过需工具调用、时间范围、精确帖子集合及原文摘录均正确，且没有创建预订。每段从空会话开始，两轮用例传入首轮 memory。没有真实 Java、微信或生成式模型调用。",
+  "replay": "在 ai-agent 目录执行 .venv/bin/python eval/evaluate_post_round2_blind.py --fixture profiles/meal_ordering/eval/post_round2_retrieval_confirmation.json --output /tmp/post-retrieval-replay.json。将文件名换成下列其他套件可复跑；--runtime 指向其他历史代码目录。",
+  "notes": [
+    "blind 与 challenge 首次测量时为盲集，18 个 blind 对话轮次随后用于定位错误；其最终成绩是回归成绩。",
+    "confirmation 与 retrieval_confirmation 是在最终模型和检索改动前封存且未参与调参的确认集。题量小，保留逐项记录以便核查。",
+    "每套件的 JSON 文件名是 post_round2_<suite>.json，居民问法及预期答案可按 ID 查。routeCases 与 dialogueTurns 中的工具、回复、引用都是运行时实际输出。"
+  ],
+  "stages": {
+    "before": {
+      "runtimeSha256": "acdcfadf04ff13f184ef2d5fd2ba090987d5ebf4107e1b4e6dbdbbd857ddacdf",
+      "suites": {
+        "blind": {
+          "fixtureSha256": "1ee90fe2cf2ce7f3f10187593f011425c39ca3c75ce360dfb63157ddf605aac7",
+          "routing": {
+            "correct": 39,
+            "total": 40,
+            "tp": 20,
+            "fp": 1,
+            "tn": 19,
+            "fn": 0
+          },
+          "dialogue": {
+            "correct": 11,
+            "total": 18,
+            "answerableCorrect": 8,
+            "answerable": 13,
+            "negativeCorrect": 3,
+            "negative": 5,
+            "correctReferences": 9,
+            "returnedReferences": 10,
+            "supportedReferenceErrors": 0,
+            "eligibleToolCallsByTurn": 15
+          }
+        },
+        "challenge": {
+          "fixtureSha256": "3cec61ddf23792c312cc6f0b57be6ac446ac61c74cea51a1beca2fed19c97a05",
+          "routing": {
+            "correct": 22,
+            "total": 24,
+            "tp": 11,
+            "fp": 1,
+            "tn": 11,
+            "fn": 1
+          }
+        },
+        "confirmation": {
+          "fixtureSha256": "d3dde368cffac1c730ad3727cc87fa7c3e0fa10608d7dbc189d7ca8a81672751",
+          "routing": {
+            "correct": 23,
+            "total": 24,
+            "tp": 11,
+            "fp": 0,
+            "tn": 12,
+            "fn": 1
+          }
+        },
+        "retrieval_confirmation": {
+          "fixtureSha256": "213129ff6ee75bcdef55a78295996cd23d2d43dc0b5c2f471b2b90162fac47ef",
+          "dialogue": {
+            "correct": 5,
+            "total": 12,
+            "answerableCorrect": 2,
+            "answerable": 6,
+            "negativeCorrect": 3,
+            "negative": 6,
+            "correctReferences": 3,
+            "returnedReferences": 5,
+            "supportedReferenceErrors": 0,
+            "eligibleToolCallsByTurn": 10
+          }
+        }
+      }
+    },
+    "firstCandidate": {
+      "runtimeSha256": "46f0beee6a230cba82a9b61e4d2d853bef3bd0bdf7912c6345bceeeac41ddbbb",
+      "suites": {
+        "blind": {
+          "fixtureSha256": "1ee90fe2cf2ce7f3f10187593f011425c39ca3c75ce360dfb63157ddf605aac7",
+          "routing": {
+            "correct": 38,
+            "total": 40,
+            "tp": 20,
+            "fp": 2,
+            "tn": 18,
+            "fn": 0
+          },
+          "dialogue": {
+            "correct": 11,
+            "total": 18,
+            "answerableCorrect": 8,
+            "answerable": 13,
+            "negativeCorrect": 3,
+            "negative": 5,
+            "correctReferences": 10,
+            "returnedReferences": 12,
+            "supportedReferenceErrors": 0,
+            "eligibleToolCallsByTurn": 16
+          }
+        },
+        "challenge": {
+          "fixtureSha256": "3cec61ddf23792c312cc6f0b57be6ac446ac61c74cea51a1beca2fed19c97a05",
+          "routing": {
+            "correct": 21,
+            "total": 24,
+            "tp": 12,
+            "fp": 3,
+            "tn": 9,
+            "fn": 0
+          }
+        }
+      }
+    },
+    "final": {
+      "runtimeSha256": "291f54998568a33ff5fa87e248e8901e14fc24487b551a6d0dbd396ad036734b",
+      "suites": {
+        "blind": {
+          "fixtureSha256": "1ee90fe2cf2ce7f3f10187593f011425c39ca3c75ce360dfb63157ddf605aac7",
+          "routing": {
+            "correct": 39,
+            "total": 40,
+            "tp": 20,
+            "fp": 1,
+            "tn": 19,
+            "fn": 0
+          },
+          "dialogue": {
+            "correct": 18,
+            "total": 18,
+            "answerableCorrect": 13,
+            "answerable": 13,
+            "negativeCorrect": 5,
+            "negative": 5,
+            "correctReferences": 13,
+            "returnedReferences": 13,
+            "supportedReferenceErrors": 0,
+            "eligibleToolCallsByTurn": 18
+          }
+        },
+        "challenge": {
+          "fixtureSha256": "3cec61ddf23792c312cc6f0b57be6ac446ac61c74cea51a1beca2fed19c97a05",
+          "routing": {
+            "correct": 22,
+            "total": 24,
+            "tp": 12,
+            "fp": 2,
+            "tn": 10,
+            "fn": 0
+          }
+        },
+        "confirmation": {
+          "fixtureSha256": "d3dde368cffac1c730ad3727cc87fa7c3e0fa10608d7dbc189d7ca8a81672751",
+          "routing": {
+            "correct": 23,
+            "total": 24,
+            "tp": 11,
+            "fp": 0,
+            "tn": 12,
+            "fn": 1
+          }
+        },
+        "retrieval_confirmation": {
+          "fixtureSha256": "213129ff6ee75bcdef55a78295996cd23d2d43dc0b5c2f471b2b90162fac47ef",
+          "dialogue": {
+            "correct": 7,
+            "total": 12,
+            "answerableCorrect": 3,
+            "answerable": 6,
+            "negativeCorrect": 4,
+            "negative": 6,
+            "correctReferences": 3,
+            "returnedReferences": 3,
+            "supportedReferenceErrors": 0,
+            "eligibleToolCallsByTurn": 10
+          }
+        }
+      }
+    }
+  },
+  "pairedCases": [
+    {"suite":"blind","axis":"routeCases","id":"r01p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r01n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r02p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r02n","expected":false,"before":{"postsCalled":false,"kind":"offers","tools":["offers"]},"final":{"postsCalled":false,"kind":"offers","tools":["offers"]}},
+    {"suite":"blind","axis":"routeCases","id":"r03p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]}},
+    {"suite":"blind","axis":"routeCases","id":"r03n","expected":false,"before":{"postsCalled":false,"kind":"offers","tools":["offers"]},"final":{"postsCalled":false,"kind":"offers","tools":["offers"]}},
+    {"suite":"blind","axis":"routeCases","id":"r04p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r04n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r05p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r05n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":[]},"final":{"postsCalled":false,"kind":"fallback","tools":[]}},
+    {"suite":"blind","axis":"routeCases","id":"r06p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r06n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r07p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r07n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r08p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r08n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r09p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r09n","expected":false,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r10p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r10n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r11p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-30"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-30"}]}},
+    {"suite":"blind","axis":"routeCases","id":"r11n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r12p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r12n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r13p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r13n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r14p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]}},
+    {"suite":"blind","axis":"routeCases","id":"r14n","expected":false,"before":{"postsCalled":false,"kind":"offers","tools":["offers"]},"final":{"postsCalled":false,"kind":"offers","tools":["offers"]}},
+    {"suite":"blind","axis":"routeCases","id":"r15p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r15n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r16p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r16n","expected":false,"before":{"postsCalled":false,"kind":"clarify","tools":["offers"]},"final":{"postsCalled":false,"kind":"clarify","tools":["offers"]}},
+    {"suite":"blind","axis":"routeCases","id":"r17p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r17n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r18p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"blind","axis":"routeCases","id":"r18n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r19p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}]}},
+    {"suite":"blind","axis":"routeCases","id":"r19n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"routeCases","id":"r20p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-12-01"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-12-01"}]}},
+    {"suite":"blind","axis":"routeCases","id":"r20n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d01","turn":1,"expected":["flask"],"before":{"found":["flask","onlyLid"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《闲置不锈钢焖烧杯》：焖烧杯还没用过，打算低价转让\n2026-12-04 发布《焖烧杯替换杯盖》：杯子还在用，只有杯盖转让","postReferences":[{"postId":"00000000-0000-0000-0000-000000000001","title":"闲置不锈钢焖烧杯","createdAt":"2026-12-04T08:30:00+08:00","quote":"焖烧杯还没用过，打算低价转让"},{"postId":"00000000-0000-0000-0000-000000000003","title":"焖烧杯替换杯盖","createdAt":"2026-12-04T08:30:00+08:00","quote":"杯子还在用，只有杯盖转让"}],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":["flask"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《闲置不锈钢焖烧杯》：焖烧杯还没用过，打算低价转让","postReferences":[{"postId":"00000000-0000-0000-0000-000000000001","title":"闲置不锈钢焖烧杯","createdAt":"2026-12-04T08:30:00+08:00","quote":"焖烧杯还没用过，打算低价转让"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d02","turn":1,"expected":["cart"],"before":{"found":["cart"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《折叠露营拖车短借》：可借一晚，两个轮子可以锁住，最适合拉露营装备","postReferences":[{"postId":"00000000-0000-0000-0000-000000000004","title":"折叠露营拖车短借","createdAt":"2026-12-04T08:30:00+08:00","quote":"可借一晚，两个轮子可以锁住，最适合拉露营装备"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["cart"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《折叠露营拖车短借》：可借一晚，两个轮子可以锁住，最适合拉露营装备","postReferences":[{"postId":"00000000-0000-0000-0000-000000000004","title":"折叠露营拖车短借","createdAt":"2026-12-04T08:30:00+08:00","quote":"可借一晚，两个轮子可以锁住，最适合拉露营装备"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d03","turn":1,"expected":["flat"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到房屋转租的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":["flat"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《花园小区次卧转租》：我把一间次卧转租，限住一人，可带小狗","postReferences":[{"postId":"00000000-0000-0000-0000-000000000006","title":"花园小区次卧转租","createdAt":"2026-12-04T08:30:00+08:00","quote":"我把一间次卧转租，限住一人，可带小狗"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d04","turn":1,"expected":["ramen"],"before":{"found":["ramen"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-26"}],"reply":"有邻居发过相关的出售帖。\n2026-11-29 发布《邻居手作无锡小笼包》（供餐日 2026-11-29）：当时做了二十笼出售，已收摊\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000a","title":"邻居手作无锡小笼包","createdAt":"2026-11-29T08:30:00+08:00","quote":"当时做了二十笼出售，已收摊"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["ramen"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-26"}],"reply":"有邻居发过相关的出售帖。\n2026-11-29 发布《邻居手作无锡小笼包》（供餐日 2026-11-29）：当时做了二十笼出售，已收摊\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000a","title":"邻居手作无锡小笼包","createdAt":"2026-11-29T08:30:00+08:00","quote":"当时做了二十笼出售，已收摊"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d05","turn":1,"expected":["recipe"],"before":{"found":["recipe"],"kind":"text","tools":[{"name":"posts","history":true,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《分享桂花米糕的做法》：蒸好的米糕放凉再切，最后撒桂花\n这些帖子曾经发布过，当前情况请以原帖更新为准。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000d","title":"分享桂花米糕的做法","createdAt":"2026-12-04T08:30:00+08:00","quote":"蒸好的米糕放凉再切，最后撒桂花"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["recipe"],"kind":"text","tools":[{"name":"posts","history":true,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《分享桂花米糕的做法》：蒸好的米糕放凉再切，最后撒桂花\n这些帖子曾经发布过，当前情况请以原帖更新为准。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000d","title":"分享桂花米糕的做法","createdAt":"2026-12-04T08:30:00+08:00","quote":"蒸好的米糕放凉再切，最后撒桂花"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d06","turn":1,"expected":["book"],"before":{"found":["book"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《旧连环画赠送》：有整套旧连环画，愿意免费送给想读的邻居","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000f","title":"旧连环画赠送","createdAt":"2026-12-04T08:30:00+08:00","quote":"有整套旧连环画，愿意免费送给想读的邻居"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["book"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《旧连环画赠送》：有整套旧连环画，愿意免费送给想读的邻居","postReferences":[{"postId":"00000000-0000-0000-0000-00000000000f","title":"旧连环画赠送","createdAt":"2026-12-04T08:30:00+08:00","quote":"有整套旧连环画，愿意免费送给想读的邻居"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d07","turn":1,"expected":["lost"],"before":{"found":["lost"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《北门捡到羽毛球拍》：捡到一把蓝色羽毛球拍，请失主在原帖描述手柄颜色","postReferences":[{"postId":"00000000-0000-0000-0000-000000000011","title":"北门捡到羽毛球拍","createdAt":"2026-12-04T08:30:00+08:00","quote":"捡到一把蓝色羽毛球拍，请失主在原帖描述手柄颜色"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["lost"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《北门捡到羽毛球拍》：捡到一把蓝色羽毛球拍，请失主在原帖描述手柄颜色","postReferences":[{"postId":"00000000-0000-0000-0000-000000000011","title":"北门捡到羽毛球拍","createdAt":"2026-12-04T08:30:00+08:00","quote":"捡到一把蓝色羽毛球拍，请失主在原帖描述手柄颜色"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d08","turn":1,"expected":["ice"],"before":{"found":["ice"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《周六相约轮滑》：招募会基础轮滑的邻居，准备周六一起练习","postReferences":[{"postId":"00000000-0000-0000-0000-000000000013","title":"周六相约轮滑","createdAt":"2026-12-04T08:30:00+08:00","quote":"招募会基础轮滑的邻居，准备周六一起练习"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["ice"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《周六相约轮滑》：招募会基础轮滑的邻居，准备周六一起练习","postReferences":[{"postId":"00000000-0000-0000-0000-000000000013","title":"周六相约轮滑","createdAt":"2026-12-04T08:30:00+08:00","quote":"招募会基础轮滑的邻居，准备周六一起练习"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d09","turn":1,"expected":["power"],"before":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false},"final":{"found":["power"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《邻居出闲置电饭煲》：昨天搬来，电饭煲多一台","postReferences":[{"postId":"00000000-0000-0000-0000-000000000015","title":"邻居出闲置电饭煲","createdAt":"2026-12-04T08:30:00+08:00","quote":"昨天搬来，电饭煲多一台"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d10","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d11","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d12","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-12-04"}],"reply":"我查了本小区2026-12-04 至 2026-12-05 发布的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-12-04"}],"reply":"我查了本小区2026-12-04 至 2026-12-05 发布的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d13","turn":1,"expected":["ladder"],"before":{"found":["ladder"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《家里有一把梯子愿意借》：可出借给本小区邻居，用完就还","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001b","title":"家里有一把梯子愿意借","createdAt":"2026-12-04T08:30:00+08:00","quote":"可出借给本小区邻居，用完就还"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["ladder"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《家里有一把梯子愿意借》：可出借给本小区邻居，用完就还","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001b","title":"家里有一把梯子愿意借","createdAt":"2026-12-04T08:30:00+08:00","quote":"可出借给本小区邻居，用完就还"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d13","turn":2,"expected":[],"before":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-12-05"}],"reply":"我查了本小区今天发布的帖子，还没找到符合你条件的「梯子」帖子。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d14","turn":1,"expected":["takeaway"],"before":{"found":["takeaway"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}],"reply":"有邻居发过相关的出售帖。\n2026-11-30 发布《今晚自家葱爆牛柳》（供餐日 2026-11-30）：晚餐每份16元，需提前联系\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001d","title":"今晚自家葱爆牛柳","createdAt":"2026-11-30T08:30:00+08:00","quote":"晚餐每份16元，需提前联系"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["takeaway"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}],"reply":"有邻居发过相关的出售帖。\n2026-11-30 发布《今晚自家葱爆牛柳》（供餐日 2026-11-30）：晚餐每份16元，需提前联系\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001d","title":"今晚自家葱爆牛柳","createdAt":"2026-11-30T08:30:00+08:00","quote":"晚餐每份16元，需提前联系"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d14","turn":2,"expected":[],"before":{"found":[],"kind":"clarify","tools":[],"reply":"这次想按日期找什么帖子？请再说一下要找的东西或房源条件。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-12-04"}],"reply":"我查了本小区2026-12-04 至 2026-12-05 发布的帖子，没找到有人发布出售「葱爆牛柳」的记录。要不要把时间再往前看？","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d15","turn":1,"expected":["board"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":["board"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《共享社区棋牌时间》：周二下午约人打桥牌，一起凑一桌","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001e","title":"共享社区棋牌时间","createdAt":"2026-12-04T08:30:00+08:00","quote":"周二下午约人打桥牌，一起凑一桌"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"blind","axis":"dialogueTurns","id":"d16","turn":1,"expected":["wrap"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":["wrap"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《闲置牛皮纸袋赠送》：攒了几个牛皮纸袋，打算送给需要的邻居","postReferences":[{"postId":"00000000-0000-0000-0000-00000000001f","title":"闲置牛皮纸袋赠送","createdAt":"2026-12-04T08:30:00+08:00","quote":"攒了几个牛皮纸袋，打算送给需要的邻居"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"challenge","axis":"routeCases","id":"x01p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x01n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x02p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x02n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x03p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x03n","expected":false,"before":{"postsCalled":false,"kind":"clarify","tools":["offers"]},"final":{"postsCalled":false,"kind":"clarify","tools":["offers"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x04p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x04n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x05p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x05n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x06p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x06n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x07p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x07n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x08p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x08n","expected":false,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x09p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x09n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x10p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x10n","expected":false,"before":{"postsCalled":false,"kind":"offers","tools":["offers"]},"final":{"postsCalled":false,"kind":"offers","tools":["offers"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x11p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x11n","expected":false,"before":{"postsCalled":false,"kind":"orders","tools":["orders"]},"final":{"postsCalled":false,"kind":"orders","tools":["orders"]}},
+    {"suite":"challenge","axis":"routeCases","id":"x12p","expected":true,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"challenge","axis":"routeCases","id":"x12n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z01p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z01n","expected":false,"before":{"postsCalled":false,"kind":"text","tools":[]},"final":{"postsCalled":false,"kind":"text","tools":[]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z02p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z02n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z03p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z03n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z04p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z04n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z05p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z05n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z06p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z06n","expected":false,"before":{"postsCalled":false,"kind":"text","tools":[]},"final":{"postsCalled":false,"kind":"text","tools":[]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z07p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z07n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z08p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z08n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z09p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z09n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z10p","expected":true,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z10n","expected":false,"before":{"postsCalled":false,"kind":"offers","tools":["offers"]},"final":{"postsCalled":false,"kind":"offers","tools":["offers"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z11p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":false,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z11n","expected":false,"before":{"postsCalled":false,"kind":"fallback","tools":["search"]},"final":{"postsCalled":false,"kind":"fallback","tools":["search"]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z12p","expected":true,"before":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]},"final":{"postsCalled":true,"kind":"text","tools":[{"name":"posts","history":true,"since":null}]}},
+    {"suite":"confirmation","axis":"routeCases","id":"z12n","expected":false,"before":{"postsCalled":false,"kind":"text","tools":[]},"final":{"postsCalled":false,"kind":"text","tools":[]}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f01","turn":1,"expected":["wrench"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f01","turn":2,"expected":[],"before":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false},"final":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f02","turn":1,"expected":["grinder"],"before":{"found":["grinder"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《手摇咖啡磨豆机转让》：打算换电动的，这台手摇咖啡磨豆机还能正常用","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003eb","title":"手摇咖啡磨豆机转让","createdAt":"2026-12-04T09:00:00+08:00","quote":"打算换电动的，这台手摇咖啡磨豆机还能正常用"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["grinder"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《手摇咖啡磨豆机转让》：打算换电动的，这台手摇咖啡磨豆机还能正常用","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003eb","title":"手摇咖啡磨豆机转让","createdAt":"2026-12-04T09:00:00+08:00","quote":"打算换电动的，这台手摇咖啡磨豆机还能正常用"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f03","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}],"reply":"我查了本小区2026-11-29 至 2026-12-05 发布的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":"2026-11-29"}],"reply":"我查了本小区2026-11-29 至 2026-12-05 发布的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f04","turn":1,"expected":["studio"],"before":{"found":["studio","noCats"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《一室一厅转租，可养猫》：一室一厅独立厨房，房东同意养猫，月租两千五\n2026-12-04 发布《一室一厅转租》：房东交代不能养猫养狗，月租两千四","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003ee","title":"一室一厅转租，可养猫","createdAt":"2026-12-04T09:00:00+08:00","quote":"一室一厅独立厨房，房东同意养猫，月租两千五"},{"postId":"00000000-0000-0000-0000-0000000003ef","title":"一室一厅转租","createdAt":"2026-12-04T09:00:00+08:00","quote":"房东交代不能养猫养狗，月租两千四"}],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":["studio"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《一室一厅转租，可养猫》：一室一厅独立厨房，房东同意养猫，月租两千五","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003ee","title":"一室一厅转租，可养猫","createdAt":"2026-12-04T09:00:00+08:00","quote":"一室一厅独立厨房，房东同意养猫，月租两千五"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f05","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f06","turn":1,"expected":["turnip"],"before":{"found":["turnip"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}],"reply":"有邻居发过相关的出售帖。\n2026-12-01 发布《周二自家做的萝卜丝饼》（供餐日 2026-12-01）：这次摊了三十个出售，五元两个，当天都卖完了\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003f2","title":"周二自家做的萝卜丝饼","createdAt":"2026-12-01T09:00:00+08:00","quote":"这次摊了三十个出售，五元两个，当天都卖完了"}],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":["turnip"],"kind":"text","tools":[{"name":"posts","history":true,"since":"2026-11-29"}],"reply":"有邻居发过相关的出售帖。\n2026-12-01 发布《周二自家做的萝卜丝饼》（供餐日 2026-12-01）：这次摊了三十个出售，五元两个，当天都卖完了\n这是当时的出售记录，今天是否还有要看原帖的最新情况。","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003f2","title":"周二自家做的萝卜丝饼","createdAt":"2026-12-01T09:00:00+08:00","quote":"这次摊了三十个出售，五元两个，当天都卖完了"}],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f06","turn":2,"expected":[],"before":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false},"final":{"found":[],"kind":"fallback","tools":["search"],"reply":"现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。","postReferences":[],"evidenceProblems":[],"scopeOK":false,"correct":false}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f07","turn":1,"expected":["meet"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f08","turn":1,"expected":["fix"],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":true,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":true,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":false}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f09","turn":1,"expected":[],"before":{"found":["wantTin"],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"找到了，可以点开下面的原帖看详情。\n2026-12-04 发布《想收一个曲奇铁盒》：想买一个曲奇铁盒装画笔","postReferences":[{"postId":"00000000-0000-0000-0000-0000000003f8","title":"想收一个曲奇铁盒","createdAt":"2026-12-04T09:00:00+08:00","quote":"想买一个曲奇铁盒装画笔"}],"evidenceProblems":[],"scopeOK":true,"correct":false},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}},
+    {"suite":"retrieval_confirmation","axis":"dialogueTurns","id":"f10","turn":1,"expected":[],"before":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true},"final":{"found":[],"kind":"text","tools":[{"name":"posts","history":false,"since":null}],"reply":"我查了本小区目前可见的帖子，还没找到能回答这件事的原帖。","postReferences":[],"evidenceProblems":[],"scopeOK":true,"correct":true}}
+  ]
+}

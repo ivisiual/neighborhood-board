@@ -1,0 +1,445 @@
+{
+  "training_rows": 168,
+  "lexical_training_rows": 168,
+  "new_rows": 76,
+  "previous_combined_on_new_examples_before_training": {
+    "correct": 61,
+    "total": 76,
+    "tp": 30,
+    "fp": 7,
+    "tn": 31,
+    "fn": 8,
+    "precision": 0.8108,
+    "recall": 0.7895,
+    "f1": 0.8,
+    "errors": [
+      {
+        "text": "求一间可以短住两个月的次卧",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有业主直租或者转租的公寓吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-4",
+        "prediction": "other"
+      },
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "看看这几天哪些房子在找合租伙伴",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "other"
+      },
+      {
+        "text": "合租房信息为啥没通过审核",
+        "label": "other",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "posts"
+      },
+      {
+        "text": "翻一下住户分享的阳台种菜心得",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-4",
+        "prediction": "other"
+      },
+      {
+        "text": "豆浆机如何清洗，你会吗",
+        "label": "other",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-5",
+        "prediction": "posts"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "找个肯把露营灯借我两天的",
+        "label": "posts",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "帮我把这条旧键盘转让消息删了",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-4",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "周日有没有雨，出门用带伞吗",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "搬运进小区需要办理什么手续",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-3",
+        "prediction": "posts"
+      }
+    ]
+  },
+  "encoder": "BAAI/bge-small-zh-v1.5",
+  "revision": "7999e1d3359715c523056ef9478215996d62a620",
+  "C": 10,
+  "margin_threshold": -0.2,
+  "selection": "训练内四折的组合分类结果选择C和阈值，优先精确率达到0.96的候选。",
+  "out_of_fold_training": {
+    "correct": 154,
+    "total": 168,
+    "tp": 78,
+    "fp": 8,
+    "tn": 76,
+    "fn": 6,
+    "precision": 0.907,
+    "recall": 0.9286,
+    "f1": 0.9176,
+    "errors": [
+      {
+        "text": "查查之前发布的包子",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "想借个电钻用半天",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "今晚菜单上有没有素食",
+        "label": "other",
+        "scenario": "实时选餐",
+        "prediction": "posts"
+      },
+      {
+        "text": "你有空吗",
+        "label": "other",
+        "scenario": "外部闲聊",
+        "prediction": "posts"
+      },
+      {
+        "text": "减脂药和降压药一起吃安全吗",
+        "label": "other",
+        "scenario": "医学建议",
+        "prediction": "posts"
+      },
+      {
+        "text": "搬家留下的纸箱哪里有得收",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "周日有没有雨，出门用带伞吗",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "社区公告是谁批准发布的",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "posts"
+      },
+      {
+        "text": "帮我查明早去广州的高铁时刻",
+        "label": "other",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-1",
+        "prediction": "posts"
+      }
+    ]
+  },
+  "new_rows_four_fold_out_of_fold": {
+    "correct": 68,
+    "total": 76,
+    "tp": 35,
+    "fp": 5,
+    "tn": 33,
+    "fn": 3,
+    "precision": 0.875,
+    "recall": 0.9211,
+    "f1": 0.8974,
+    "errors": [
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "周日有没有雨，出门用带伞吗",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "社区公告是谁批准发布的",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "posts"
+      },
+      {
+        "text": "帮我查明早去广州的高铁时刻",
+        "label": "other",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-1",
+        "prediction": "posts"
+      }
+    ]
+  },
+  "evaluation": {
+    "first_32_regression": {
+      "lexical": {
+        "correct": 30,
+        "total": 32,
+        "tp": 14,
+        "fp": 0,
+        "tn": 16,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.875,
+        "f1": 0.9333,
+        "errors": [
+          {
+            "text": "这周车位出租的消息多不多",
+            "label": "posts",
+            "scenario": "住房",
+            "prediction": "other"
+          },
+          {
+            "text": "有团购牛奶的消息吗",
+            "label": "posts",
+            "scenario": "团购及活动",
+            "prediction": "other"
+          }
+        ]
+      },
+      "semantic_only": {
+        "correct": 32,
+        "total": 32,
+        "tp": 16,
+        "fp": 0,
+        "tn": 16,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "combined": {
+        "correct": 32,
+        "total": 32,
+        "tp": 16,
+        "fp": 0,
+        "tn": 16,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    },
+    "second_16_regression": {
+      "lexical": {
+        "correct": 16,
+        "total": 16,
+        "tp": 8,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "semantic_only": {
+        "correct": 14,
+        "total": 16,
+        "tp": 6,
+        "fp": 0,
+        "tn": 8,
+        "fn": 2,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571,
+        "errors": [
+          {
+            "text": "我准备控制体重了",
+            "label": "posts",
+            "scenario": "生活愿望",
+            "prediction": "other"
+          },
+          {
+            "text": "看看单间短租的信息",
+            "label": "posts",
+            "scenario": "闲置住房",
+            "prediction": "other"
+          }
+        ]
+      },
+      "combined": {
+        "correct": 16,
+        "total": 16,
+        "tp": 8,
+        "fp": 0,
+        "tn": 8,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    },
+    "requested": {
+      "lexical": {
+        "correct": 4,
+        "total": 4,
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "semantic_only": {
+        "correct": 4,
+        "total": 4,
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      },
+      "combined": {
+        "correct": 4,
+        "total": 4,
+        "tp": 4,
+        "fp": 0,
+        "tn": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "errors": []
+      }
+    }
+  },
+  "limitations": "两批开发期间检查过的回归问句以及四条显式需求都不作为泛化成绩。语义模型只判断是否搜帖子，文档召回和证据由检索链路处理。"
+}

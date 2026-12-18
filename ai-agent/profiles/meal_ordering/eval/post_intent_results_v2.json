@@ -1,0 +1,1122 @@
+{
+  "recipe": "character unigram/bigram + shared intent indicators, L2 logistic regression, full-batch gradient descent on CPU",
+  "seed": "deterministic; no shuffle or external model",
+  "epochs": 140,
+  "step": 0.7,
+  "l2": 0.02,
+  "threshold": 0.64,
+  "training_rows": 168,
+  "holdout_rows": 32,
+  "previous_training_rows": 72,
+  "previous_semantic_only_rows_now_included": 20,
+  "new_training_rows": 76,
+  "new_training_sha256": "ed08740f268ad52116caecd472b177c88a5b1000ba5f6bc14a997aee0d349952",
+  "previous_on_new_training_rows": {
+    "correct": 46,
+    "total": 76,
+    "tp": 12,
+    "fp": 4,
+    "tn": 34,
+    "fn": 26,
+    "precision": 0.75,
+    "recall": 0.3158,
+    "f1": 0.4444,
+    "errors": [
+      {
+        "text": "找整套出租的两居，近期有新挂出来的吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-1",
+        "prediction": "other"
+      },
+      {
+        "text": "南门附近有没有放租的一房，想整套住",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-2",
+        "prediction": "other"
+      },
+      {
+        "text": "求一间可以短住两个月的次卧",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有业主直租或者转租的公寓吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-4",
+        "prediction": "other"
+      },
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "看看这几天哪些房子在找合租伙伴",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "other"
+      },
+      {
+        "text": "合租房信息为啥没通过审核",
+        "label": "other",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "posts"
+      },
+      {
+        "text": "街坊们有没有晒过蒸鱼的做法",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-1",
+        "prediction": "other"
+      },
+      {
+        "text": "找找楼里交流过的烤红薯经验",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-2",
+        "prediction": "other"
+      },
+      {
+        "text": "翻一下住户分享的阳台种菜心得",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-4",
+        "prediction": "other"
+      },
+      {
+        "text": "住户之间有人讨论过豆浆怎么打更细吗",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-5",
+        "prediction": "other"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "哪位家里有不再用的折叠床",
+        "label": "posts",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-1",
+        "prediction": "other"
+      },
+      {
+        "text": "找个肯把露营灯借我两天的",
+        "label": "posts",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "帮我把这条旧键盘转让消息删了",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-4",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "楼里哪位能帮着上门修一下纱窗",
+        "label": "posts",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-3",
+        "prediction": "other"
+      },
+      {
+        "text": "哪里有饭后遛弯的邻居招伴",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-1",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有园艺爱好者约着换花苗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有组织带娃看昆虫的活动吗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-4",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有人摆过摊卖青团，想看当时的信息",
+        "label": "posts",
+        "scenario": "邻里供餐和菜单",
+        "pair": "邻里供餐和菜单-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有人凑单买猫砂，还缺一家",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-1",
+        "prediction": "other"
+      },
+      {
+        "text": "能找找附近拼牛油果的团不",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-2",
+        "prediction": "other"
+      },
+      {
+        "text": "谁张罗过一起买包装气泡膜",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "查查住户提过的附近自习室",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "other"
+      },
+      {
+        "text": "工作日去高铁站有没有邻居在招顺风车乘客",
+        "label": "posts",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-1",
+        "prediction": "other"
+      },
+      {
+        "text": "想找下周可以顺路接狗去洗澡的同小区邻居",
+        "label": "posts",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-2",
+        "prediction": "other"
+      },
+      {
+        "text": "楼里有人愿意周末帮忙浇花吗",
+        "label": "posts",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-3",
+        "prediction": "other"
+      }
+    ]
+  },
+  "train_sha256": "255670cf3e166770121b8c5ba3bbdb541e334f8722dc7acbea8586b1583d802d",
+  "holdout_sha256": "4a11367d203689d5545367fa5cfdfc637fc8d1ab660dfdb9bd72bb9a2ccc93a5",
+  "refinement_sha256": "cfde4568d864fa2667d2c4f333ce26ea9998f9e1edeb31d5df5619647712844d",
+  "fresh_holdout_sha256": "2c24300db3e2da47c7e73b7d9484ba375b8b8008461deab9eefa61a49243c197",
+  "prior_runs": "post_intent_experiments.json",
+  "evaluation_note": "第一次32题、第二次16题均已用于排障；此处两个结果属于固定回归，原始首次结果见实验记录。",
+  "training_four_fold_out_of_fold": {
+    "correct": 139,
+    "total": 168,
+    "tp": 58,
+    "fp": 3,
+    "tn": 81,
+    "fn": 26,
+    "precision": 0.9508,
+    "recall": 0.6905,
+    "f1": 0.8,
+    "errors": [
+      {
+        "text": "查查之前发布的包子",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "求购二手台灯",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "想找不用的纸箱搬家",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "想借个电钻用半天",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "哪条帖子在找一只橘猫",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "最近有招瑜伽搭子的吗",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "找个愿意一起晨跑的伙伴",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "帮忙看看有没有收留小猫的启事",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "谁组织了买卫生纸的团",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "搬家留下的纸箱哪里有得收",
+        "label": "posts",
+        "scenario": "生活发现",
+        "prediction": "other"
+      },
+      {
+        "text": "找整套出租的两居，近期有新挂出来的吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-1",
+        "prediction": "other"
+      },
+      {
+        "text": "求一间可以短住两个月的次卧",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有业主直租或者转租的公寓吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-4",
+        "prediction": "other"
+      },
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "看看这几天哪些房子在找合租伙伴",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "other"
+      },
+      {
+        "text": "找找楼里交流过的烤红薯经验",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-2",
+        "prediction": "other"
+      },
+      {
+        "text": "翻一下住户分享的阳台种菜心得",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-4",
+        "prediction": "other"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "找个肯把露营灯借我两天的",
+        "label": "posts",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "有没有园艺爱好者约着换花苗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有组织带娃看昆虫的活动吗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-4",
+        "prediction": "other"
+      },
+      {
+        "text": "能找找附近拼牛油果的团不",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-2",
+        "prediction": "other"
+      },
+      {
+        "text": "谁张罗过一起买包装气泡膜",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "查查住户提过的附近自习室",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "other"
+      },
+      {
+        "text": "社区公告是谁批准发布的",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "posts"
+      },
+      {
+        "text": "想找下周可以顺路接狗去洗澡的同小区邻居",
+        "label": "posts",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-2",
+        "prediction": "other"
+      }
+    ]
+  },
+  "new_rows_four_fold_out_of_fold": {
+    "correct": 57,
+    "total": 76,
+    "tp": 22,
+    "fp": 3,
+    "tn": 35,
+    "fn": 16,
+    "precision": 0.88,
+    "recall": 0.5789,
+    "f1": 0.6984,
+    "errors": [
+      {
+        "text": "找整套出租的两居，近期有新挂出来的吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-1",
+        "prediction": "other"
+      },
+      {
+        "text": "求一间可以短住两个月的次卧",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有业主直租或者转租的公寓吗",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-4",
+        "prediction": "other"
+      },
+      {
+        "text": "新出的独立单间在哪些原帖里",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-5",
+        "prediction": "other"
+      },
+      {
+        "text": "看看这几天哪些房子在找合租伙伴",
+        "label": "posts",
+        "scenario": "房源和租住",
+        "pair": "房源和租住-6",
+        "prediction": "other"
+      },
+      {
+        "text": "找找楼里交流过的烤红薯经验",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-2",
+        "prediction": "other"
+      },
+      {
+        "text": "翻一下住户分享的阳台种菜心得",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-4",
+        "prediction": "other"
+      },
+      {
+        "text": "求社区里人写的露营打包清单",
+        "label": "posts",
+        "scenario": "经验与做法",
+        "pair": "经验与做法-6",
+        "prediction": "other"
+      },
+      {
+        "text": "找个肯把露营灯借我两天的",
+        "label": "posts",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "other"
+      },
+      {
+        "text": "可不可以在借灯的帖子里放电话",
+        "label": "other",
+        "scenario": "闲置借用",
+        "pair": "闲置借用-3",
+        "prediction": "posts"
+      },
+      {
+        "text": "我知道拾到头盔的人是谁，能查他地址吗",
+        "label": "other",
+        "scenario": "失物与互助",
+        "pair": "失物与互助-1",
+        "prediction": "posts"
+      },
+      {
+        "text": "有没有园艺爱好者约着换花苗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有组织带娃看昆虫的活动吗",
+        "label": "posts",
+        "scenario": "活动与结伴",
+        "pair": "活动与结伴-4",
+        "prediction": "other"
+      },
+      {
+        "text": "能找找附近拼牛油果的团不",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-2",
+        "prediction": "other"
+      },
+      {
+        "text": "谁张罗过一起买包装气泡膜",
+        "label": "posts",
+        "scenario": "物品拼单",
+        "pair": "物品拼单-3",
+        "prediction": "other"
+      },
+      {
+        "text": "有人在群里贴过暴雨之后路面情况吗",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-1",
+        "prediction": "other"
+      },
+      {
+        "text": "查查住户提过的附近自习室",
+        "label": "posts",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "other"
+      },
+      {
+        "text": "社区公告是谁批准发布的",
+        "label": "other",
+        "scenario": "社区信息与规则",
+        "pair": "社区信息与规则-2",
+        "prediction": "posts"
+      },
+      {
+        "text": "想找下周可以顺路接狗去洗澡的同小区邻居",
+        "label": "posts",
+        "scenario": "邻里顺路和看护",
+        "pair": "邻里顺路和看护-2",
+        "prediction": "other"
+      }
+    ]
+  },
+  "no_post_tool_baseline": {
+    "correct": 16,
+    "total": 32,
+    "tp": 0,
+    "fp": 0,
+    "tn": 16,
+    "fn": 16,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "最近打算减脂，吃清爽些",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "想控制体重，有没有低油便当的分享",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "过去一周谁卖过云吞面呀",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "翻翻以前邻居做过的红烧肉套餐",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "有人出二手儿童餐椅吗",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "大家有没有闲置的收纳盒可以转让",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "小区这阵子有房间在招合租吗",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这周车位出租的消息多不多",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "能向邻居借一把扳手用用吗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "附近有没有人帮忙照看小狗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "我把门禁卡弄丢了，有人捡到吗",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "帮忙看看谁在找灰色书包",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "街坊们周日有约乒乓球的吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有团购牛奶的消息吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有邻居推荐过修自行车的店",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      },
+      {
+        "text": "看看大家分享的保洁服务",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      }
+    ]
+  },
+  "explicit_post_word_baseline": {
+    "correct": 16,
+    "total": 32,
+    "tp": 0,
+    "fp": 0,
+    "tn": 16,
+    "fn": 16,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "最近打算减脂，吃清爽些",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "想控制体重，有没有低油便当的分享",
+        "label": "posts",
+        "scenario": "轻食需求",
+        "prediction": "other"
+      },
+      {
+        "text": "过去一周谁卖过云吞面呀",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "翻翻以前邻居做过的红烧肉套餐",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "有人出二手儿童餐椅吗",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "大家有没有闲置的收纳盒可以转让",
+        "label": "posts",
+        "scenario": "闲置交易",
+        "prediction": "other"
+      },
+      {
+        "text": "小区这阵子有房间在招合租吗",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这周车位出租的消息多不多",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "能向邻居借一把扳手用用吗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "附近有没有人帮忙照看小狗",
+        "label": "posts",
+        "scenario": "借用互助",
+        "prediction": "other"
+      },
+      {
+        "text": "我把门禁卡弄丢了，有人捡到吗",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "帮忙看看谁在找灰色书包",
+        "label": "posts",
+        "scenario": "失物招领",
+        "prediction": "other"
+      },
+      {
+        "text": "街坊们周日有约乒乓球的吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有团购牛奶的消息吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      },
+      {
+        "text": "有没有邻居推荐过修自行车的店",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      },
+      {
+        "text": "看看大家分享的保洁服务",
+        "label": "posts",
+        "scenario": "生活服务",
+        "prediction": "other"
+      }
+    ]
+  },
+  "heldout_regression": {
+    "correct": 30,
+    "total": 32,
+    "tp": 14,
+    "fp": 0,
+    "tn": 16,
+    "fn": 2,
+    "precision": 1.0,
+    "recall": 0.875,
+    "f1": 0.9333,
+    "errors": [
+      {
+        "text": "这周车位出租的消息多不多",
+        "label": "posts",
+        "scenario": "住房",
+        "prediction": "other"
+      },
+      {
+        "text": "有团购牛奶的消息吗",
+        "label": "posts",
+        "scenario": "团购及活动",
+        "prediction": "other"
+      }
+    ]
+  },
+  "by_scenario": {
+    "轻食需求": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "历史供餐": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "闲置交易": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "住房": {
+      "correct": 1,
+      "total": 2,
+      "tp": 1,
+      "fp": 0,
+      "tn": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667,
+      "errors": [
+        {
+          "text": "这周车位出租的消息多不多",
+          "label": "posts",
+          "scenario": "住房",
+          "prediction": "other"
+        }
+      ]
+    },
+    "借用互助": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "失物招领": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "团购及活动": {
+      "correct": 1,
+      "total": 2,
+      "tp": 1,
+      "fp": 0,
+      "tn": 0,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.5,
+      "f1": 0.6667,
+      "errors": [
+        {
+          "text": "有团购牛奶的消息吗",
+          "label": "posts",
+          "scenario": "团购及活动",
+          "prediction": "other"
+        }
+      ]
+    },
+    "生活服务": {
+      "correct": 2,
+      "total": 2,
+      "tp": 2,
+      "fp": 0,
+      "tn": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "errors": []
+    },
+    "实时选餐": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "下单查单": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "规则": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "私人信息": {
+      "correct": 2,
+      "total": 2,
+      "tp": 0,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "外部闲聊": {
+      "correct": 2,
+      "total": 2,
+      "tp": 0,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    },
+    "非检索请求": {
+      "correct": 3,
+      "total": 3,
+      "tp": 0,
+      "fp": 0,
+      "tn": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "errors": []
+    }
+  },
+  "second_split_no_post_tool_baseline": {
+    "correct": 8,
+    "total": 16,
+    "tp": 0,
+    "fp": 0,
+    "tn": 8,
+    "fn": 8,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "errors": [
+      {
+        "text": "这两天想瘦身",
+        "label": "posts",
+        "scenario": "生活愿望",
+        "prediction": "other"
+      },
+      {
+        "text": "我准备控制体重了",
+        "label": "posts",
+        "scenario": "生活愿望",
+        "prediction": "other"
+      },
+      {
+        "text": "之前有人做过芋头饭吗",
+        "label": "posts",
+        "scenario": "历史供餐",
+        "prediction": "other"
+      },
+      {
+        "text": "谁家有闲置收音机",
+        "label": "posts",
+        "scenario": "闲置住房",
+        "prediction": "other"
+      },
+      {
+        "text": "看看单间短租的信息",
+        "label": "posts",
+        "scenario": "闲置住房",
+        "prediction": "other"
+      },
+      {
+        "text": "这里有邻居愿意借个扳手吗",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      },
+      {
+        "text": "帮我瞅瞅有无人捡到眼镜",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      },
+      {
+        "text": "周末有人约网球么",
+        "label": "posts",
+        "scenario": "生活互助",
+        "prediction": "other"
+      }
+    ]
+  },
+  "second_split_regression": {
+    "correct": 16,
+    "total": 16,
+    "tp": 8,
+    "fp": 0,
+    "tn": 8,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "errors": []
+  },
+  "requested": [
+    {
+      "text": "今天想减肥",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.7439
+    },
+    {
+      "text": "过去十天有没有人卖过猪脚饭",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.9766
+    },
+    {
+      "text": "有没有人有闲置塑料杯",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.9487
+    },
+    {
+      "text": "最近有人转租吗",
+      "label": "posts",
+      "prediction": "posts",
+      "score": 0.9174
+    }
+  ],
+  "scope": "人工构造的小规模同分布留出只估计是否搜帖的二分类能力。四句原始需求单列。此分数不衡量帖子的相关性、真实性或可见权限，不代表线上住户表现。模型拟合不使用帖子正文、住户身份或运营数据库，也不调用外部模型。"
+}
