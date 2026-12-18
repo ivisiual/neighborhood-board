@@ -492,15 +492,15 @@ class BackendFoundationIT {
                     "V005__post_subtypes.sql", "V006__conversation_ownership.sql",
                     "V007__phone_credentials.sql"), names);
             for (String name : names) {
-                assertEquals(Files.readString(Path.of("../Requirement/database/migrations", name)),
+                assertEquals(Files.readString(Path.of("src/test/contracts/database/migrations", name)),
                         Files.readString(Path.of("src/main/resources/db/migration", name)), name);
             }
         }
         assertEquals(
-                Files.readString(Path.of("../Requirement/database/dev/seed.sql")),
+                Files.readString(Path.of("src/test/contracts/database/dev/seed.sql")),
                 Files.readString(Path.of("src/main/resources/db/dev/seed.sql")));
         assertEquals(
-                Files.readString(Path.of("../Requirement/database/dev/seed-admin.sql")),
+                Files.readString(Path.of("src/test/contracts/database/dev/seed-admin.sql")),
                 Files.readString(Path.of("src/main/resources/db/dev/seed-admin.sql")));
     }
 
@@ -556,8 +556,8 @@ class BackendFoundationIT {
 
     private static void compareWithDesign(Path exported) throws Exception {
         Process process = new ProcessBuilder(
-                "python3",
-                "../Requirement/harness/verify-b01-openapi.py",
+                "../ai-agent/.venv/bin/python", "-B",
+                "src/test/contracts/harness/verify-b01-openapi.py",
                 exported.toAbsolutePath().toString())
                 .redirectErrorStream(true)
                 .start();

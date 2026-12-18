@@ -180,9 +180,9 @@ class IntelligentServiceIT {
                 + "print(uuid.uuid5(ns, '" + COMMUNITY + "/" + BUYER + "/" + conversation + "/" + message + "'.lower()))";
         assertEquals(expected.toString(), pythonOut(script).trim());
 
-        Path scriptPath = moduleDir.resolve("../Requirement/协同/质量验收/verify_i01_openapi.py").normalize();
+        Path scriptPath = moduleDir.resolve("src/test/contracts/harness/verify_i01_openapi.py").normalize();
         ProcessBuilder builder = new ProcessBuilder(
-                pythonBinary().toString(), scriptPath.toString(),
+                pythonBinary().toString(), "-B", scriptPath.toString(),
                 "--base-url", "http://127.0.0.1:" + port);
         builder.redirectErrorStream(true);
         Process check = builder.start();
