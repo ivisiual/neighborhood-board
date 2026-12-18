@@ -24,6 +24,8 @@ npm run dev
 
 在本机用 localhost 或 127.0.0.1 打开 Vite 开发服务时，工具栏另有「Agent 调试台」链接。它打开本机 8020 端口上的独立演示库，需先启动 [Agent 调试台](../ai-agent/README.md)。验证当前小区的正式规则请使用住户端。
 
+管理台端到端验收默认使用词项检索。配齐 Agent 向量依赖及 `ai-agent/.runtime/hf` 的 BGE 快照后，可在原验收命令前加 `AGENT_TEST_VECTORS=1`。此模式额外核对向量得分，缺少本地模型会直接报错。
+
 在「系统管理 → 数据字典」维护[公共取餐点](http://127.0.0.1:5173/admin/dictionaries?type=pickup)和[内容处置原因](http://127.0.0.1:5173/admin/dictionaries?type=reason)。可新增、编辑名称及排序、启用或停用，点击「新表单预览」核对启用项。看不到菜单时，可在侧栏「需要切换账号」选择目标页面，确认退出后用有权限的账号登录，返回原页面。
 
 开发账号 `demo-viewer`、`demo-ops`、`demo-super`，口令与 `idea-app/README.md` 里的本地种子相同。口令只从登录表单提交，不写进接口客户端。

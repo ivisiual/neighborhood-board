@@ -29,6 +29,9 @@ export async function startKnowledgeAgent({ directory, freePort, service, ready,
     PATH: process.env.PATH, HOME: process.env.HOME, ...credentials,
     PYTHONDONTWRITEBYTECODE: '1', PYTHONUNBUFFERED: '1', AGENT_MODE: 'java',
     LLM_PROVIDER: 'mock', AGENT_PROFILE: 'meal_ordering', AGENT_KNOWLEDGE_BACKEND: 'sqlite',
+    ...(process.env.AGENT_TEST_VECTORS === '1' ? {
+      AGENT_SQLITE_VECTORS: '1', HF_HOME: join(agentDir, '.runtime', 'hf'), HF_HUB_OFFLINE: '1',
+    } : {}),
     AGENT_DATA_DIR: join(directory, 'agent-data'), JAVA_BASE_URL: javaUrl,
     JAVA_DELEGATION_PUBLIC_KEY_FILE: publicKey,
   }, log)

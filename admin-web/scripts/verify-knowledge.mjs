@@ -39,10 +39,13 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
         title, sections: [{ section: '取餐地点', text: expected }], query: '怎么取餐',
       })
       const data = await r.json()
+      assert.equal(data.vectorEnabled, process.env.AGENT_TEST_VECTORS === '1')
+      assert.equal(Number.isFinite(data.hits[0].vector), data.vectorEnabled)
       assert.equal(data.hits[0].quote, expected)
       await textAppears(page, trial + ' article', expected)
       await textAppears(page, trial, '检索得分')
       await textAppears(page, trial, '词项匹配')
+      if (data.vectorEnabled) await textAppears(page, trial, '向量相似度')
     }
     await button(page, '新增规则')
     async function upload(name, content, status = 200) {

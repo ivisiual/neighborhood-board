@@ -136,7 +136,7 @@ async function run(env) {
     assert.deepEqual(errors, [])
     report.pageErrors = errors
     report.modelProvider = 'mock'
-    report.indexBackend = 'Python Agent / SQLite'
+    report.indexBackend = process.env.AGENT_TEST_VECTORS === '1' ? 'Python Agent / SQLite + BGE' : 'Python Agent / SQLite'
     if (out) await writeFile(join(out, 'report.json'), JSON.stringify(report, null, 2) + '\n')
     console.log(JSON.stringify(report, null, 2))
   } finally { await browser.close() }

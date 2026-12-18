@@ -37,9 +37,7 @@ function hits(list){
   return list.map(({citation:c,score,vector,lexical,selected},i)=>'<div class="hit'+(selected?' chosen':'')+'">'+
     (selected?'<strong>本轮已引用</strong>':'')+'<b>'+ (i+1)+' · '+html(c.section)+'</b><p>'+html(c.quote)+'</p><small>'+html(c.title)+' · v'+c.version+'</small><p class="scores">精排 '+score+'　词项 '+lexical+'　余弦 '+(vector??"未启用")+'</p></div>').join("")||"<p>本次没有匹配的规则片段。</p>";
 }
-function totalTokens({planner,generation}){
-  const totals=planner.calls.map(c=>c.usage?.total);
-  if(generation.prompt)totals.push(generation.tokens);
+function tokenCount(totals){
   if(!totals.length)return "未调用";
   if(totals.some(n=>n==null))return totals.some(n=>n!=null)?"计量不全":"未计量";
   return totals.reduce((sum,n)=>sum+n,0);
@@ -53,7 +51,10 @@ function plannerSummary(p){
 function modelDetails({planner,generation}){
   const status={ok:"成功",timeout:"超时",http:"网络或服务错误",invalid:"返回格式异常",
     http_401:"认证失败 (401)",http_403:"拒绝访问 (403)",http_429:"限流或额度不足 (429)"};
-  return "<b>规划与证据选择</b><p>"+html(plannerSummary(planner))+"</p>"+
+  const cloud=tokenCount(planner.calls.map(c=>c.usage?.total));
+  const local=tokenCount(generation.prompt?[generation.tokens]:[]);
+  return '<p class="usage">云端 Tokens · '+html(cloud)+'　 本机 Tokens · '+html(local)+'</p>'+
+    "<b>规划与证据选择</b><p>"+html(plannerSummary(planner))+"</p>"+
     planner.calls.map(({name,ms,prompt,input,result,status:s,usage:u},i)=>
       '<div class="call"><b>'+ (i+1)+(name==="classify_turn"?" · 意图判断":" · 证据选择")+
       '</b><small class="end">'+ms+' ms</small><p class="'+(s==="ok"?"":"problem")+'">'+html(name)+' · '+html(status[s]??s.replace("http_","HTTP "))+'</p>'+
@@ -69,7 +70,9 @@ function inspect(t, n){
   trace=t;
   if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
   [...$("tabs").children].forEach((b,i)=>b.classList.toggle("on",tab===i));
-  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["Tokens",totalTokens(t)]]):"";
+  const totals=t?.planner.calls.map(c=>c.usage?.total);
+  if(t?.generation.prompt)totals.push(t.generation.tokens);
+  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["总 Tokens",tokenCount(totals)]]):"";
   const target=$("trace");
   target.scrollTop=0;
   if(!t){target.innerHTML="<p>发送问题后，在这里查看执行过程。</p>";return}
