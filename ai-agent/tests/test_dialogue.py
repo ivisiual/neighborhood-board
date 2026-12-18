@@ -86,7 +86,7 @@ class DialogueScriptTest(unittest.TestCase):
         for name in ("meal_ordering", "after_sales"):
             data = json.loads((ROOT / "profiles" / name / "eval" / "cases.json").read_text())
             for script in data["scripts"]:
-                turns = [{**turn, "conversation": script["name"], "message": f"m{i}"}
+                turns = [{"conversation": script["name"], **turn, "message": f"m{i}"}
                          for i, turn in enumerate(script["turns"], 1)]
                 results = play(name, turns)
                 for turn, result in zip(turns, results):

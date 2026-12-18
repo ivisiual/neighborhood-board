@@ -45,6 +45,18 @@
       "turns": [
         {"text": "我想取消", "kind": "sources", "doc": "cancel", "contains": ["取消订单"], "tools": ["search_rules", "search_rules"], "event": "faq_answered"}
       ]
+    },
+    {
+      "name": "food-preferences",
+      "turns": [
+        {"text": "我不吃香菜，平时喜欢清淡一点。", "kind": "text", "contains": ["还没有保存", "记住"], "tools": [], "event": null},
+        {"text": "记住我不吃香菜，平时喜欢清淡一点", "kind": "text", "contains": ["记住了", "不吃香菜、偏好清淡"], "tools": [], "event": null},
+        {"conversation": "fresh-menu", "text": "今天有什么好吃的？", "kind": "offers", "contains": ["不吃香菜、偏好清淡"], "tools": ["offers"], "event": null},
+        {"conversation": "fresh-menu", "text": "将我的偏好改为不吃辣", "kind": "text", "contains": ["改为", "不吃辣"], "tools": [], "event": null},
+        {"text": "我的偏好", "kind": "text", "contains": ["已保存：不吃辣。"], "absent": ["不吃香菜", "偏好清淡"], "tools": [], "event": null},
+        {"text": "清空我的偏好", "kind": "text", "contains": ["已清空"], "tools": [], "event": null},
+        {"conversation": "fresh-menu", "text": "我的偏好", "kind": "text", "contains": ["还没有保存"], "tools": [], "event": null}
+      ]
     }
   ]
 }

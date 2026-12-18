@@ -85,7 +85,7 @@ class StudioTest(unittest.TestCase):
 
     def test_reports_use_fresh_fixtures(self):
         self.chat("记住我不吃肉")
-        for name, total in (("meal_ordering", 29), ("after_sales", 10)):
+        for name, total in (("meal_ordering", 36), ("after_sales", 10)):
             path = "/api/"+name+"/"
             report = self.client.post(path+"evaluate").json()
             self.assertEqual(report["passed"], total, [r for r in report["rows"] if r["failed"]])
@@ -105,6 +105,17 @@ class StudioTest(unittest.TestCase):
 
 
 class ComponentsTest(unittest.TestCase):
+    def test_rewrite_shares_the_remaining_planning_budget(self):
+        trace = {"tokens": 1}
+        generate = generator(load_profile("meal_ordering"), trace)
+        with patch("grounded_answer.httpx.Client") as client:
+            self.assertEqual(generate("怎么取餐", "联系帖主。", budget=0.2), "联系帖主。")
+            client.assert_not_called()
+            self.assertEqual(trace["mode"], "skipped")
+            self.assertNotIn("tokens", trace)
+            generate("怎么取餐", "联系帖主。", budget=2.0)
+            self.assertEqual(client.call_args.kwargs["timeout"].read, 2.0)
+
     def test_document_formats_and_invalid_inputs(self):
         data = BytesIO()
         with ZipFile(data, "w") as z:

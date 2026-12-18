@@ -2,11 +2,11 @@
 
 import os
 import secrets
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 from time import time
 from urllib.parse import unquote_plus
 from uuid import UUID, uuid4
-from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
@@ -72,10 +72,30 @@ class Section(Body):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
 
 
-class Document(Body):
-    version: int = Field(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})
+class RuleContent(Body):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
     sections: list[Section] = Field(min_length=1, max_length=100)
+
+
+class Document(RuleContent):
+    version: int = Field(ge=1, le=MAX_VERSION, json_schema_extra={"format": "int64"})
+
+
+class DraftQuery(RuleContent):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)]
+
+
+class DraftHit(Body):
+    section: str
+    quote: str
+    score: float
+    lexical: float
+    vector: float | None
+
+
+class DraftResult(Body):
+    vectorEnabled: bool
+    hits: list[DraftHit]
 
 
 class IndexReceipt(Body):
@@ -360,6 +380,20 @@ def create_app(*, flow_for_turn=None, profile=None):
             return {"title": parsed["title"], "sections": parsed["sections"],
                     "chunks": [{"section": heading, "text": text} for heading, text in parsed["chunks"]],
                     "vectorEnabled": kb.embedder is not None}
+
+        @app.post("/internal/v1/knowledge/test", dependencies=index_auth, response_model=DraftResult)
+        def test_draft(body: DraftQuery):
+            if sum(len(s.text) for s in body.sections) > 100_000:
+                raise TurnConflict(422, "DOCUMENT_TOO_LARGE")
+            # Only reuse the local encoder and ranking rules. A draft never reads
+            # or mutates the community index and never reaches a planning model.
+            with closing(KnowledgeStore(":memory:", profile.lexicon, embedder=kb.embedder)) as sandbox:
+                sandbox.publish("draft", "preview", 1, body.title, [s.model_dump() for s in body.sections])
+                hits = sandbox.ranked("draft", body.query)
+            return {"vectorEnabled": kb.embedder is not None,
+                    "hits": [{"section": hit["citation"]["section"], "quote": hit["citation"]["quote"],
+                              "score": hit["score"], "lexical": hit["lexical"], "vector": hit["vector"]}
+                             for hit in hits]}
 
         @app.put("/internal/v1/knowledge/{community}/{doc_id}", dependencies=index_auth, response_model=IndexReceipt)
         def publish(community: knowledge_id, doc_id: knowledge_id, body: Document):

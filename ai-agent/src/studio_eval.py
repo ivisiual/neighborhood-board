@@ -35,7 +35,8 @@ def evaluate(profile, encoder, *, output=None):
         try:
             for script in scripts:
                 for turn in script["turns"]:
-                    rows.append(check(turn, item.chat(turn["text"], script["name"])))
+                    session = turn.get("conversation", script["name"])
+                    rows.append(check(turn, item.chat(turn["text"], session)))
             # Evaluate retrieval separately from routing, on this exact encoder.
             if (folder / "knowledge.json").exists():
                 from time import perf_counter

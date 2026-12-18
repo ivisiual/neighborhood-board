@@ -8,7 +8,12 @@ import httpx
 from fastapi.testclient import TestClient
 
 from agent_api import create_app
+from agent_profile import load_profile
+from preferences import Preferences
 from turn_store import TurnConflict, TurnStore
+
+
+TEST_PG_DSN = os.getenv("AGENT_TEST_PG_DSN")
 
 
 class AgentHTTP(unittest.TestCase):
@@ -99,6 +104,89 @@ class AgentHTTP(unittest.TestCase):
         self.assertEqual(result["chunks"], result["sections"])
         self.assertFalse(result["vectorEnabled"])
         self.assertNotIn("北门", self.send("preview", "取餐地点在哪").text)
+
+    def test_sandbox_retrieval_is_index_only_and_uses_the_current_draft(self):
+        url = "/internal/v1/knowledge/test"
+        body = {"title": "公约", "query": "取餐地点在哪",
+                "sections": [{"section": "取餐地点", "text": "取餐地点为北门风铃亭。"}]}
+        self.assertEqual(self.client.post(url, headers=self.auth, json=body).status_code, 401)
+        for extra in ({"query": " "}, {"query": "字"*301}, {"sections": []}, {"version": 1},
+                      {"sections": [{"section": "节", "text": "字"*6000}]*17}):
+            self.assertEqual(self.client.post(url, headers=self.index, json=body | extra).status_code, 422)
+        result = self.client.post(url, headers=self.index, json=body).json()
+        self.assertFalse(result["vectorEnabled"])
+        hit, = result["hits"]
+        self.assertEqual(set(hit), {"section", "quote", "lexical", "vector", "score"})
+        self.assertIsNone(hit["vector"])
+        self.assertGreater(hit["lexical"], 0)
+        self.assertIn("风铃亭", hit["quote"])
+        body["sections"][0]["text"] = "取餐地点为南门木屋。"
+        revised = self.client.post(url, headers=self.index, json=body).json()
+        self.assertIn("南门木屋", revised["hits"][0]["quote"])
+        self.assertNotIn("风铃亭", str(revised))
+        body["query"] = "订单怎么取消？"
+        self.assertEqual(self.client.post(url, headers=self.index, json=body).json()["hits"], [])
+        self.assertNotIn("木屋", self.send("draft", "取餐地点在哪").text)
+        for path in self.path.rglob("*.sqlite3*"):
+            self.assertNotIn("风铃亭".encode(), path.read_bytes())
+
+    def test_sandbox_uses_active_encoder_for_hybrid_ranking(self):
+        with patch.dict(os.environ, {"AGENT_SQLITE_VECTORS": "1"}), patch("pgknowledge.BGEEncoder") as encoder:
+            model = encoder.return_value
+            model.identifier = "test"
+            model.documents.side_effect = lambda docs: [[1., 0.] for _ in docs]
+            model.query.return_value = [0.8, 0.6]
+            with TestClient(create_app()) as client:
+                result = client.post("/internal/v1/knowledge/test", headers=self.index, json={
+                    "title": "公约", "query": "取餐地点在哪",
+                    "sections": [{"section": "取餐地点", "text": "取餐地点为北门风铃亭。"}]}).json()
+                self.assertTrue(result["vectorEnabled"])
+                self.assertEqual(result["hits"][0]["vector"], 0.8)
+                self.assertGreater(result["hits"][0]["score"], 0)
+
+    def test_preference_consent_and_fresh_menu(self):
+        msg = self.send("natural", "我不吃香菜，平时喜欢清淡一点。").json()["text"]
+        self.assertIn("记住", msg)
+        self.assertIn("没有保存", self.send("view", "我的偏好").json()["text"])
+        self.send("save", "记住我不吃香菜，平时喜欢清淡一点。")
+        with patch("planner.MockPlanner.plan", side_effect=AssertionError("local menu expected")):
+            menu = self.send("new", "今天有什么好吃的？", conversationId="next").json()
+        self.assertEqual(menu["kind"], "offers")
+        self.assertIn("不吃香菜、偏好清淡", menu["text"])
+        self.assertEqual(self.send("other", "我的偏好", memberId="other").status_code, 403)
+
+    def test_preference_edits_are_atomic_and_replay_safe(self):
+        self.send("save", "记住我不吃香菜，平时喜欢清淡一点。")
+        edit = "将我的偏好改为不吃辣、偏好素食"
+        self.send("replace", edit)
+        self.send("bad", "将我的偏好改为不吃香菜、未支持内容")
+        self.send("question", "清空我的偏好？")
+        self.assertEqual(self.send("check", "我的偏好").json()["text"], "已保存：不吃辣、偏好素食。")
+        self.send("clear", "清空我的偏好", conversationId="newer")
+        self.send("replace", edit)
+        self.assertIn("没有保存", self.send("after", "我的偏好", conversationId="latest").json()["text"])
+
+    def test_questions_negation_and_mixed_instructions_never_write_preferences(self):
+        for i, text in enumerate(("能记住我不吃香菜吗", "不要记住我偏好清淡", "记住我不吃辣并清空我的偏好",
+                                  "我不吃香菜", "记住我偏好素食？", "将我的偏好改为不吃辣?")):
+            self.send(str(i), text)
+        self.assertIn("没有保存", self.send("view", "我的饮食偏好是什么").json()["text"])
+
+    @unittest.skipUnless(TEST_PG_DSN, "requires an isolated PostgreSQL database")
+    def test_preference_writes_are_isolated_across_profiles_members_and_communities(self):
+        from uuid import uuid4
+        member = str(uuid4())
+        store = TurnStore(TEST_PG_DSN)
+        profile = load_profile("meal_ordering")
+        prefs = Preferences(store, profile, "home", member)
+        prefs.command("记住我不吃辣")
+        prefs.commit()
+        prefs.command("将我的偏好改为不吃香菜、偏好清淡")
+        prefs.commit()
+        self.assertEqual(Preferences(TurnStore(TEST_PG_DSN), profile, "home", member).read(), ["no_cilantro", "light"])
+        self.assertFalse(Preferences(store, profile, "other", member).read())
+        self.assertFalse(Preferences(store, profile, "home", "other").read())
+        self.assertFalse(Preferences(store, load_profile("after_sales"), "home", member).read())
 
     def test_publish_change_withdraw_and_retry(self):
         url = "/internal/v1/knowledge/demo/cancel"

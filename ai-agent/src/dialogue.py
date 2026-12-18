@@ -176,7 +176,7 @@ def service_information(text, profile):
 # A direct request for a menu can be served locally even without a booking workflow.
 MENU_OVERVIEW = re.compile(
     rf"(?:那|请问|帮我)?(?:(?:{DAY_TOKEN.pattern})\s*)?(?:午餐|晚餐|午饭|晚饭|中午|晚上)?"
-    r"(?:有(?:什么|哪些|啥)(?:好吃的|可订的)?(?:饭|菜|餐食|套餐)|(?:看一下|看看|查一下|查|看)(?:今天的|全部|所有)?菜单|全部菜单)"
+    r"(?:有(?:什么|哪些|啥)(?:好吃的|(?:好吃的|可订的)?(?:饭|菜|餐食|套餐))|(?:看一下|看看|查一下|查|看)(?:今天的|全部|所有)?菜单|全部菜单)"
     rf"|(?:请问|帮我)?(?:看一下|看看|查一下|查|看)?(?:{DAY_TOKEN.pattern})\s*(?:的)?(?:午餐|晚餐|午饭|晚饭|中午|晚上)?(?:菜单|吃了?(?:什么|啥))"
 )
 # A price in a rule or a personal order is not a menu budget.
