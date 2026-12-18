@@ -460,3 +460,141 @@ test('纯文字即使混入旧报价或草稿字段，也不生成预订控件',
   const turn = model.present({kind:'text',text:'昨天菜单',offers:[{}],draft:{},actions:['offers']});
   assert.deepEqual([turn.offers,turn.draft,turn.actions],[[],null,[]]);
 });
+
+async function preferencePage(t, reply) {
+  const sent = [];
+  const dialogs = [];
+  t.mock.method(java, 'getMe', async () => ({ status: 'approved', allowedActions: ['chat.send'] }));
+  t.mock.method(java, 'sendMessage', async body => {
+    sent.push(body);
+    return { ...body, kind: 'text', conversationId: body.conversationId || 'thread-' + sent.length,
+      text: '已保存：不吃香菜、偏好清淡。', ...await reply?.(body, sent.length) };
+  });
+  const original = global.wx;
+  global.wx = { ...original, showModal: dialog => dialogs.push(dialog) };
+  t.after(() => { global.wx = original; });
+  const view = page();
+  await view.onShow();
+  return { view, sent, dialogs };
+}
+
+test('饮食偏好按服务端结果勾选，保留输入草稿，一次请求完成增删，重新开聊再次读取', async t => {
+  const { view, sent, dialogs } = await preferencePage(t, (body, count) => {
+    if (count === 2) return { text: '偏好已更新。' };
+    if (count === 3) return { text: '已保存：偏好清淡、不吃辣。' };
+  });
+  view.edit({ detail: { value: '尚未发送' } });
+  await view.openPreferences();
+  assert.equal(view.data.draft, '尚未发送');
+  assert.equal(view.data.canSend, true);
+  assert.equal(sent[0].text, '我的偏好');
+  assert.equal(view.data.preferenceEditor.selection, '不吃香菜、偏好清淡');
+  await view.savePreferences(); // 未编辑
+  view.togglePreference(tap({ label: '任意文字' }));
+  view.togglePreference(tap({ label: '不吃香菜' }));
+  view.togglePreference(tap({ label: '不吃辣' }));
+  await view.savePreferences();
+  assert.equal(view.data.draft, '尚未发送');
+  assert.equal(view.data.preferenceEditor, null);
+  assert.deepEqual(sent.map(item => item.text), ['我的偏好', '将我的偏好改为偏好清淡、不吃辣']);
+  assert.equal(sent[1].conversationId, 'thread-1');
+  view.newConversation();
+  dialogs.shift().success({ confirm: false });
+  assert.equal(view.data.turns.length, 4);
+  view.newConversation();
+  dialogs.shift().success({ confirm: true });
+  assert.deepEqual(view.data.turns, []);
+  assert.equal(view.session.conversationId, '');
+  await view.openPreferences();
+  assert.equal(sent[2].conversationId, undefined);
+  assert.equal(view.data.preferenceEditor.selection, '偏好清淡、不吃辣');
+  assert.equal(view.session.conversationId, 'thread-3');
+});
+
+test('偏好从空开始，清空需本人确认，当前选项取消全选不能绕过确认', async t => {
+  const { view, sent, dialogs } = await preferencePage(t, (body, count) => {
+    if (count === 1) return { text: '还没有保存饮食偏好。' };
+    if (count === 2) return { text: '已更新。' };
+    if (count === 3) return { text: '已保存：偏好素食。' };
+    return { text: '已清空你的饮食偏好。' };
+  });
+  await view.openPreferences();
+  assert.equal(view.data.preferenceEditor.selection, '');
+  view.clearPreferences();
+  assert.equal(dialogs.length, 0);
+  view.togglePreference(tap({ label: '偏好素食' }));
+  await view.savePreferences();
+  assert.equal(sent[1].text, '将我的偏好改为偏好素食');
+  await view.openPreferences();
+  view.togglePreference(tap({ label: '偏好素食' }));
+  await view.savePreferences();
+  view.clearPreferences();
+  await dialogs.shift().success({ confirm: false });
+  assert.equal(sent.length, 3);
+  view.clearPreferences();
+  await dialogs.shift().success({ confirm: true });
+  assert.equal(sent[3].text, '清空我的偏好');
+  assert.equal(view.data.preferenceEditor, null);
+});
+
+test('偏好请求丢包后原键重试，发送中禁止清空、重开和重复保存', async t => {
+  let reject;
+  const { view, sent, dialogs } = await preferencePage(t, (body, count) => {
+    if (count === 2) return new Promise((_, fail) => { reject = fail; });
+    if (count === 3) return { text: '这是已处理的请求，偏好没有再次更改。' };
+  });
+  await view.openPreferences();
+  view.togglePreference(tap({ label: '不吃辣' }));
+  const waiting = view.savePreferences();
+  view.newConversation();
+  view.clearPreferences();
+  await view.openPreferences();
+  await view.savePreferences();
+  assert.equal(dialogs.length, 0);
+  assert.equal(sent.length, 2);
+  reject(new Error('断线'));
+  await waiting;
+  assert.equal(view.data.canRetry, true);
+  assert.equal(view.data.preferenceEditor, null);
+  await view.retry();
+  assert.deepEqual(sent[1], sent[2]);
+  assert.match(view.data.turns.at(-1).text, /没有再次更改/);
+});
+
+test('切号后的清空确认失效，旧偏好和对话不会带给新账号', async t => {
+  let version = 1;
+  t.mock.method(java, 'sessionVersion', () => version);
+  const { view, sent, dialogs } = await preferencePage(t);
+  await view.openPreferences();
+  view.clearPreferences();
+  version++;
+  await dialogs.shift().success({ confirm: true });
+  assert.equal(sent.length, 1);
+  await view.onShow();
+  assert.equal(view.data.preferenceEditor, null);
+  assert.deepEqual(view.data.turns, []);
+  await view.openPreferences();
+  view.togglePreference(tap({ label: '不吃辣' }));
+  version++;
+  await view.savePreferences();
+  assert.equal(sent.length, 2);
+  assert.equal(view.data.preferenceEditor, null);
+  assert.equal(view.data.realStatus, 'error');
+  assert.match(view.data.accessError, /刷新/);
+});
+
+test('未识别或非偏好回答不展示可写选项，未明的订单确认结果不会被新对话丢弃', async t => {
+  const { view, dialogs } = await preferencePage(t, (body, count) => {
+    if (count === 1) return { text: '已保存：不吃辣、未知选项。' };
+    if (count === 2) return { kind: 'fallback', text: '已保存：不吃辣。' };
+  });
+  await view.openPreferences();
+  assert.equal(view.data.preferenceEditor, null);
+  await view.openPreferences();
+  assert.equal(view.data.preferenceEditor, null);
+  await view.send('查看规则');
+  assert.equal(view.data.preferenceEditor, null);
+  view.data.turns.push({ recovery: '请先回查确认结果' });
+  view.newConversation();
+  assert.equal(dialogs.length, 0);
+});

@@ -1,5 +1,6 @@
 // Exercise the WeChat page, Java and the local agent against disposable databases.
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import { withEnvironment } from './operations-fixture.mjs'
 import { startKnowledgeAgent } from './knowledge-agent.mjs'
 import { mini, openPage } from './wechat-page-fixture.mjs'
@@ -7,6 +8,66 @@ import { mini, openPage } from './wechat-page-fixture.mjs'
 const java = mini('./java-client')
 const config = mini('./config')
 const tap = dataset => ({ currentTarget: { dataset } })
+const password = randomBytes(12).toString('hex')
+
+async function verifyPreferences(chat, ask, streams, dropNextResponse) {
+  let dialog
+  wx.showModal = options => { dialog = options }
+  const switchAccount = async phone => {
+    chat.onHide()
+    await java.logout()
+    await java.loginPhone(phone, password)
+    await chat.onShow()
+    assert.equal(chat.data.canChat, true)
+    assert.deepEqual(chat.data.turns, [])
+    assert.equal(chat.data.preferenceEditor, null)
+  }
+  const checkSelection = async expected => {
+    await chat.openPreferences()
+    if (streams.at(-1)?.error) throw streams.at(-1).error
+    assert.equal(chat.data.preferenceEditor?.selection, expected, chat.data.error || chat.data.turns.at(-1)?.text)
+  }
+  const toggle = label => chat.togglePreference(tap({ label }))
+  const start = streams.length
+  await switchAccount('13900001002')
+  assert.match((await ask('我不吃香菜，平时喜欢清淡一点。')).text, /还没有保存/)
+  await checkSelection('')
+  toggle('不吃香菜')
+  toggle('偏好清淡')
+  await chat.savePreferences()
+  assert.match(chat.data.turns.at(-1).text, /^偏好已改为：不吃香菜、偏好清淡/)
+  const previous = chat.session.conversationId
+  chat.newConversation()
+  dialog.success({ confirm: true })
+  assert.deepEqual(chat.data.turns, [])
+  const menu = await ask('今天有什么好吃的？', 'offers')
+  assert.notEqual(menu.conversationId, previous)
+  assert.match(menu.text, /不吃香菜、偏好清淡/)
+  assert.deepEqual(menu.offers.map(row => row.title), ['清炒时蔬饭'])
+  await checkSelection('不吃香菜、偏好清淡')
+  toggle('不吃香菜')
+  toggle('不吃辣')
+  dropNextResponse()
+  await chat.savePreferences()
+  assert.equal(chat.data.canRetry, true)
+  assert.equal(chat.data.preferenceEditor, null)
+  await chat.retry()
+  if (streams.at(-1)?.error) throw streams.at(-1).error
+  assert.equal(streams.at(-1).id, streams.at(-2).id)
+  assert.match(chat.data.turns.at(-1).text, /^偏好已改为：偏好清淡、不吃辣|偏好没有再次更改/)
+  await switchAccount('13900001001')
+  await checkSelection('')
+  const otherMenu = await ask('今天有什么好吃的？', 'offers')
+  assert.deepEqual(otherMenu.offers.map(row => row.title).sort(), ['清炒时蔬饭', '香菜拌豆干'].sort())
+  await switchAccount('13900001002')
+  await checkSelection('偏好清淡、不吃辣')
+  chat.clearPreferences()
+  assert.equal(dialog.confirmText, '清空')
+  await dialog.success({ confirm: true })
+  assert.match(chat.data.turns.at(-1).text, /已清空/)
+  await checkSelection('')
+  assert.equal(streams.length - start, 12)
+}
 
 async function exercise({ javaUrl, sql }) {
   config.javaBase = javaUrl
@@ -17,15 +78,18 @@ async function exercise({ javaUrl, sql }) {
     WITH menu(key, name, delta, slot, price) AS (VALUES
       ('seed-post-1','番茄牛腩饭', 1,'lunch',1800),
       ('seed-post-2','番茄牛腩饭',-1,'lunch',2350),
+      ('seed-post-3','香菜拌豆干', 0,'dinner',1500),
+      ('seed-post-6','清炒时蔬饭', 0,'dinner',1500),
       ('seed-post-5','红烧猪脚饭',-1,'dinner',1950)
     ), changed AS (
-      UPDATE board.post p SET title=m.name, display_price_fen=m.price,
+      UPDATE board.post p SET title=m.name, display_price_fen=m.price, state='open',
         service_date=date '${today}'+m.delta, slots=ARRAY[m.slot],
-        cutoff_at=((date '${today}'+m.delta)+time '11:00') AT TIME ZONE 'Asia/Shanghai',
+        cutoff_at=((date '${today}'+m.delta)+
+          CASE WHEN m.delta=0 THEN time '23:59:59.999999' ELSE time '11:00' END) AT TIME ZONE 'Asia/Shanghai',
         created_at=now()-interval '2 days'
       FROM menu m WHERE p.request_key=m.key RETURNING p.*
     )
-    UPDATE board.meal_offer o SET service_date=p.service_date, slots=p.slots,
+    UPDATE board.meal_offer o SET service_date=p.service_date, slots=p.slots, enabled=true,
       cutoff_at=p.cutoff_at, unit_price_fen=p.display_price_fen
     FROM changed p WHERE o.post_id=p.id;
   `)
@@ -62,7 +126,8 @@ async function exercise({ javaUrl, sql }) {
         assert.equal(last.type, 'done')
         assert.equal(last.reply.messageId, data.messageId)
         const parts = frames.filter(frame => frame.type === 'delta')
-        assert.ok(parts.length > 1)
+        // The unconfigured-preferences response fits in a single 12-character frame.
+        assert.ok(parts.length > 1 || (parts.length === 1 && last.reply.text.length <= 12))
         assert.equal(parts.map(part => part.text).join(''), last.reply.text)
         if (disconnect) {
           disconnect = false
@@ -140,7 +205,9 @@ async function exercise({ javaUrl, sql }) {
     assert.equal(next.offers[0].unitPriceFen, 1800)
     chat.startBooking(tap({ index: chat.data.turns.length - 1, id: next.offers[0].offerId }))
     assert.equal(chat.data.booking.qty, 1)
+    await verifyPreferences(chat, ask, streams, () => { disconnect = true })
     assert.equal(snapshot(), before)
+    console.log('双账号偏好验收通过。12 次流式请求验证主动保存、跨对话荐餐、修改断流重试、切换住户隔离及确认清空。')
     console.log('隔离库流式聊天通过。逐帧拼接、页面增量显示和断流同号重试正常。跨日同名菜、单价、售罄、追问、旧选择及恢复选餐正常，草稿、订单和库存均未改变。')
   } finally {
     java.reset()
@@ -149,4 +216,7 @@ async function exercise({ javaUrl, sql }) {
   }
 }
 
-await withEnvironment(exercise, { prepareAgent: startKnowledgeAgent, clock: new Date().toISOString() })
+await withEnvironment(exercise, {
+  prepareAgent: startKnowledgeAgent, clock: new Date().toISOString(),
+  backendEnv: { APP_PHONE_DEMO_ENABLED: 'true', APP_PHONE_DEMO_PASSWORD: password },
+})

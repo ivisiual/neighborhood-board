@@ -3,6 +3,7 @@
     <button wx:if="{{canDemo}}" class="session-tool" hover-class="pressed" bindtap="toggleTools" aria-expanded="{{toolsOpen}}"><text class="lamp {{mode}}"></text>{{mode==='demo'?'演示对话':'住户对话'}}<text class="chevron">{{toolsOpen?'⌃':'⌄'}}</text></button>
     <text wx:else class="session-name"><text class="lamp real"></text>住户对话</text>
     <view class="toolbar-actions">
+      <button wx:if="{{mode==='real' && canChat && turns.length}}" class="tool new-chat" disabled="{{saving || sending}}" bindtap="newConversation">＋ 新对话</button>
       <button wx:if="{{mode==='real'}}" class="tool" bindtap="openResident">住户服务</button>
       <button wx:if="{{mode==='demo' || realStatus==='approved'}}" class="tool" disabled="{{mode==='demo' && sending}}" bindtap="quickOrders">我的订单</button>
     </view>
@@ -31,13 +32,14 @@
           <view class="hero-wash"></view>
           <view class="welcome-copy">
             <text class="welcome-title">{{contextTitle?'问问这份餐食':'今天想问什么？'}}</text>
-            <text class="welcome-desc">{{contextTitle || '查餐食、问小区规则，或看看自己的订单。'}}</text>
+            <text class="welcome-desc">{{contextTitle || '查餐食、看订单，也可以问我小区规则。'}}</text>
           </view>
         </view>
         <view class="suggestions">
           <button class="suggestion" hover-class="pressed" data-text="{{contextBook || '今晚有什么饭'}}" bindtap="send"><view class="suggestion-icon meal-icon">食</view><text>{{contextTitle?'了解这份餐食':'看看今晚有什么饭'}}</text><text class="arrow">›</text></button>
           <button class="suggestion" hover-class="pressed" data-text="{{mode==='demo'?'怎么取餐':'赴约与现场交接有什么规定'}}" bindtap="send"><view class="suggestion-icon rule-icon">问</view><text>{{mode==='demo'?'去哪里取餐？':'现场怎么交接？'}}</text><text class="arrow">›</text></button>
           <button wx:if="{{mode==='real' && canChat}}" class="suggestion" hover-class="pressed" data-text="社区规则" bindtap="send"><view class="suggestion-icon rule-icon">规</view><text>社区规则</text><text class="arrow">›</text></button>
+          <button wx:if="{{mode==='real' && canChat}}" class="suggestion" hover-class="pressed" bindtap="openPreferences"><view class="suggestion-icon meal-icon">味</view><text>我的偏好</text><text class="caption">管理饮食口味</text><text class="arrow">›</text></button>
         </view>
         <view wx:if="{{mode==='demo'}}" class="local-note">演示订单仅保存在本次对话。</view>
       </view>
@@ -107,6 +109,18 @@
           <view wx:if="{{item.actions.length && (mode==='demo' || canChat)}}" class="fallback-actions"><button wx:for="{{item.actions}}" wx:for-item="action" wx:key="id" class="pill-action" data-action="{{action.id}}" data-text="{{action.text}}" disabled="{{sending}}" bindtap="fallbackAction">{{action.label}}</button></view>
         </block>
       </view>
+      <view wx:if="{{mode==='real' && canChat && preferenceEditor}}" class="meal-card preference-card">
+        <view class="card-top"><text class="card-title">饮食偏好</text><text class="caption">可多选</text></view>
+        <view class="preference-options">
+          <button wx:for="{{preferenceEditor.options}}" wx:key="label" class="preference {{item.selected?'selected':''}}" data-label="{{item.label}}"
+            aria-pressed="{{item.selected}}" disabled="{{saving || sending}}" bindtap="togglePreference">{{item.selected?'✓ ':''}}{{item.label}}</button>
+        </view>
+        <text class="caption">保存后，本小区的新对话也会参考这些口味。实际用料请向供餐人确认。</text>
+        <view class="card-actions">
+          <button wx:if="{{preferenceEditor.original}}" class="quiet" disabled="{{sending || saving}}" bindtap="clearPreferences">清空偏好</button>
+          <button class="cta" disabled="{{sending || saving || !preferenceEditor.selection || preferenceEditor.original===preferenceEditor.selection}}" bindtap="savePreferences">保存偏好</button>
+        </view>
+      </view>
       <view wx:if="{{sending && streamText}}" class="turn assistant">
         <view class="byline"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>邻里小帮手</text></view>
         <view class="bubble"><text selectable="true">{{streamText}}</text><text class="cursor" aria-hidden="true"></text></view>
@@ -121,7 +135,12 @@
   </scroll-view>
   <view wx:if="{{mode==='demo' || canChat || (realStatus==='approved' && unseen)}}" class="dock {{keyboard?'keyboard-up':''}}">
     <button wx:if="{{unseen}}" class="jump" bindtap="jumpLatest">↓ 最新消息</button>
-    <view wx:if="{{turns.length && !keyboard && (mode==='demo' || canChat)}}" class="shortcuts"><button class="pill-action" data-text="{{contextBook || '今晚有什么饭'}}" disabled="{{sending || saving}}" bindtap="send">{{contextTitle?'问这份餐食':'查餐食'}}</button><button class="pill-action" data-text="{{mode==='demo'?'怎么取餐':'赴约与现场交接有什么规定'}}" disabled="{{sending || saving}}" bindtap="send">{{mode==='demo'?'问取餐':'问交接'}}</button><button wx:if="{{mode==='real' && canChat}}" class="pill-action" data-text="社区规则" disabled="{{sending || saving}}" bindtap="send">社区规则</button></view>
+    <view wx:if="{{turns.length && !keyboard && (mode==='demo' || canChat)}}" class="shortcuts">
+      <button class="pill-action" data-text="{{contextBook || '今晚有什么饭'}}" disabled="{{sending || saving}}" bindtap="send">{{contextTitle?'问这份餐食':'查餐食'}}</button>
+      <button class="pill-action" data-text="{{mode==='demo'?'怎么取餐':'赴约与现场交接有什么规定'}}" disabled="{{sending || saving}}" bindtap="send">{{mode==='demo'?'问取餐':'问交接'}}</button>
+      <button wx:if="{{mode==='real' && canChat}}" class="pill-action" data-text="社区规则" disabled="{{sending || saving}}" bindtap="send">社区规则</button>
+      <button wx:if="{{mode==='real' && canChat}}" class="pill-action" disabled="{{sending || saving}}" bindtap="openPreferences">我的偏好</button>
+    </view>
     <view wx:if="{{mode==='demo' || canChat}}" class="input-shell">
       <textarea aria-label="发消息给邻里小帮手" auto-height fixed maxlength="2000" placeholder="发消息给邻里小帮手…" placeholder-class="placeholder" value="{{draft}}" show-confirm-bar="{{false}}" adjust-position="{{false}}" confirm-type="send" bindkeyboardheightchange="keyboardChange" bindinput="edit" bindconfirm="send"/>
       <button class="send" aria-label="发送消息" hover-class="pressed" disabled="{{sending || saving || !canSend}}" bindtap="send">↑</button>

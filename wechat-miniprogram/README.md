@@ -124,3 +124,13 @@ node --test wechat-miniprogram/tests/*.test.js Requirement/协同/质量验收/i
 - 流请求由 wx.request 直接发送，不经过测试用的 setTransport。宿主需同步返回带 `onChunkReceived(callback)` 和 `abort()` 的任务。按实际响应顺序传入 `callback({data:Uint8Array.from(chunk).buffer})`，结束后调 `options.success({statusCode:200,data:''})`。断网调 options.fail。观察页面 setData 中的 streamStatus、streamText 和最终 turns。可参照 [宿主用例](tests/chat-stream.test.js)。
 - 没有分块能力时使用原接口。仅在尚未开始接收事件且服务明确返回 404、405 或 501 时用同一编号兼容旧路由。已开始的流缺少 done、解码失败或断网时由住户点「重试」，复用原 messageId。聊天重试不发送订单确认请求。
 - 在小程序目录执行 `node --test tests/chat-stream.test.js`。仓库根目录执行 `node --test wechat-miniprogram/tests/*.test.js Requirement/协同/质量验收/i02-client-regressions.test.cjs`。基线 156 项，新增 16 项。wcc、wcsc 编译及模拟宿主检查涵盖 320、375、390 像素下的长餐名、状态提示、临时气泡、引用、菜单和确认卡。长餐名及长状态原会撑宽滚动区，现已折行。本机 D001 联调与跨端隔离库已验证分块传输、增量显示及断流重试，待微信真机复核。
+
+## 住户饮食偏好与新对话
+
+1. 已审核住户进入「邻里小帮手」，在欢迎页或输入框上方点「我的偏好」。随口说“我不吃香菜，平时喜欢清淡一点”只会收到提示。主动点「保存偏好」或发送“记住我不吃香菜，平时喜欢清淡一点”才会保存。
+2. 在「我的偏好」里勾选口味，取消某项可移除它。保存会一次性更新当前选择。若要全部移除，点「清空偏好」并确认。操作断线后用「重试」复用原消息编号，重新点「我的偏好」可核对结果。
+3. 点顶部「＋ 新对话」，确认清除本页消息和草稿。问“今天有什么好吃的？”核对推荐，同一住户在同一小区保存的偏好仍生效。筛选依据是菜名，具体配料和做法需要向供餐人确认。
+
+偏好由服务端按住户和小区保存。小程序只在当前页面显示选择，演示对话没有长期记忆入口。切换账号后清除旧对话和选项。
+
+页面回归运行 `node --test tests/chat-interaction.test.js tests/chat-stream.test.js`。在管理端目录按[历史菜单联调](../admin-web/README.md#历史菜单联调)准备环境后，运行 `npm run accept:menu-history`。脚本在临时数据库使用两个演示账号，验证流式回复、跨会话筛选、偏好修改断流重试、账号隔离和确认清空。微信页面由 Node 模拟宿主运行，Java 和 Python 使用本机真实服务进程，规划模型使用 mock。

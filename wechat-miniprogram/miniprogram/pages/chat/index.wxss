@@ -8,6 +8,7 @@ page {height:100%;background:#f7f7ef}
 .toolbar {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e2e5d8;padding:0 max(12px,calc((100% - 600px)/2));min-height:46px}
 .toolbar-actions,.session-name {display:flex;align-items:center}
 .toolbar .tool {color:#375a44;font-size:13px;padding:0 9px}
+.toolbar .new-chat {font-weight:600}
 .toolbar .session-tool,.session-name {gap:7px;font-size:13px;padding:0 5px;font-weight:600}
 .chevron {color:#708070}.lamp,.ticket-dot {display:inline-block;width:7px;height:7px;border-radius:50%;background:#44815d}
 .lamp.demo,.ticket-dot {background:#b98238}
@@ -22,7 +23,7 @@ page {height:100%;background:#f7f7ef}
 .hero-art {position:absolute;right:0;top:0;width:62%;height:100%}
 .hero-wash {position:absolute;inset:0;background:linear-gradient(90deg,#f0ead8 27%,rgba(240,234,216,.97) 36%,rgba(240,234,216,.65) 49%,rgba(240,234,216,0) 68%)}
 .welcome-copy {position:relative;width:56%;padding:18px;box-sizing:border-box}
-.welcome-title {display:block;font-size:23px;font-weight:700;letter-spacing:-.5px;line-height:1.35}
+.welcome-title {display:block;font-size:22px;font-weight:700;letter-spacing:-.5px;line-height:1.35}
 .welcome-desc {display:block;margin-top:9px;color:#475843;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 .suggestions {margin-top:14px;border:1px solid #dce1d4;background:#fffefa;border-radius:15px;overflow:hidden}
 .suggestions .suggestion {width:100%;justify-content:flex-start;gap:12px;padding:10px 13px;border-radius:0;font-size:15px;text-align:left}
@@ -57,6 +58,11 @@ page {height:100%;background:#f7f7ef}
 .card-actions {margin-top:10px;justify-content:flex-end}
 .card-actions .cta {background:#2b563e;color:#fff;font-weight:650;padding:0 17px}
 .card-actions .quiet {color:#56675a}
+.preference-card {margin:-8px 0 8px}
+.preference-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.preference-options .preference {background:#f5f6f0;border:1px solid #e3e7da;color:#425747;padding:0 6px}
+.preference-options .selected {background:#e7f1e5;border-color:#3c7050;color:#214831;font-weight:650}
+.preference-card .quiet {margin-right:auto;color:#884527}
 .citation {background:#f0f3e9}
 .citation .citation-link {width:100%;justify-content:space-between;text-align:left;font-size:13px}
 .post-source {padding:10px 12px}
@@ -80,7 +86,8 @@ page {height:100%;background:#f7f7ef}
 .placeholder {color:#6e7c70}
 .input-shell .send {width:42px;height:42px;padding:0;border-radius:13px;background:#28553d;color:white;font-size:24px}
 .dock .jump {position:absolute;right:14px;bottom:100%;margin-bottom:6px;border:1px solid #bfd0b9;background:#fffefa;font-size:13px}
-@media (max-width:350px) {.thread {padding-left:10px;padding-right:10px}.welcome-copy {padding:12px}.welcome-title {font-size:21px}}
+@media (max-width:370px) {.thread {padding-left:10px;padding-right:10px}.welcome-copy {padding:12px}.welcome-title {font-size:21px}}
+@media (max-width:350px) {.toolbar .tool {padding:0 4px}.shortcuts .pill-action {padding:0 7px}}
 /* 微信滚动容器与内部 flex 子项均需允许收窄，长名称和无空格文本也能折行。 */
 .chat-screen,.chat-main,.thread,.input-shell {width:100%;min-width:0;box-sizing:border-box}
 .chat-screen {max-width:100%}

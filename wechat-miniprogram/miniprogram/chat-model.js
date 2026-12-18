@@ -215,6 +215,19 @@ function viewPostReferences(reply, demo) {
   return references;
 }
 
+// 只从明确的查询回执还原选择。服务端增加标签后，旧客户端不得覆盖未知偏好。
+const PREFERENCE_LABELS = ['不吃香菜', '偏好清淡', '不吃辣', '偏好素食'];
+function preferenceEditor(question, reply) {
+  if (question !== '我的偏好' || reply.kind !== 'text') return null;
+  const match = /^已保存：(.+)。$/.exec(reply.text);
+  if (!match && reply.text !== '还没有保存饮食偏好。') return null;
+  const saved = match ? match[1].split('、') : [];
+  if (saved.some(label => !PREFERENCE_LABELS.includes(label))) return null;
+  const options = PREFERENCE_LABELS.map(label => ({ label, selected: saved.includes(label) }));
+  const original = PREFERENCE_LABELS.filter(label => saved.includes(label)).join('、');
+  return { options, original, selection: original };
+}
+
 function present(reply, extra = {}) {
   return {
     id: 'a-' + (reply.messageId || uuid()),
@@ -327,5 +340,5 @@ function consume() {
 module.exports = {
   DEV_OFFER_ID, uuid, yuan, slotLabel, blankSession, outgoing, remember,
   demoOffer, demoDraft, demoOrder, demoReply, present, viewOrder, viewDraft,
-  offerIdFor, stage, consume
+  offerIdFor, stage, consume, preferenceEditor
 };

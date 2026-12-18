@@ -2,7 +2,7 @@ const samples = require('../../samples');
 const java = require('../../java-client');
 const events = require('../../client-events');
 const {
-  yuan, blankSession, outgoing, remember, demoReply, present, demoOrder, viewOrder, consume, uuid
+  yuan, blankSession, outgoing, remember, demoReply, present, demoOrder, viewOrder, consume, uuid, preferenceEditor
 } = require('../../chat-model');
 
 function userTurn(text, messageId) {
@@ -23,7 +23,7 @@ Page({
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
     streamText: '', streamStatus: '', sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
     dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
-    realStatus: '', canChat: false, canBook: false, accessError: ''
+    realStatus: '', canChat: false, canBook: false, accessError: '', preferenceEditor: null
   },
   stopStream() {
     const stream = this.stream;
@@ -126,11 +126,16 @@ Page({
   },
   onHide() { this.viewEvent = null; this.accessRevision = (this.accessRevision || 0) + 1; },
   onUnload() { this.viewEvent = null; this.epoch += 1; this.stopStream(); },
-  clearPrivateTurns(realStatus) {
+  clearThread() {
     this.resetSession();
-    this.setData({ streamText:'', streamStatus:'', realStatus, canChat: false, canBook: false, turns: [], draft: '', canSend: false,
+    this.setData({ streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, preferenceEditor: null, anchor: '',
       booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false,
       recoverIndex: -1, contextTitle: '', contextBook: '' });
+  },
+  clearPrivateTurns(realStatus) {
+    this.clearThread();
+    this.setData({ realStatus: realStatus || 'error', canChat: false, canBook: false,
+      accessError: realStatus ? '' : '登录状态已变化，请刷新服务状态。' });
   },
   async refreshReceipts(epoch, revision) {
     // One list request per return, even when several messages reference the same order.
@@ -221,8 +226,8 @@ Page({
     const mode = e.currentTarget.dataset.mode;
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
     if (!this.data.canDemo || this.saving) return;
-    this.resetSession();
-    this.setData({ mode, streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, sending: false, saving: false, booking: null, toolsOpen: false, error: '', canRetry: false, recoverIndex: -1, dropResponse: false, unseen: false, keyboard: 0, anchor: '', realStatus: '', canChat: false, canBook: false, accessError: '' });
+    this.clearThread();
+    this.setData({ mode, toolsOpen: false, dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: '' });
     if (mode === 'real') return this.refreshAccess();
   },
   onReady() { this.measureThread(); },
@@ -329,6 +334,51 @@ Page({
     if (action === 'contact_admin') return wx.showModal({ title: '联系管理员', content: '请在本小区微信群联系群管理员。', showCancel: false });
     return this.send(text);
   },
+  canManageChat() {
+    if (this.data.mode !== 'real' || !this.data.canChat || this.sending || this.saving) return false;
+    if (this.accountVersion === java.sessionVersion()) return true;
+    this.clearPrivateTurns('');
+    return false;
+  },
+  confirmChatAction(title, content, confirmText, action) {
+    const epoch = this.epoch, revision = this.accessRevision, last = this.data.turns.length;
+    wx.showModal({ title, content, confirmText, success: result => {
+      if (result.confirm && this.epoch === epoch && this.accessRevision === revision &&
+          this.data.turns.length === last && this.canManageChat()) return action();
+    } });
+  },
+  newConversation() {
+    if (!this.canManageChat() || !this.data.turns.length) return;
+    if (this.data.turns.some(turn => turn.recovery)) {
+      wx.showToast?.({ title: '请先查订单确认结果', icon: 'none' });
+      return;
+    }
+    this.confirmChatAction('开始新对话？', '本页的消息和草稿将清除。已提交的订单和已保存的偏好会保留。',
+      '新对话', () => this.clearThread());
+  },
+  openPreferences() {
+    if (!this.canManageChat()) return;
+    if (this.data.preferenceEditor) return this.jumpLatest();
+    return this.send('我的偏好');
+  },
+  togglePreference(e) {
+    const editor = this.data.preferenceEditor;
+    if (!editor || !this.canManageChat()) return;
+    const options = editor.options.map(option => option.label === e.currentTarget.dataset.label
+      ? { ...option, selected: !option.selected } : option);
+    const selection = options.filter(option => option.selected).map(option => option.label).join('、');
+    this.setData({ preferenceEditor: { ...editor, options, selection } });
+  },
+  savePreferences() {
+    const editor = this.data.preferenceEditor;
+    if (!editor || !this.canManageChat() || !editor.selection || editor.selection === editor.original) return;
+    return this.send('将我的偏好改为' + editor.selection);
+  },
+  clearPreferences() {
+    if (!this.data.preferenceEditor?.original || !this.canManageChat()) return;
+    this.confirmChatAction('清空饮食偏好？', '本小区后续的餐食推荐将不再参考已保存的口味。', '清空',
+      () => this.send('清空我的偏好'));
+  },
   async send(e) {
     const preset = typeof e === 'string' ? e : e && e.currentTarget && e.currentTarget.dataset.text;
     const value = !preset && e && e.type === 'confirm' ? e.detail.value : this.data.draft;
@@ -337,7 +387,7 @@ Page({
       if (wx.showToast) wx.showToast({ title: '请填写消息', icon: 'none' });
       return;
     }
-    if (this.sending || this.saving || (this.data.mode === 'real' && !this.data.canChat)) return;
+    if (this.sending || this.saving || (this.data.mode === 'real' && !this.canManageChat())) return;
     this.sending = true;
     const epoch = this.epoch;
     const mode = this.data.mode;
@@ -346,7 +396,7 @@ Page({
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
     this.cardDraft = null;
-    this.setData({ turns, streamText:'', streamStatus:'', booking: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
+    this.setData({ turns, streamText:'', streamStatus:'', booking: null, preferenceEditor: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
     this.jumpLatest();
     try {
       const reply = mode === 'demo'
@@ -362,7 +412,8 @@ Page({
       const existing = next.findIndex(turn => turn.role === 'assistant' && turn.messageId === view.messageId);
       if (existing >= 0) next[existing] = view;
       else next.push(view);
-      this.received({ turns: next, streamText:'', streamStatus:'', sending:false });
+      this.received({ turns: next, streamText:'', streamStatus:'', sending:false,
+        preferenceEditor: mode === 'real' ? preferenceEditor(body.text, reply) : null });
     } catch (err) {
       if (this.epoch !== epoch) return;
       if (mode === 'real' && (this.accountVersion !== java.sessionVersion() || err?.code === 'SESSION' || err?.status === 401))
