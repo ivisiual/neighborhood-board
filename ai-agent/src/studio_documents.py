@@ -10,6 +10,18 @@ from knowledge import prepare_document
 MAX_BYTES = 4 * 1024 * 1024
 
 
+def word_lines(root):
+    for paragraph in root.iterfind(".//{*}p"):
+        text = "".join(t.text or "" for t in paragraph.iterfind(".//{*}t")).strip()
+        style = paragraph.find("./{*}pPr/{*}pStyle")
+        if style is not None:
+            name = next((v for k, v in style.attrib.items() if k.split("}")[-1] == "val"), "")
+            if re.fullmatch(r"(?:heading|标题)\s*[1-9]", name, re.I) and text:
+                yield "# " + text
+                continue
+        yield text
+
+
 def read_text(ext, data):
     if ext in (".md", ".markdown", ".txt"):
         return data.decode("utf-8-sig")
@@ -20,9 +32,7 @@ def read_text(ext, data):
             raw = archive.read("word/document.xml")
         if b"<!" in raw.replace(b"\0", b""):
             raise ValueError("不支持含有声明或外部实体的文档")
-        root = ET.fromstring(raw)
-        return "\n".join("".join(t.text or "" for t in p.iterfind(".//{*}t"))
-                         for p in root.iterfind(".//{*}p"))
+        return "\n".join(word_lines(ET.fromstring(raw)))
     if ext == ".pdf":
         if not data.startswith(b"%PDF-"):
             raise ValueError("文件不是有效的 PDF")
@@ -30,9 +40,32 @@ def read_text(ext, data):
         reader = PdfReader(BytesIO(data))
         if reader.is_encrypted or len(reader.pages) > 60:
             raise ValueError("请上传未加密且不超过 60 页的 PDF")
-        return "\n".join(f"# 第 {i} 页\n{page.extract_text() or ''}"
-                         for i, page in enumerate(reader.pages, 1))
+        pages, length = [], 0
+        for i, page in enumerate(reader.pages, 1):
+            content = page.extract_text() or ""
+            length += len(content)
+            if length > 100_000:
+                raise ValueError("只接受不超过 10 万字的文本")
+            pages.append(f"# 第 {i} 页\n{content}")
+        return "\n".join(pages)
     raise ValueError("请使用 UTF-8 TXT、Markdown、DOCX 或文字版 PDF")
+
+
+def sections_for(heading, text):
+    # Java validation and the editor measure UTF-16 code units, not code points.
+    if len(heading.encode("utf-16-le")) > 320:
+        raise ValueError("章节标题过长，请缩短后再导入")
+    while text:
+        end = min(len(text), 6000)
+        # Ignore only a split trailing surrogate. The next section starts at
+        # the matching code point in the original string, so no text is lost.
+        end = len(text[:end].encode("utf-16-le")[:12000].decode("utf-16-le", errors="ignore"))
+        if end < len(text):
+            boundary = max(text.rfind(ch, end // 2, end) for ch in "。！？；\n ")
+            if boundary >= 0:
+                end = boundary + 1
+        yield {"section": heading, "text": text[:end].strip()}
+        text = text[end:].lstrip()
 
 
 def preview(filename, data):
@@ -40,6 +73,8 @@ def preview(filename, data):
         raise ValueError("请选择 4 MB 以内的非空文件")
     path = Path(filename)
     title = path.stem.strip()
+    if (not title or len(title.encode("utf-16-le")) > 320 or re.search(r"[/\\\x00-\x1f]", filename)):
+        raise ValueError("文件名无效或过长")
     try:
         text = read_text(path.suffix.lower(), data)
     except ImportError as exc:
@@ -56,8 +91,7 @@ def preview(filename, data):
 
     def flush():
         body = " ".join(lines).strip()
-        for i in range(0, len(body), 6000):
-            sections.append({"section": heading, "text": body[i:i+6000]})
+        sections.extend(sections_for(heading, body))
         lines.clear()
 
     for line in text.splitlines():
@@ -67,8 +101,6 @@ def preview(filename, data):
             heading = match[1]
         elif line.strip():
             lines.append(line.strip())
-        elif lines:
-            flush()
     flush()
     if not sections:
         raise ValueError("没有可提取的文字，扫描件请先做 OCR")
