@@ -36,13 +36,13 @@ STUDIO_LOCAL_MODEL=linli-qwen3:4b .venv/bin/python -B eval/local_answers.py
 本机联调时，在 `ai-agent/.env` 填写 OpenAI 模型配置，该文件由 Git 忽略。
 ```dotenv
 LLM_PROVIDER=openai
-LLM_MODEL=gpt-4.1-mini
+LLM_MODEL=gpt-6.3-astra
 LLM_API_KEY=
 ```
 
 配置好 Java 服务间凭据后，用 `.venv/bin/python src/main.py serve --port 8010` 启动。在未导出 `LLM_PROVIDER` 且上述文件已经存在时，本地服务在每轮新消息读取文件。Key 留空时可用 mock 验证 Java 链路，填入后保存，下一条新消息即使用配置的模型。进程里显式设置的 `LLM_PROVIDER` 继续走原环境变量配置。离线 demo 仍使用 mock。
 
-验证真实模型时，在本目录运行 `.venv/bin/python -B eval/verify_live_model.py`。脚本使用当前模型配置、演示餐食和临时数据库，实际验证菜单、取消规则引用，以及人为缩短模型响应时限后的回退。输出只列出模型名、函数、业务工具、响应类型和耗时。一次完整验收最多发出四次模型请求。
+验证真实模型时，在本目录运行 `.venv/bin/python -B eval/verify_live_model.py`。脚本使用当前模型配置、演示餐食和临时数据库，实际验证菜单、取消规则引用，以及人为缩短模型响应时限后的回退。输出只列出模型名、函数、业务工具、响应类型和耗时。一次完整验收最多发出三次模型请求。明确的菜单查询直接调用业务工具，规则问答由 GPT 识别意图、选择证据，本地校验引用。仅在 OpenAI 模式下，省略 LLM_MODEL 默认使用 gpt-6.3-astra，可显式指定其他型号。
 
 详细联调文档在项目负责人的 IDEA 工作区 `Requirement/协同/AI-Agent/`。Python 服务的实时接口契约见启动后的 `/openapi.json`。
 

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from workflows import PATH, body, observe_skills  # Also makes the Agent sources importable.
 from agent_cli import service_app
 from dialogue import MODEL_FALLBACK
-from planner import FunctionPlanner, ModelUnavailable
+from planner import DEFAULT_OPENAI_MODEL, FunctionPlanner, ModelUnavailable
 
 
 def check_turn(client, headers, scenario, question, functions, skills, expected_kind, check_reply):
@@ -59,7 +59,7 @@ def main():
     module = Path(__file__).resolve().parents[1]
     settings = os.environ if "LLM_PROVIDER" in os.environ else dotenv_values(module / ".env", interpolate=False)
     provider = settings.get("LLM_PROVIDER")
-    model = settings.get("LLM_MODEL")
+    model = settings.get("LLM_MODEL") or (DEFAULT_OPENAI_MODEL if provider == "openai" else None)
     key = (settings.get("LLM_API_KEY") or "").strip()
     if provider not in FunctionPlanner.URLS or not model or not key:
         raise SystemExit("Set a supported live provider, model and key in the Agent environment or .env.")
@@ -74,7 +74,8 @@ def main():
                        "AGENT_SERVICE_TOKEN": token, "AGENT_INDEX_TOKEN": "",
                        "AGENT_KNOWLEDGE_BACKEND": "sqlite", "AGENT_CHECKPOINT_DSN": ""}
         with patch.dict(os.environ, environment), TestClient(service_app()) as client:
-            menu = check_turn(client, headers, "menu", "今晚有什么饭", ["classify_turn"], ["offers"], "offers",
+            # Direct menu requests bypass the model. Use a policy turn to exercise real timeouts.
+            menu = check_turn(client, headers, "menu", "今晚有什么饭", [], ["offers"], "offers",
                               lambda r: {row["offerId"]: row["unitPriceFen"] for row in r["offers"]}
                               == {"m01": 1800, "m02": 1200})
             rule = check_turn(client, headers, "policy", "订单怎么取消？", ["classify_turn", "cite_rule"],
@@ -84,7 +85,7 @@ def main():
 
         environment["LLM_TIMEOUT"] = "0.05"  # Exercise the real transport with a deliberately short deadline.
         with patch.dict(os.environ, environment), TestClient(service_app()) as client:
-            timeout = check_turn(client, headers, "timeout", "今晚有什么饭", ["classify_turn"], [], "fallback",
+            timeout = check_turn(client, headers, "timeout", "订单怎么取消？", ["classify_turn"], [], "fallback",
                                  lambda r: r["text"] == MODEL_FALLBACK and not r["citations"]
                                  and "draft" not in r and "event" not in r)
     return 0 if menu and rule and timeout else 1

@@ -311,13 +311,17 @@ class FunctionPlanner:
         return selection.index
 
 
+DEFAULT_OPENAI_MODEL = "gpt-6.3-astra"
+
+
 def planner_from_env(settings=None, profile=None):
     settings = os.environ if settings is None else settings
     provider = settings.get("LLM_PROVIDER", "mock")
     if provider == "mock":
         planner = MockPlanner()
     else:
-        planner = FunctionPlanner(provider, settings.get("LLM_MODEL"), settings.get("LLM_API_KEY"),
+        model = settings.get("LLM_MODEL") or (DEFAULT_OPENAI_MODEL if provider == "openai" else None)
+        planner = FunctionPlanner(provider, model, settings.get("LLM_API_KEY"),
                                   float(settings.get("LLM_TIMEOUT", "12")))
     planner.profile = profile
     return planner

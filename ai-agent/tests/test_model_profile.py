@@ -6,10 +6,18 @@ import unittest
 import httpx
 
 from agent_profile import load_profile
-from planner import FunctionPlanner
+from planner import FunctionPlanner, planner_from_env, MockPlanner
 
 
 class ProfileModelPromptTest(unittest.TestCase):
+    def test_default_openai_model_and_explicit_overrides(self):
+        config = {"LLM_PROVIDER": "openai", "LLM_API_KEY": "test"}
+        self.assertIsInstance(planner_from_env({}), MockPlanner)
+        self.assertEqual(planner_from_env(config).model, "gpt-6.3-astra")
+        self.assertEqual(planner_from_env(dict(config, LLM_MODEL="fixture")).model, "fixture")
+        with self.assertRaises(ValueError):
+            planner_from_env(dict(config, LLM_PROVIDER="xai"))
+
     def test_domains_constrain_classification_and_evidence_requests(self):
         for name, expected in (
             ("after_sales", {"rule", "decline"}),
