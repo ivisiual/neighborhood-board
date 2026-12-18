@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { HttpError, read, useCursorList, write } from '../operations/client'
+import KnowledgeImport from '../components/KnowledgeImport.vue'
 import { can } from '../session/session'
 
 type Section = { section: string, text: string }
@@ -52,6 +53,20 @@ const editor = computed(() => mode.value === 'create' || mode.value === 'edit')
 let generation = 0
 let attempt: { path: string, body: object, key: string, method: 'POST' | 'PATCH' } | null = null
 let selectedId = ''
+
+const hasDraft = computed(() => Boolean(title.value.trim() || sections.value.some(s => s.section.trim() || s.text.trim())))
+type ImportPreview = { title: string, sections: Section[], chunks: Section[], duplicateTitle: string | null, vectorEnabled: boolean }
+async function loadPreview(file: File) {
+  const form = new FormData()
+  form.append('file', file)
+  return write<ImportPreview>(base + '/preview', form, crypto.randomUUID())
+}
+function applyDocument(value: Pick<ImportPreview, 'title' | 'sections'>) {
+  if (mode.value !== 'create' || !panel.value?.open || busy.value || uncertain.value || conflict.value) return
+  title.value = value.title
+  sections.value = value.sections.map(s => ({ ...s }))
+  problem.value = ''
+}
 
 function published(row: Knowledge) {
   return row.publishedVersion === null ? '暂无生效版本' : 'v' + row.publishedVersion
@@ -234,6 +249,8 @@ onBeforeUnmount(() => { generation++ })
         <p v-if="doc" class="op-note">住户可见版本 · {{ published(doc) }}</p>
         <fieldset v-if="editor" class="editor" :disabled="busy || uncertain || conflict">
           <p class="op-note">草稿仅供后台预览。发布并完成索引后，新内容才会生效。</p>
+          <KnowledgeImport v-if="mode === 'create' && sections.length && can('knowledge.write')" :key="generation"
+            :load-preview="loadPreview" :has-draft="hasDraft" @apply="applyDocument" />
           <label>规则标题<input v-model="title" name="title" required maxlength="160" placeholder="例如，公共取餐点使用规则"></label>
           <section v-for="(item, i) in sections" :key="i" class="section-editor">
             <div class="section-head"><h3>第 {{ i + 1 }} 节</h3><button v-if="sections.length > 1" type="button" class="op-btn" @click="sections.splice(i, 1)">移除本节</button></div>

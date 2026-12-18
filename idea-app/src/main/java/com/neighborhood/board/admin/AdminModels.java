@@ -124,6 +124,14 @@ public final class AdminModels {
     public record KnowledgeSection(@NotBlank @Size(max = 160) String section, @NotBlank @Size(max = 6000) String text) {
     }
 
+    public record ParsedDocument(String title, List<KnowledgeSection> sections, List<KnowledgeSection> chunks,
+                                 boolean vectorEnabled) {
+    }
+
+    public record KnowledgePreview(String title, List<KnowledgeSection> sections, List<KnowledgeSection> chunks,
+                                   String duplicateTitle, boolean vectorEnabled) {
+    }
+
     public record KnowledgeWrite(@NotBlank @Size(max = 160) String title,
                                  @NotNull @Size(min = 1, max = 100) List<@Valid KnowledgeSection> sections) {
     }

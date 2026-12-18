@@ -9,6 +9,8 @@ import com.neighborhood.board.admin.AdminModels.FeatureFlag;
 import com.neighborhood.board.admin.AdminModels.FlagEdit;
 import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.admin.AdminModels.Knowledge;
+import com.neighborhood.board.admin.AdminModels.KnowledgePreview;
+import org.springframework.web.multipart.MultipartFile;
 import com.neighborhood.board.admin.AdminModels.KnowledgeEdit;
 import com.neighborhood.board.admin.AdminModels.KnowledgeWrite;
 import com.neighborhood.board.admin.AdminModels.Metrics;
@@ -103,6 +105,14 @@ public class AdminSetupController {
                                          @RequestParam(required = false) Integer limit,
                                          @AuthenticationPrincipal AdminPrincipal principal) {
         return admins.knowledgeList(AdminHttp.actor(principal), status, query, cursor, limit);
+    }
+
+    @Operation(operationId = "previewKnowledgeFile")
+    @PostMapping(value = "/api/v1/admin/knowledge/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    public KnowledgePreview previewKnowledge(@RequestParam("file") MultipartFile file,
+                                             @AuthenticationPrincipal AdminPrincipal principal) {
+        return admins.previewKnowledge(AdminHttp.actor(principal), file);
     }
 
     @Operation(operationId = "createKnowledge")

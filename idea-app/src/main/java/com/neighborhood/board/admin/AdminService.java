@@ -19,6 +19,8 @@ import com.neighborhood.board.admin.AdminModels.FeatureFlag;
 import com.neighborhood.board.admin.AdminModels.FlagEdit;
 import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.admin.AdminModels.Knowledge;
+import com.neighborhood.board.admin.AdminModels.KnowledgePreview;
+import org.springframework.web.multipart.MultipartFile;
 import com.neighborhood.board.admin.AdminModels.KnowledgeEdit;
 import com.neighborhood.board.admin.AdminModels.KnowledgeSection;
 import com.neighborhood.board.admin.AdminModels.KnowledgeWrite;
@@ -617,6 +619,24 @@ public class AdminService {
         return knowledge(actor.communityId(), docId);
     }
 
+    public KnowledgePreview previewKnowledge(AdminPrincipal principal, MultipartFile file) {
+        AdminPrincipal actor = AdminAccess.require(principal, "knowledge.write");
+        String name = file.getOriginalFilename();
+        if (file.isEmpty() || file.getSize() > 4 * 1024 * 1024 || name == null
+                || !name.matches("(?i)[^/\\\\\\p{Cntrl}]{1,160}\\.(txt|md|markdown|docx|pdf)")) {
+            throw ApiException.status(422, "INVALID_DOCUMENT", "请选择 4 MB 以内的 TXT、Markdown、DOCX 或文字版 PDF。");
+        }
+        try {
+            var parsed = indexer.preview(name, file.getBytes());
+            String body = knowledgeBody(parsed.sections());
+            String duplicate = admins.matchingKnowledgeTitle(actor.communityId(), body).orElse(null);
+            return new KnowledgePreview(parsed.title(), parsed.sections(), parsed.chunks(), duplicate,
+                    parsed.vectorEnabled());
+        } catch (java.io.IOException ex) {
+            throw ApiException.status(422, "INVALID_DOCUMENT", "无法读取文件，请重新选择。");
+        }
+    }
+
     public Knowledge createKnowledge(AdminPrincipal principal, KnowledgeWrite body, String requestKey) {
         AdminPrincipal actor = AdminAccess.require(principal, "knowledge.write");
         UUID id = UUID.randomUUID();
@@ -950,10 +970,14 @@ public class AdminService {
                 latest.indexState(), latest.updatedAt());
     }
 
+    private static String knowledgeBody(List<KnowledgeSection> sections) {
+        return sections.stream().map(section -> section.section() + "\n" + section.text())
+                .collect(java.util.stream.Collectors.joining("\n\n"));
+    }
+
     private void writeContent(UUID communityId, UUID docId, int version, String title,
                               List<KnowledgeSection> sections, String indexState, OffsetDateTime at, boolean replace) {
-        String body = sections.stream().map(section -> section.section() + "\n" + section.text())
-                .reduce((left, right) -> left + "\n\n" + right).orElse(title);
+        String body = knowledgeBody(sections);
         List<SectionRow> chunks = sections.stream()
                 .map(section -> new SectionRow(section.section(), section.section(), section.text()))
                 .toList();

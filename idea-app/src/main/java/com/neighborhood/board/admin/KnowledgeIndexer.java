@@ -1,7 +1,9 @@
 package com.neighborhood.board.admin;
 
 import com.neighborhood.board.admin.AdminModels.KnowledgeSection;
+import com.neighborhood.board.admin.AdminModels.ParsedDocument;
 import com.neighborhood.board.chat.AgentClient;
+import com.neighborhood.board.security.ApiException;
 import com.neighborhood.board.chat.AgentSettings;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.env.Environment;
@@ -26,6 +28,13 @@ public class KnowledgeIndexer {
         this.environment = environment;
         this.agentSettings = agentSettings;
         this.agent = agent;
+    }
+
+    public ParsedDocument preview(String name, byte[] data) {
+        if (!remoteConfigured()) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "未配置知识库解析服务，仍可手动填写。");
+        }
+        return agent.preview(name, data);
     }
 
     public boolean remoteConfigured() {

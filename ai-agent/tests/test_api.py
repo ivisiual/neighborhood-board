@@ -83,6 +83,23 @@ class AgentHTTP(unittest.TestCase):
         for path in self.path.glob("turns.sqlite3*"):
             self.assertNotIn("帮我订".encode(), path.read_bytes())
 
+    def test_preview_is_index_only_and_does_not_publish(self):
+        endpoint = "/internal/v1/knowledge/preview"
+        def upload(data, headers=self.index, name="test.md"):
+            return self.client.post(endpoint, content=data, headers={
+                **headers, "X-Document-Name": name, "Content-Type": "application/octet-stream"})
+        data = "# 取餐地点\n前往北门公共交接点。".encode()
+        self.assertEqual(upload(data, self.auth).status_code, 401)
+        self.assertEqual(upload(b"").status_code, 422)
+        self.assertEqual(upload(data, name="test.exe").status_code, 422)
+        self.assertEqual(upload(b"x" * (4 * 1024 * 1024 + 1)).status_code, 413)
+        result = upload(data, name="%E5%85%AC%E7%BA%A6.md").json()
+        self.assertEqual(result["title"], "公约")
+        self.assertEqual(result["sections"], [{"section": "取餐地点", "text": "前往北门公共交接点。"}])
+        self.assertEqual(result["chunks"], result["sections"])
+        self.assertFalse(result["vectorEnabled"])
+        self.assertNotIn("北门", self.send("preview", "取餐地点在哪").text)
+
     def test_publish_change_withdraw_and_retry(self):
         url = "/internal/v1/knowledge/demo/cancel"
         first = self.send("q1","订单怎么取消？").json()

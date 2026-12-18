@@ -128,7 +128,8 @@ class ComponentsTest(unittest.TestCase):
         for key in ("甲","乙"):
             kb.publish("a", key, 1, key, [{"section":"借书","text":key+"借书要带读者卡。"}])
         kb.embedder = Encoder()
-        kb.backfill("a")
+        kb.backfill_published()
+        kb.backfill_published()
         results = kb.ranked("a","借书要带什么")
         self.assertEqual([r["vector"] for r in results], [1.,0.])
         self.assertEqual(results[0]["citation"]["title"], "乙")

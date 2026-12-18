@@ -30,9 +30,32 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     const text = '请在北门公共交接点取餐，不要上门。'
     const newText = '请在南门公共交接点取餐，不要上门。'
     await button(page, '新增规则')
-    await page.type(dialog + ' [name=title]', title)
-    await page.type(dialog + ' [name=section]', '取餐地点')
-    await page.type(dialog + ' [name=text]', text)
+    async function upload(name, content, status = 200) {
+      const response = await statusAfter(page, 'POST', base + '/preview', status, () =>
+        page.$eval(dialog + ' input[type=file]', (input, filename, body) => {
+          const files = new DataTransfer()
+          files.items.add(new File([body], filename, { type: 'text/markdown' }))
+          input.files = files.files
+          input.dispatchEvent(new Event('change', { bubbles: true }))
+        }, name, content))
+      return response.json()
+    }
+    const contents = '# 取餐地点\n' + text
+    await upload('空白.md', '# 标题', 422)
+    const parsed = await upload(title + '.md', contents)
+    assert.equal(parsed.title, title)
+    assert.deepEqual(parsed.chunks, [{ section: '取餐地点', text }])
+    assert.equal(parsed.duplicateTitle ?? null, null)
+    await textAppears(page, dialog, '预览切片')
+    await page.click(dialog + ' summary')
+    await page.type(dialog + ' [type=search]', '无匹配内容')
+    await textAppears(page, dialog, '没有匹配的切片')
+    await page.type(dialog + ' [name=title]', '手工内容')
+    await button(page, '填入草稿', dialog)
+    assert.equal(await page.$eval(dialog + ' [name=title]', el => el.value), '手工内容')
+    await button(page, '确认覆盖', dialog)
+    assert.equal(await page.$eval(dialog + ' [name=title]', el => el.value), title)
+    assert.equal(await page.$eval(dialog + ' [name=text]', el => el.value), text)
     const created = await statusAfter(page, 'POST', base, 201, () => button(page, '保存草稿', dialog))
     const draft = await created.json()
     assert.equal(draft.publishedVersion, null)
@@ -53,9 +76,6 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     await textAppears(page, row, '待发布')
     await assertNoSync()
     assert.equal(await page.$eval('main .op-filters select', el => el.value), '')
-    const first = await action('发布', '确认发布', 'publish')
-    assert.equal(first.indexStatus, 'ready')
-    assert.equal(first.publishedVersion, 1)
     const token = await residentRequest(javaUrl, '/api/v1/dev/sessions', null, { persona: 'approved' })
     assert.equal(token.status, 200)
     async function ask() {
@@ -70,6 +90,15 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
       assert.equal(reply.kind, 'sources', JSON.stringify(reply))
       assert.ok(reply.citations.some(c => c.docId === id && c.version === version && c.quote.includes(quote)))
     }
+    assert.ok(!(await ask()).citations.some(c => c.docId === id))
+    await button(page, '新增规则')
+    const duplicate = await upload('改名.md', contents)
+    assert.equal(duplicate.duplicateTitle, title)
+    await textAppears(page, dialog, '内容与《' + title + '》重复')
+    await button(page, '关闭', dialog)
+    const first = await action('发布', '确认发布', 'publish')
+    assert.equal(first.indexStatus, 'ready')
+    assert.equal(first.publishedVersion, 1)
     await assertCited(1, '北门')
 
     await button(page, '编辑', row)
@@ -129,6 +158,22 @@ export async function verifyKnowledge({ page: supervisor, browser, javaUrl, webU
     const after = await ask()
     assert.equal(after.kind, 'fallback', JSON.stringify(after))
     assert.equal(after.citations.length, 0)
+    await button(page, '新增规则')
+    assert.equal((await upload('可重新导入.md', '# 取餐地点\n' + newText)).duplicateTitle ?? null, null)
+    await button(page, '关闭', dialog)
+    const viewer = await browser.createBrowserContext()
+    try {
+      const reader = await viewer.newPage()
+      await login(reader, webUrl, 'viewer')
+      const denied = await reader.evaluate(async url => {
+        const { token } = await (await fetch('/api/v1/admin/csrf')).json()
+        const body = new FormData()
+        body.append('file', new File(['test'], 'test.txt'))
+        const r = await fetch(url, { method: 'POST', body, headers: { 'X-CSRF-Token': token } })
+        return r.status
+      }, base + '/preview')
+      assert.equal(denied, 403)
+    } finally { await viewer.close() }
     const audit = await supervisor.evaluate(async id => {
       const response = await fetch('/api/v1/admin/audit?' + new URLSearchParams({ objectType: 'knowledge', objectId: id, limit: '20' }))
       return (await response.json()).items.map(row => row.action).sort()

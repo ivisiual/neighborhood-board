@@ -2329,6 +2329,51 @@ paths:
           $ref: '#/components/responses/E409'
         '422':
           $ref: '#/components/responses/E422'
+  /api/v1/admin/knowledge/preview:
+    post:
+      operationId: previewKnowledgeFile
+      summary: 解析规则文件并比对本小区已有内容，不保存或发布
+      tags:
+      - 客服知识
+      x-stage: B03
+      x-owner: java
+      security:
+      - AdminCookie: []
+        CsrfHeader: []
+      x-roles:
+      - super
+      - ops
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 4 MiB 以内的 UTF-8 TXT、Markdown、DOCX 或文字版 PDF
+      responses:
+        '200':
+          description: 可供核对的章节、检索切片和当前索引模式。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgePreview'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
+        '422':
+          $ref: '#/components/responses/E422'
+        '502':
+          $ref: '#/components/responses/E502'
+        '503':
+          $ref: '#/components/responses/E503'
+        '504':
+          $ref: '#/components/responses/E504'
   /api/v1/admin/knowledge/{id}:
     get:
       operationId: getKnowledge
@@ -3801,6 +3846,30 @@ components:
       required:
       - section
       - text
+    KnowledgePreview:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 160
+        sections:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeSection'
+          minItems: 1
+          maxItems: 100
+        chunks:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeSection'
+        vectorEnabled:
+          type: boolean
+        duplicateTitle:
+          type: string
+          nullable: true
+      required: [title, sections, chunks, vectorEnabled]
     KnowledgeWrite:
       type: object
       additionalProperties: false

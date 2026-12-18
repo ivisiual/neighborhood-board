@@ -516,6 +516,20 @@ public class AdminRepository {
         }
     }
 
+    public Optional<String> matchingKnowledgeTitle(UUID communityId, String body) {
+        return one(jdbc.query("""
+                SELECT v.title
+                  FROM board.knowledge_version v JOIN board.knowledge_doc d
+                    ON d.community_id = v.community_id AND d.id = v.doc_id
+                 WHERE v.community_id = :communityId AND v.body = :body
+                   AND (d.withdrawn_at IS NULL OR v.index_state IN ('draft', 'failed'))
+                   AND (v.version = d.published_version OR v.version = (
+                       SELECT max(x.version) FROM board.knowledge_version x
+                        WHERE x.community_id = v.community_id AND x.doc_id = v.doc_id))
+                 ORDER BY v.updated_at DESC LIMIT 1
+                """, community(communityId).addValue("body", body), (rs, row) -> rs.getString("title")));
+    }
+
     public Optional<DocRow> lockDoc(UUID communityId, UUID docId) {
         return one(jdbc.query("""
                 SELECT id, version, published_version, withdrawn_at, created_at

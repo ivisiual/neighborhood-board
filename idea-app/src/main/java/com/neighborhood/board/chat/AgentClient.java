@@ -11,6 +11,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import com.neighborhood.board.admin.AdminModels.ParsedDocument;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -91,7 +94,27 @@ public class AgentClient {
         return "/internal/v1/knowledge/" + communityId + "/" + docId;
     }
 
-    private HttpResult call(String method, String path, String bearer, String delegation, String ignored,
+    public ParsedDocument preview(String name, byte[] data) {
+        HttpResult result = call("POST", "/internal/v1/knowledge/preview", settings.indexToken(), null,
+                new Upload(name, data), null);
+        if (result.status() == 422 || result.status() == 413) {
+            throw ApiException.status(422, "INVALID_DOCUMENT", "无法提取正文，请检查文件编码、页数或加密状态。扫描件请先做文字识别。");
+        }
+        if (result.status() != 200 || result.body() == null) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "文档解析暂不可用，请稍后重试。");
+        }
+        ParsedDocument parsed = json.treeToValue(result.body(), ParsedDocument.class);
+        if (parsed.title() == null || parsed.sections() == null || parsed.sections().isEmpty()
+                || parsed.chunks() == null || parsed.chunks().isEmpty()) {
+            throw ApiException.status(502, "INVALID_PREVIEW", "文档解析结果不完整。");
+        }
+        return parsed;
+    }
+
+    private record Upload(String name, byte[] data) {
+    }
+
+    private HttpResult call(String method, String path, String bearer, String delegation, Upload upload,
                             String body) {
         URI origin = settings.origin().orElseThrow(() ->
                 ApiException.status(503, "SERVICE_UNAVAILABLE", "依赖暂时不可用。"));
@@ -102,7 +125,11 @@ public class AgentClient {
         if (delegation != null) {
             request.header("X-Delegation-Token", delegation);
         }
-        if (body == null) {
+        if (upload != null) {
+            request.header("Content-Type", "application/octet-stream");
+            request.header("X-Document-Name", URLEncoder.encode(upload.name(), StandardCharsets.UTF_8));
+            request.method(method, HttpRequest.BodyPublishers.ofByteArray(upload.data()));
+        } else if (body == null) {
             request.method(method, HttpRequest.BodyPublishers.noBody());
         } else {
             request.header("Content-Type", "application/json");

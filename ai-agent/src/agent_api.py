@@ -4,6 +4,7 @@ import os
 import secrets
 from pathlib import Path
 from time import time
+from urllib.parse import unquote_plus
 from uuid import UUID, uuid4
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
@@ -12,6 +13,7 @@ from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from agentflow import REFERENCE_KEYS, build_flow, reply
@@ -22,6 +24,7 @@ from knowledge import MAX_VERSION, KnowledgeConflict, KnowledgeStore
 from planner import planner_from_env
 from agent_profile import load_profile
 from preferences import Preferences
+from studio_documents import MAX_BYTES, preview
 from turn_store import TurnConflict, TurnStore, digest
 
 UuidText = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"), Field(json_schema_extra={"format": "uuid"})]
@@ -229,7 +232,13 @@ def create_app(*, flow_for_turn=None, profile=None):
     turns = TurnStore(checkpoint_dsn or directory / "turns.sqlite3")
     confirmations = ConfirmationStore(checkpoint_dsn or directory / "confirm.sqlite3")
     if os.getenv("AGENT_KNOWLEDGE_BACKEND", "sqlite") == "sqlite":
-        kb = KnowledgeStore(profile.knowledge_path(directory), lexicon=profile.lexicon)
+        encoder = None
+        if os.getenv("AGENT_SQLITE_VECTORS") == "1":
+            from pgknowledge import BGEEncoder
+            encoder = BGEEncoder()
+        kb = KnowledgeStore(profile.knowledge_path(directory), lexicon=profile.lexicon, embedder=encoder)
+        if encoder is not None:
+            kb.backfill_published()
     elif os.getenv("AGENT_KNOWLEDGE_BACKEND") == "pgvector":
         from pgknowledge import PostgresKnowledgeStore
         kb = PostgresKnowledgeStore(os.environ["AGENT_KNOWLEDGE_DSN"], lexicon=profile.lexicon)
@@ -333,6 +342,24 @@ def create_app(*, flow_for_turn=None, profile=None):
     if index_token:
         knowledge_id = Identifier if mode == "demo" else UUID
         index_auth = [Depends(guard(index_token, "IndexBearer"))]
+
+        @app.post("/internal/v1/knowledge/preview", dependencies=index_auth)
+        async def preview_file(request: Request):
+            if request.headers.get("content-type") != "application/octet-stream":
+                raise TurnConflict(415, "INVALID_DOCUMENT_TYPE")
+            name = unquote_plus(request.headers.get("x-document-name", ""))
+            data = bytearray()
+            async for block in request.stream():
+                if len(data) + len(block) > MAX_BYTES:
+                    raise TurnConflict(413, "DOCUMENT_TOO_LARGE")
+                data.extend(block)
+            try:
+                parsed = await run_in_threadpool(preview, name, bytes(data))
+            except ValueError:
+                raise TurnConflict(422, "INVALID_DOCUMENT") from None
+            return {"title": parsed["title"], "sections": parsed["sections"],
+                    "chunks": [{"section": heading, "text": text} for heading, text in parsed["chunks"]],
+                    "vectorEnabled": kb.embedder is not None}
 
         @app.put("/internal/v1/knowledge/{community}/{doc_id}", dependencies=index_auth, response_model=IndexReceipt)
         def publish(community: knowledge_id, doc_id: knowledge_id, body: Document):

@@ -328,6 +328,12 @@ class KnowledgeStore:
             packed.append((community, doc, seq, self.embedder.identifier, array("f", vector).tobytes()))
         self._db.executemany("INSERT OR REPLACE INTO agent_vector VALUES (?,?,?,?,?)", packed)
 
+    def backfill_published(self):
+        with self._lock:
+            communities = self._db.execute("SELECT DISTINCT community FROM agent_rule WHERE published=1").fetchall()
+        for (community,) in communities:
+            self.backfill(community)
+
     def backfill(self, community):
         if self.embedder:
             with self._lock, self._db:

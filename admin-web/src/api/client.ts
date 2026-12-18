@@ -53,13 +53,15 @@ export async function api<T>(ticket: number, method: string, path: string, optio
   const headers: Record<string, string> = {}
   if (method !== 'GET' && method !== 'HEAD') headers['X-CSRF-Token'] = csrf
   if (options?.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey
-  if (options?.body !== undefined) headers['Content-Type'] = 'application/json'
+  // Let fetch generate the multipart boundary, retaining CSRF and session checks.
+  const upload = options?.body instanceof FormData ? options.body : null
+  if (!upload && options?.body !== undefined) headers['Content-Type'] = 'application/json'
   const response = await fetch(path, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',
     headers,
-    body: options?.body === undefined ? undefined : JSON.stringify(options.body),
+    body: upload ?? (options?.body === undefined ? undefined : JSON.stringify(options.body)),
   })
   const text = await response.text()
   if (ticket !== epoch) throw new StaleResponse()
