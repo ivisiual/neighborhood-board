@@ -207,6 +207,17 @@ def load_profile(name=None):
         for topic, reply in missing.items()
     ):
         raise ProfileError("missing_evidence 需要用已配置的主题名对应非空提示")
+    # These hints help the resident verify an unanswered question. Unlike
+    # retrieval topics they must never change the candidate set or tool route.
+    hints = data.get("unanswered_hints", [])
+    if not isinstance(hints, list) or any(
+        not isinstance(hint, dict) or set(hint) != {"terms", "reply"}
+        or not isinstance(hint["terms"], list) or not hint["terms"]
+        or any(not isinstance(t, str) or not t.strip() for t in hint["terms"])
+        or not isinstance(hint["reply"], str) or not hint["reply"].strip()
+        for hint in hints
+    ):
+        raise ProfileError("unanswered_hints 需要非空词表 terms 和核实建议 reply")
     help_replies = data.get("help_replies", {})
     if not isinstance(help_replies, dict) or any(
         key not in {"identity", "capabilities", "admin_contact"} or not isinstance(value, str) or not value.strip()
@@ -217,7 +228,7 @@ def load_profile(name=None):
     demo = tuple(str(item) for item in data.get("demo") or ())
     return Profile(
         id=identifier, title=title, directory=directory, instructions=instruction_text,
-        chat_brands=chat_brands,
+        chat_brands=chat_brands, unanswered_hints=hints,
         model_instructions=model_instructions.strip(),
         greeting=str(data.get("greeting") or f"你好，我是{title}。"),
         thanks=str(data.get("thanks") or "不客气。"),

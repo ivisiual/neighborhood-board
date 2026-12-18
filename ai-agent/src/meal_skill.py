@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from capabilities import SKILL_ANCHORS, register_interceptor
 from dialogue import POLICY_OBJECT, REQUEST_BREAK, outcome, preserved, reply
+from preferences import personalize
 from menu_filters import MenuFilters, parse_menu_update
 from menu_scope import (
     DAY_TOKEN, MORE, apply_scope, local_today, menu_detail, menu_scope_followup, service_date,
@@ -309,6 +310,12 @@ def offers_turn(state, profile):
     if filters.active:
         memory["menuFilters"] = asdict(filters)
         rows = sorted((row for row in available if filters.matches(row)), key=lambda row: row["serviceDate"])
+    note = ""
+    prefs = getattr(state["context"], "preferences", None)
+    if prefs is not None and rows and not (detail or title or filters.diet or update.clear_diet):
+        rows, note = personalize(rows, prefs.read())
+        if not rows:
+            return outcome("offers", note + "这次没有合适的菜。可以说“查看我的偏好”。", memory, offers=[])
     if detail:
         displayed = previous.get("candidateIds", ())
         rows = [row for row in rows if row["offerId"] in displayed]
@@ -333,7 +340,7 @@ def offers_turn(state, profile):
             price = MenuFilters(min_fen=filters.min_fen, max_fen=filters.max_fen).describe()
             if price:
                 message = f"按每份{price}重新看过了。{message}"
-        return outcome("offers", message, memory, offers=shown)
+        return outcome("offers", note + message, memory, offers=shown)
     rows = rows[:10]
     if not rows:
         message = f"{scope['date']} 没有符合条件的可订餐食。" if scope.get("date") else "当前条件下没有可订餐食。"
@@ -345,7 +352,7 @@ def offers_turn(state, profile):
     shown = shown[:10]
     memory["menuTitles"] = [row["title"] for row in shown]
     memory["candidateIds"] = [row["offerId"] for row in shown]
-    return outcome("offers", message, memory, offers=shown)
+    return outcome("offers", note + message, memory, offers=shown)
 
 
 def orders_turn(state, profile):

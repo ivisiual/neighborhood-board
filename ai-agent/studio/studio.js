@@ -1,0 +1,189 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const html = x => String(x ?? "").replace(/[&<>"']/g, ch => "&#" + ch.charCodeAt(0) + ";");
+const icons = [
+  "M4 4h16v13H9l-5 4z M8 9h8m-8 4h5",
+  "M4 5q4-2 8 1 4-3 8-1v14q-4-2-8 1-4-3-8-1z M12 6v14",
+  "M4 6h16M4 12h16M4 18h16 M9 4v4m6 2v4m-8 2v4",
+  "M4 4v16h17M9 15v-4m5 4V5m5 10V8"
+];
+const names = ["对话调试","知识库","长期记忆","评测中心"];
+document.querySelector("nav").innerHTML = names.map((name,i)=>'<button><svg viewBox="0 0 24 24"><path d="'+icons[i]+'"/></svg>'+name+'</button>').join("");
+let page=0, tab=0, session, trace, busy=false, count=0;
+const profile=()=>$("profile").value;
+const meal=()=>profile()==="meal_ordering";
+async function api(path, body) {
+  const raw=body instanceof File;
+  const r=await fetch("/api/"+profile()+"/"+path,{method: body?"POST":"GET",
+    headers:{"X-Studio":"local","Content-Type":raw?"application/octet-stream":"application/json"},
+    body: raw?body:JSON.stringify(body)});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(typeof data.detail==="string"?data.detail:"操作未完成，请检查输入后重试");
+  return data;
+}
+async function task(fn) {
+  if(busy)return;
+  busy=true;
+  $("notice").hidden=true;
+  document.body.classList.add("busy");
+  $("profile").disabled=true;
+  try {await fn()} catch(err) {$("notice").textContent=err.message;$("notice").hidden=false}
+  finally{busy=false;document.body.classList.remove("busy");$("profile").disabled=false}
+}
+function stats(items){
+  return items.map(([a,b])=>'<div><small>'+html(a)+'</small><strong>'+html(b)+'</strong></div>').join("");
+}
+function hits(list){
+  return list.map(({citation:c,score,vector,lexical},i)=>'<div class="hit"><b>'+ (i+1)+' · '+html(c.section)+'</b><p>'+html(c.quote)+'</p><small>'+html(c.title)+' · v'+c.version+'</small><p class="scores">精排 '+score+'　词项 '+lexical+'　余弦 '+(vector??"未启用")+'</p></div>').join("")||"<p>本次没有匹配的规则片段。</p>";
+}
+const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订"};
+function inspect(t, n){
+  trace=t;
+  if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
+  [...$("tabs").children].forEach((b,i)=>b.classList.toggle("on",tab===i));
+  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["Tokens",t.generation.tokens??(t.generation.prompt?'无计量':'未调用')]]):"";
+  const target=$("trace");
+  if(!t){target.innerHTML="<p>发送问题后，在这里查看执行过程。</p>";return}
+  if(tab===1){target.innerHTML=hits(t.hits);return}
+  if(tab===2){
+    target.innerHTML="<b>会话字段与白名单信号</b><pre>"+html(JSON.stringify(t.context,null,2))+"</pre><b>规划提示词 · Mock 未发送</b><p>"+html(t.prompt||"使用本地规则规划")+"</p><b>回答生成</b><p>"+html(t.generation.status||"未调用生成模型")+"</p><pre>"+html(t.generation.prompt)+"</pre>";return
+  }
+  target.innerHTML=t.nodes.map(a=>'<div class="step"><b>'+html(labels[a.name]||a.name)+'</b><small class="end">'+a.ms+' ms</small><code>'+html(a.name)+'</code></div>').join("")+
+    '<div class="line"><b>技能 / 流程</b><code>'+html(t.skill)+'</code></div>'+
+    (t.generation.status?'<p>'+html(t.generation.status)+'</p>':"")+
+    (t.generation.model?'<div class="line"><code>'+html(t.generation.model)+'</code><small>'+html(t.generation.ms)+' ms</small></div>':"")+
+    (t.generation.tokens?'<small>输入 '+html(t.generation.inputTokens)+' · 输出 '+html(t.generation.outputTokens)+' tokens</small>':"")+
+    '<div class="line"><b>工具调用</b><small>'+t.tools.length+' 次</small></div>'+
+    t.tools.map(c=>'<div class="line"><code>'+html(c.name)+'</code><small>'+c.count+' 条 · '+c.ms+' ms</small></div>').join("")+
+    (t.hits.length?'<button class="link" id="showHits">查看 '+t.hits.length+' 个检索片段 →</button>':"");
+  if($("showHits"))$("showHits").onclick=()=>$("tabs").children[1].click();
+}
+[...$("tabs").children].forEach((b,i)=>b.onclick=()=>{tab=i;inspect(trace)});
+function reset(){
+  session=crypto.randomUUID(); count=0; tab=0;
+  $("history").replaceChildren(); inspect(null,0);
+  $("ask").reset();
+  const examples=meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭"]:["换货需要准备什么？","退货怎么取货？"];
+  $("examples").innerHTML=examples.map(q=>"<button>"+q+"</button>").join("");
+  [...$("examples").children].forEach(b=>b.onclick=()=>task(()=>ask(b.textContent)));
+}
+function scrollEnd(){$("history").scrollTop=$("history").scrollHeight}
+async function ask(text,example=false){
+  if(!text.trim())return;
+  const box=document.createElement("div");
+  box.innerHTML=(example?'<small class="demo">示例对话</small>':"")+'<div class="user">'+html(text)+'</div><p>正在处理…</p>';
+  $("history").append(box);scrollEnd();
+  try{
+    const data=await api("chat",{session,text,generate:$("generate").checked});
+    const r=data.reply,n=++count;
+    box.lastChild.remove();
+    const msg=document.createElement("div");
+    msg.className="answer";
+    msg.innerHTML='<div class="speaker"><span>✦</span>'+html($("profile").selectedOptions[0].text)+'</div><div class="body">'+html(r.text)+'</div>'+
+      (r.draft?'<div class="box">演示草稿 · 未下单<br>'+html(r.draft.title)+' × '+r.draft.qty+' · ¥'+(r.draft.totalFen/100).toFixed(2)+'</div>':"")+
+      (r.postReferences||[]).map(p=>'<details><summary>示例帖子 · '+html(p.title)+'</summary>'+html(p.quote)+'</details>').join("")+
+      r.citations.map(c=>'<details><summary>'+html(c.title)+' · v'+c.version+'</summary><b>'+html(c.section)+'</b><p>'+html(c.quote)+'</p></details>').join("")+
+      '<button class="link">第 '+n+' 轮 · '+html(data.trace.skill)+' ↗</button>';
+    msg.querySelector("button").onclick=()=>inspect(data.trace,n);
+    const g=data.trace.generation;
+    if(g.status && g.prompt){
+      const badge=document.createElement("small");
+      badge.className="method";
+      badge.textContent=g.status;
+      msg.append(badge);
+    }
+    box.append(msg);inspect(data.trace,n);scrollEnd();
+  }catch(err){box.remove();throw err}
+}
+$("ask").onsubmit=e=>{e.preventDefault();task(async()=>{const el=e.target.querySelector("textarea");const text=el.value;await ask(text);if(el.value===text)el.value=""})};
+$("ask").querySelector("textarea").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("ask").requestSubmit()}};
+function navigate(i){
+  page=i;
+  document.querySelector("h1").textContent=names[i];
+  document.querySelectorAll("nav button").forEach((b,j)=>b.classList.toggle("selected",i===j));
+  $("chat").hidden=i!==0;$("panel").hidden=i===0;$("reset").hidden=i!==0;
+  $("panel").replaceChildren();
+  if(i)return [null,knowledge,memory,evaluation][i]();
+}
+document.querySelectorAll("nav button").forEach((b,i)=>b.onclick=()=>task(()=>navigate(i)));
+$("reset").onclick=()=>task(reset);
+$("profile").onchange=()=>task(async()=>{reset();await navigate(page)});
+async function initModel(){
+  const toggle=$("generate");
+  try {
+    const state=await api("model");
+    $("model").textContent=state.ready?state.model+" 润色":"未加载模型 · 原文";
+    toggle.disabled=!state.ready;
+    toggle.checked=state.ready && state.enabled;
+  }catch{
+    $("model").textContent="模型不可用 · 原文";
+    toggle.disabled=true;toggle.checked=false;
+  }
+}
+reset();navigate(0);task(async()=>{
+  await initModel();
+  await ask($("examples").firstChild.textContent,true);
+});
+async function knowledge(){
+  const data=await api("documents");
+  $("panel").innerHTML='<div class="split"><div><article><h2>导入知识</h2><p>仅导入可公开的演示资料。确认后可在当前助手中提问。</p><label class="drop">选择文件或拖放到这里<input id="file" type="file" accept=".txt,.md,.markdown,.pdf,.docx">TXT · Markdown · DOCX · 文字 PDF　≤ 4 MB</label><div id="preview"></div></article><article><h2>检索测试</h2><small>'+html(data.encoder)+'</small><form id="search"><input type="text" maxlength="500" required placeholder="输入要检索的问题"><button class="primary">检索片段</button></form><div id="results"></div></article></div><article><h2>已发布到沙盒 · '+data.documents.length+'</h2>'+
+    data.documents.map((d,i)=>'<div class="line"><span>'+html(d.title)+' <small>v'+d.version+'</small></span>'+(d.docId.startsWith("upload-")?'<button data-index="'+i+'">撤回</button>':'<small>内置</small>')+'</div>').join("")+'</article></div>';
+  document.querySelectorAll("[data-index]").forEach(b=>b.onclick=()=>task(async()=>{
+    const d=data.documents[b.dataset.index];
+    if(confirm("从沙盒撤回《"+d.title+"》？")){await api("withdraw/"+d.docId+"/"+d.version,{});reset();await knowledge()}
+  }));
+  const upload=f=>task(async()=>{
+    $("preview").replaceChildren();
+    if(!f || f.size>4194304)throw new Error("请选择 4 MB 内的文件");
+    const d=await api("preview?filename="+encodeURIComponent(f.name),f);
+    $("preview").innerHTML='<b>'+html(d.title)+' · '+d.chunks.length+' 个片段</b>'+d.chunks.map(([s,t],i)=>'<div class="hit">'+(i+1)+' · '+html(s)+'<p>'+html(t)+'</p></div>').join("")+
+    (d.duplicate?'<p>已存在相同内容，未重复入库。</p>':'<button class="primary" id="publish">已审核，发布到沙盒</button>')+' <button id="export">导出草稿</button>';
+    $("export").onclick=()=>{
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([JSON.stringify({title:d.title,sections:d.sections},null,2)],{type:"application/json"}));
+      link.download="draft.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+    };
+    if($("publish"))$("publish").onclick=()=>task(async()=>{await api("publish/"+d.token,{});reset();await knowledge()});
+  });
+  $("file").onchange=e=>upload(e.target.files[0]);
+  const drop=document.querySelector(".drop");
+  drop.ondragover=e=>e.preventDefault();
+  drop.ondrop=e=>{e.preventDefault();upload(e.dataTransfer.files[0])};
+  $("search").onsubmit=e=>{e.preventDefault();task(async()=>{$("results").innerHTML=hits(await api("search",{text:e.target.elements[0].value,session}))})};
+}
+async function memory(note=""){
+  if(!meal()){$("panel").innerHTML="<article>售后助手不读取或记录饮食偏好。</article>";return}
+  const d=await api("preferences");
+  $("panel").innerHTML='<article><h2>饮食偏好</h2><p>当前演示用户 · 跨会话保留。仅按菜名筛选和排序，无法确认具体配料。</p>'+
+    Object.entries(d.choices).map(([key,label])=>'<label class="box"><input type="checkbox" value="'+html(key)+'" '+(d.values.includes(key)?"checked":"")+'>'+html(label)+'</label>').join("")+
+    '<p>也可以说「记住我不吃香菜，平时喜欢清淡一点」。新会话中试试「今天有什么好吃的？」</p><button id="save" class="primary">保存偏好</button> <button id="clear">全部清空</button><p role="status">'+html(note)+'</p></article>';
+  const write=values=>task(async()=>{await api("preferences",values);await memory(values.length?"已保存":"已清空")});
+  $("save").onclick=()=>write([...document.querySelectorAll("#panel input:checked")].map(x=>x.value));
+  $("clear").onclick=()=>write([]);
+}
+async function evaluation(){
+  const reports=await api("reports");
+  const latest=await fetch("/api/local-answers",{headers:{"X-Studio":"local"}}).then(r=>r.ok?r.json():null);
+  $("panel").innerHTML='<article><div class="line"><h2>自动化回归</h2><button class="primary" id="run">运行评测</button></div><p>独立临时库 · 内置样本 · Mock 规划 · 不使用上传文档、个人偏好和生成模型</p><select aria-label="历史报告" id="versions" '+(reports.length?"":"hidden")+'>'+reports.map(d=>'<option>'+html(d.at.slice(0,19).replace("T"," "))+' · '+d.passed+'/'+d.total+' · '+html(d.backend)+'</option>').join("")+'</select></article><div id="report"></div>';
+  if(latest){
+    const s=latest.summary;
+    const model=latest.rows.find(r=>r.model)?.model;
+    const panel=document.createElement("article");
+    panel.id="comparison";
+    panel.innerHTML='<h2>本地模型对照 · 两套助手</h2><p>'+html(model)+' · '+html(latest.at.slice(0,19).replace("T"," "))+' · 仅内置样本</p>'+
+      '<div class="stats">'+stats([["引用与分流",s.passed+" / "+s.total],["实际调用",s.generated+" 次"],["单轮中位耗时",s.medianTurnMs+" ms"],["改写通过",s.changed+" 条"],["保留原文",s.unchanged+" 条"],["拦截并回退",s.rejected+" 条"]])+'</div>'+
+      '<details><summary>逐题对照原文与最终回答</summary>'+
+      latest.rows.map(r=>'<details><summary>'+html(r.question)+'</summary><p>'+html(r.mode?r.status:"无需调用模型")+' · '+html(r.totalMs)+' ms</p><b>原回复</b><p>'+html(r.before)+'</p><b>最终回复</b><p>'+html(r.after)+'</p></details>').join("")+
+      '</details><small>常规回归不会调用模型。需要更新对照时，运行 eval/local_answers.py。</small>';
+    $("panel").prepend(panel);
+  }
+  function render(d){
+    if(!d){$("report").innerHTML='<article>还没有报告，点击「运行评测」开始。</article>';return}
+    const ratio=(filter,err)=>{const rows=d.rows.filter(filter);return rows.filter(r=>!r.failed.includes(err)).length+" / "+rows.length};
+    $("report").innerHTML='<article><div class="stats">'+stats([["总通过",d.passed+" / "+d.total],["工具顺序",ratio(r=>!r.retrieval,"工具顺序")],["有依据引用",ratio(r=>r.citation,"引用")],["回复类型",ratio(r=>!r.retrieval,"回复类型")],["耗时中位数",d.median+" ms"],["检索模式",d.backend]])+'</div></article><article><h2>逐题结果</h2>'+
+    d.rows.map(r=>'<details><summary>'+html(r.failed.length?"未通过 · "+r.failed.join("、"):"通过")+'　'+html(r.text)+'</summary><p>'+html(r.retrieval?"检索":"对话")+' · 预期 '+html(r.expected)+' · 实际 '+html(r.actual)+' · '+r.ms+' ms</p>'+html(r.answer)+'</details>').join("")+'</article>';
+  }
+  $("versions").onchange=e=>render(reports[e.target.selectedIndex]);
+  render(reports[0]);
+  $("run").onclick=()=>task(async()=>{$("run").textContent="评测中…";try{await api("evaluate",{})}finally{await evaluation()}});
+}

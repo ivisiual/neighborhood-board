@@ -75,8 +75,8 @@ def service_app():
 
 def main():
     parser = argparse.ArgumentParser(description="邻里集智能客服")
-    parser.add_argument("command", nargs="?", choices=["demo", "serve", "export-knowledge"], default="demo")
-    parser.add_argument("--port", type=int, default=8010)
+    parser.add_argument("command", nargs="?", choices=["demo", "serve", "studio", "export-knowledge"], default="demo")
+    parser.add_argument("--port", type=int)
     parser.add_argument("--profile", default=os.environ.get("AGENT_PROFILE") or "meal_ordering")
     parser.add_argument("--document", help="导出指定文档的 Java 知识草稿 JSON；省略时列出可选文档")
     args = parser.parse_args()
@@ -95,9 +95,14 @@ def main():
             parser.error(f"找不到知识文档 {args.document}")
         print(json.dumps({"title": doc["title"], "sections": doc["sections"]}, ensure_ascii=False, indent=2))
         return
+    if args.command == "studio":
+        import uvicorn
+        from studio import create_studio
+        uvicorn.run(create_studio(), host="127.0.0.1", port=args.port or 8020, access_log=False)
+        return
     if args.command == "serve":
         import uvicorn
-        uvicorn.run("agent_cli:service_app", factory=True, host="127.0.0.1", port=args.port)
+        uvicorn.run("agent_cli:service_app", factory=True, host="127.0.0.1", port=args.port or 8010)
     else:
         with TemporaryDirectory(prefix="neighborhood-agent-") as directory:
             asyncio.run(demo(directory))

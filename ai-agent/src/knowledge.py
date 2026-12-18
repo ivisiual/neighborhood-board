@@ -1,5 +1,6 @@
 """Tenant-scoped retrieval of published resident rules. No resident records are indexed."""
 
+from array import array
 import hashlib
 import json
 import math
@@ -232,10 +233,64 @@ def valid_shape(item):
             and len(item["quote"]) <= 180)
 
 
+MIN_QUERY_COVERAGE = 0.30
+
+
+def rerank(rows, query, lexicon, threshold=0.50):
+    """Fuse term and dense candidates, then reward evidence in the actual section.
+
+    Keep the legacy lexical ordering when no encoder is installed. A high vector
+    score alone is never permission to answer an unrelated policy question.
+    """
+    terms = tokens(query, lexicon)
+    if not terms or not rows:
+        return []
+    corpus = [tokens(" ".join(row[2:5]), lexicon) for row in rows]
+    weights = {term: 1 + math.log((len(rows)+1)/(1+sum(term in doc for doc in corpus)))
+               for term in sorted(terms)}
+    total = sum(weights.values())
+    topics = lexicon.topic_features(query)
+    concepts = lexicon.concept_features(query)
+    matches = []
+    for row, doc in zip(rows, corpus):
+        *source, similarity = row
+        passage = " ".join(source[2:])
+        if not lexicon.facet_supported(query, passage):
+            continue
+        shared = terms & doc
+        lexical = sum(weights[t] for t in sorted(shared)) / total
+        coverage = len(shared) / len(terms)
+        complete = len(concepts) >= 2 and lexicon.concept_coverage(concepts, passage) == 1
+        score = 0.55 + 0.45 * lexical if complete else lexical
+        heading = 0
+        if topics:
+            heading = lexicon.topic_match(topics, source[3], source[4])
+            if heading is None:
+                continue
+            score = 0.59 + 0.23 * heading + 0.18 * score
+        if similarity is not None:
+            dense = similarity >= threshold and (topics or complete or coverage >= MIN_QUERY_COVERAGE)
+            # Exact lexical evidence can rescue a low-similarity result, but not
+            # a whole-document title whose unrelated sections lack the terms.
+            local = tokens(source[3] + " " + source[4], lexicon)
+            if not dense and not (lexical >= 0.8 and len(local & terms)/len(terms) >= 0.8):
+                continue
+            section = len(tokens(source[3], lexicon) & terms) / len(terms)
+            score = (0.55 * max(0, similarity) + 0.23 * score + 0.12 * heading
+                     + 0.06 * section + 0.04 * len(local & terms) / len(terms))
+        elif score < LEXICAL_THRESHOLD:
+            continue
+        matches.append({"citation": citation(*source, query, lexicon), "score": round(score, 4),
+                        "lexical": round(lexical, 4), "vector": None if similarity is None else round(similarity, 4)})
+    matches.sort(key=lambda hit: -hit["score"])
+    return matches[:MAX_RESULTS]
+
+
 class KnowledgeStore:
     """Local SQL retrieval for development and small published collections."""
 
-    def __init__(self, db_path, lexicon=None):
+    def __init__(self, db_path, lexicon=None, *, embedder=None):
+        self.embedder = embedder
         self.lexicon = lexicon
         self._lock = threading.RLock()
         self._db = sqlite3.connect(str(db_path), check_same_thread=False, timeout=10)
@@ -250,7 +305,40 @@ class KnowledgeStore:
                 section TEXT NOT NULL, body TEXT NOT NULL,
                 PRIMARY KEY (community, doc_id, seq),
                 FOREIGN KEY (community, doc_id) REFERENCES agent_rule(community, doc_id));
+            CREATE TABLE IF NOT EXISTS agent_vector (
+                community TEXT NOT NULL, doc_id TEXT NOT NULL, seq INTEGER NOT NULL,
+                encoder TEXT NOT NULL, embedding BLOB NOT NULL, PRIMARY KEY (community,doc_id,seq),
+                FOREIGN KEY (community,doc_id,seq) REFERENCES agent_passage ON DELETE CASCADE);
         """)
+
+    def version(self, community, doc_id):
+        with self._lock:
+            row = self._db.execute("SELECT version,published FROM agent_rule WHERE community=? AND doc_id=?",
+                                   (community, doc_id)).fetchone()
+            return row or (0, False)
+
+    def _embed(self, community, rows):
+        if not rows or self.embedder is None:
+            return
+        values = self.embedder.documents([f"{title} {section} {body}" for _, _, title, section, body in rows])
+        packed = []
+        for (doc, seq, *_), vector in zip(rows, values, strict=True):
+            if not vector or not all(map(math.isfinite, vector)):
+                raise ValueError("无效的文本向量")
+            packed.append((community, doc, seq, self.embedder.identifier, array("f", vector).tobytes()))
+        self._db.executemany("INSERT OR REPLACE INTO agent_vector VALUES (?,?,?,?,?)", packed)
+
+    def backfill(self, community):
+        if self.embedder:
+            with self._lock, self._db:
+                self._db.execute("BEGIN IMMEDIATE")
+                rows = self._db.execute("""
+                    SELECT p.doc_id,p.seq,r.title,p.section,p.body FROM agent_passage p
+                    JOIN agent_rule r USING(community,doc_id)
+                    LEFT JOIN agent_vector v USING(community,doc_id,seq)
+                    WHERE p.community=? AND r.published=1 AND (v.encoder IS NULL OR v.encoder<>?)""",
+                    (community, self.embedder.identifier)).fetchall()
+                self._embed(community, rows)
 
     def close(self):
         with self._lock:
@@ -274,6 +362,7 @@ class KnowledgeStore:
             self._db.execute("DELETE FROM agent_passage WHERE community=? AND doc_id=?", (community, doc_id))
             self._db.executemany("INSERT INTO agent_passage VALUES (?,?,?,?,?)",
                                  [(community, doc_id, index, s, b) for index, (s, b) in enumerate(chunks)])
+            self._embed(community, [(doc_id, i, title, s, b) for i, (s, b) in enumerate(chunks)])
             return index_receipt(version, True)
 
     def withdraw(self, community, doc_id, version):
@@ -302,47 +391,30 @@ class KnowledgeStore:
         return [citation(*row) for row in rows]
 
     def search(self, community, query):
+        return [hit["citation"] for hit in self.ranked(community, query)]
+
+    def ranked(self, community, query):
         if not public_rule_query(query):
             return []
         lexicon = self.lexicon or default_lexicon()
-        topics = lexicon.topic_features(query)
-        terms = tokens(query, lexicon)
-        if not terms:
-            return []
         with self._lock:
             rows = self._db.execute("""
-                SELECT r.doc_id,r.version,r.title,p.section,p.body FROM agent_rule r
+                SELECT r.doc_id,r.version,r.title,p.section,p.body,v.embedding FROM agent_rule r
                 JOIN agent_passage p USING(community,doc_id)
+                LEFT JOIN agent_vector v ON v.community=p.community AND v.doc_id=p.doc_id
+                    AND v.seq=p.seq AND v.encoder=?
                 WHERE r.community=? AND r.published=1 ORDER BY r.doc_id,p.seq""",
-                (community,)).fetchall()
-        if not rows:
-            return []
-        corpus = [tokens(title + " " + section + " " + body, lexicon) for _, _, title, section, body in rows]
-        weights = {term: 1 + math.log((len(rows) + 1) / (1 + sum(term in doc for doc in corpus)))
-                   for term in terms}
-        total = sum(weights.values())
-        matches = []
-        concepts = concept_features(query, lexicon)
-        for row, doc in zip(rows, corpus):
-            shared = terms & doc
-            score = sum(weights[t] for t in sorted(shared)) / total
-            passage = " ".join(row[2:])
-            if not facet_supported(query, passage, lexicon):
-                continue
-            semantic = concept_coverage(concepts, passage, lexicon)
-            # Two independent concepts can ground a paraphrase even when most
-            # conversational filler is absent from the published wording.
-            if len(concepts) >= 2 and semantic == 1:
-                score = 0.55 + 0.45 * score
-            if topics:
-                heading = lexicon.topic_match(topics, row[3], row[4])
-                if heading is None:
-                    continue
-                score = 0.59 + 0.23 * heading + 0.18 * score
-            if score >= LEXICAL_THRESHOLD:
-                matches.append((score, row))
-        matches.sort(key=lambda item: -item[0])
-        return [citation(*row, query, lexicon) for _, row in matches[:MAX_RESULTS]]
+                (getattr(self.embedder, "identifier", None), community)).fetchall()
+        vector = (self.embedder.query(lexicon.normalize(query))
+                  if self.embedder and any(row[5] for row in rows) else None)
+        candidates = []
+        for *row, blob in rows:
+            similarity = None
+            if blob and vector is not None:
+                # Both document and query vectors are unit-normalized by BGE.
+                similarity = math.fsum(a*b for a, b in zip(vector, array("f", blob), strict=True))
+            candidates.append((*row, similarity))
+        return rerank(candidates, query, lexicon)
 
     def valid(self, community, citations):
         if not citations or len(citations) > MAX_RESULTS or not all(map(valid_shape, citations)):

@@ -21,6 +21,7 @@ from delegation import DelegationVerifier
 from knowledge import MAX_VERSION, KnowledgeConflict, KnowledgeStore
 from planner import planner_from_env
 from agent_profile import load_profile
+from preferences import Preferences
 from turn_store import TurnConflict, TurnStore, digest
 
 UuidText = Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"), Field(json_schema_extra={"format": "uuid"})]
@@ -296,6 +297,11 @@ def create_app(*, flow_for_turn=None, profile=None):
                              namespace=profile.namespace)
         ctx = TurnContext(kb, body.communityId, tools, lambda args: turns.reserve_draft(ticket, args), profile)
         try:
+            if os.environ.get("AGENT_LOCAL_PHRASING") == "1":
+                from grounded_answer import generator
+                ctx.generate = generator(profile, {})
+            ctx.preferences = (Preferences(turns, profile, body.communityId, body.memberId, ticket.replay)
+                               if "search_offers" in profile.skills else None)
             memory = ticket.memory
             if ticket.draft_args:
                 card = ctx.create_draft(**ticket.draft_args)
@@ -318,7 +324,7 @@ def create_app(*, flow_for_turn=None, profile=None):
                 memory = {key: value for key, value in memory.items() if key not in REFERENCE_KEYS}
             if answer["kind"] == "fallback":
                 answer["actions"] = list(profile.fallback_actions)
-            turns.finish(ticket, memory, ctx.draft_args)
+            turns.finish(ticket, memory, ctx.draft_args, preferences=ctx.preferences)
             return {"conversationId": body.conversationId, "messageId": body.messageId, **answer}
         except BaseException:
             turns.release(ticket)

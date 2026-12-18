@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>邻里集 · Agent 工作台</title><link rel="stylesheet" href="/assets/studio.css">
+<script src="/assets/studio.js" defer></script></head>
+<body>
+<aside><div class="logo"><svg viewBox="0 0 36 36" width="36" height="36"><rect width="36" height="36" rx="11" fill="#5546db"/><path d="M8 16 18 9l10 7v10H8Z" fill="white"/><path d="M14 18v3m8-3v3" stroke="#5546db" stroke-width="2.5" stroke-linecap="round"/></svg>邻里集</div>
+<small>AGENT 工作台</small><nav></nav><div class="foot"><b><i></i>本机沙盒</b><p>仅使用演示数据<br>与住户环境隔离</p></div></aside>
+<main><header><h1>对话调试</h1><div class="right"><select id="profile" aria-label="切换助手"><option value="meal_ordering">邻里小帮手</option><option value="after_sales">售后政策助手</option></select><button id="reset">＋ 新会话</button></div></header>
+<div id="notice" role="alert" hidden></div>
+<section id="chat">
+<article class="dialog"><div class="bar"><h2>会话预览</h2><span class="badge">演示环境</span><label class="right"><input id="generate" type="checkbox" disabled><span id="model">检测本地模型…</span></label></div>
+<div id="history" aria-live="polite"></div>
+<div class="composer"><div id="examples"></div><form id="ask"><textarea aria-label="输入问题" required maxlength="500" placeholder="输入问题，Enter 发送"></textarea><button class="primary" aria-label="发送"><svg viewBox="0 0 24 24" width="20"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form></div>
+</article>
+<article class="inspector"><div class="bar"><h2>执行详情</h2><span class="right" id="turn"></span></div>
+<div id="metrics"></div><div id="tabs"><button>执行链路</button><button>检索片段</button><button>上下文</button></div><div id="trace"></div></article>
+</section>
+<section id="panel" hidden></section>
+</main></body></html>

@@ -60,6 +60,8 @@ class TurnStore:
                 before_state TEXT NOT NULL, draft_args TEXT, draft_id TEXT, revision BIGINT NOT NULL,
                 done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(scope,message))""")
             run("CREATE INDEX IF NOT EXISTS turn_drafts ON turns(scope,draft_id)")
+            run("""CREATE TABLE IF NOT EXISTS food_preferences (
+                owner TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY(owner,name))""")
             run("""CREATE TABLE IF NOT EXISTS member_limits (
                 member TEXT PRIMARY KEY, minute BIGINT NOT NULL, used INTEGER NOT NULL)""")
 
@@ -130,13 +132,15 @@ class TurnStore:
             if changed.rowcount != 1:
                 raise TurnConflict(409, "TURN_IN_PROGRESS")
 
-    def finish(self, ticket, memory, draft_args=None):
+    def finish(self, ticket, memory, draft_args=None, *, preferences=None):
         with self.transaction() as run:
             lock = " FOR UPDATE" if self.pg else ""
             lease = run("SELECT lease FROM conversations WHERE scope=?" + lock, (ticket.scope,)).fetchone()
             if not lease or lease[0] != ticket.lease:
                 raise TurnConflict(409, "TURN_IN_PROGRESS")
             if not ticket.replay:
+                if preferences is not None:
+                    preferences.save(run)
                 run("""UPDATE turns SET done=1,draft_args=?,draft_id=? WHERE scope=? AND message=?""",
                     (json.dumps(draft_args) if draft_args else None,
                      memory.get("draftId") if draft_args else None, ticket.scope, ticket.message))

@@ -2,16 +2,15 @@
 
 import math
 
-from knowledge import (MAX_RESULTS, KnowledgeConflict, citation, concept_coverage, concept_features,
-                       default_lexicon, existing_publish, facet_supported, index_receipt, prepare_document, public_rule_query,
-                       tokens, valid_shape, validate_version)
+from knowledge import (MAX_RESULTS, MIN_QUERY_COVERAGE, KnowledgeConflict, citation, default_lexicon,
+                       existing_publish, index_receipt, prepare_document, public_rule_query,
+                       rerank, tokens, valid_shape, validate_version)
 
 
 BGE_MODEL = "BAAI/bge-small-zh-v1.5"
 BGE_REVISION = "7999e1d3359715c523056ef9478215996d62a620"
 BGE_DIM = 512
 BGE_THRESHOLD = 0.50
-MIN_QUERY_COVERAGE = 0.30
 
 
 class BGEEncoder:
@@ -152,40 +151,30 @@ class PostgresKnowledgeStore:
         if not public_rule_query(query):
             return []
         lexicon = self.lexicon or default_lexicon()
-        topics = lexicon.topic_features(query)
-        vector = vector_literal(self.embedder.query(lexicon.normalize(query)))
-        with self.connect() as conn:
-            rows = conn.execute("""
-                SELECT r.doc_id,r.version,r.title,p.section,p.body,p.embedding <=> %s::vector AS distance
-                FROM agent_knowledge.rule r JOIN agent_knowledge.passage p USING (community,doc_id)
-                WHERE r.community=%s AND r.published AND r.encoder=%s
-                ORDER BY distance,r.doc_id,p.seq LIMIT %s""", (vector, community, self.encoder_id, MAX_RESULTS * 6 if topics else MAX_RESULTS)).fetchall()
-        # Semantically similar, off-topic questions (e.g. cancelling a parking
-        # reservation) are common. Require matching terminology in the passage.
-        terms = tokens(query, lexicon)
+        terms = sorted(tokens(query, lexicon))
         if not terms:
             return []
-        hits = []
-        concepts = concept_features(query, lexicon)
-        for doc_id, version, title, section, body, distance in rows:
-            passage = f"{title} {section} {body}"
-            if not facet_supported(query, passage, lexicon):
-                continue
-            coverage = len(terms & tokens(passage, lexicon)) / len(terms)
-            corroborated = len(concepts) >= 2 and concept_coverage(concepts, passage, lexicon) == 1
-            if distance is None or 1 - distance < self.threshold:
-                continue
-            score = 1 - distance
-            if topics:
-                heading = lexicon.topic_match(topics, section, body)
-                if heading is None:
-                    continue
-                score += 0.25 * heading + 0.12 * coverage
-            elif coverage < MIN_QUERY_COVERAGE and not corroborated:
-                continue
-            hits.append((score, citation(doc_id, version, title, section, body, query, lexicon)))
-        hits.sort(key=lambda pair: -pair[0])
-        return [hit for _, hit in hits[:MAX_RESULTS]]
+        vector = vector_literal(self.embedder.query(lexicon.normalize(query)))
+        # Keep independent candidate lists, even if the nearest neighbours are
+        # all from a single long document. Both read the same published snapshot.
+        with self.connect() as conn:
+            rows = conn.execute("""
+                WITH scoped AS (
+                    SELECT r.doc_id,r.version,r.title,p.section,p.body,p.seq,
+                           p.embedding <=> %s::vector AS distance
+                    FROM agent_knowledge.rule r JOIN agent_knowledge.passage p USING (community,doc_id)
+                    WHERE r.community=%s AND r.published AND r.encoder=%s
+                ), pool AS (
+                    (SELECT * FROM scoped ORDER BY distance,doc_id,seq LIMIT %s)
+                    UNION
+                    (SELECT * FROM scoped ORDER BY
+                       (SELECT count(*) FROM unnest(%s::text[]) AS t(term)
+                        WHERE strpos(section || ' ' || body, t.term)>0) DESC, distance,doc_id,seq LIMIT %s)
+                )
+                SELECT doc_id,version,title,section,body,1-distance FROM pool
+                WHERE distance IS NOT NULL ORDER BY distance,doc_id,seq""",
+                (vector, community, self.encoder_id, MAX_RESULTS*6, terms[:48], MAX_RESULTS*6)).fetchall()
+        return [hit["citation"] for hit in rerank(rows, query, lexicon, self.threshold)]
 
     def valid(self, community, citations):
         if not citations or len(citations) > MAX_RESULTS or not all(map(valid_shape, citations)):

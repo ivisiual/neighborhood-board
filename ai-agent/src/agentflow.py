@@ -86,13 +86,19 @@ def build_flow(planner=None, profile=None):
                 return model_fallback(memory)
             if 0 <= index < len(hits):
                 chosen = {k: hits[index][k] for k in ("docId", "version", "section", "title", "quote")}
+                generate = getattr(state["context"], "generate", None)
+                response = generate(state["text"], chosen["quote"]) if generate else chosen["quote"]
                 current = state["context"].search_rules(state["text"])
                 if any(all(hit.get(k) == v for k, v in chosen.items()) for hit in current):
-                    return outcome("sources", chosen["quote"], memory, citations=[chosen], event="faq_answered")
+                    return outcome("sources", response, memory, citations=[chosen], event="faq_answered")
         topics = profile.lexicon.topic_features(state["text"])
         for topic, message in profile.missing_evidence.items():
             if topic in topics:
                 return no_rule(memory, message)
+        if not hits:
+            for hint in profile.unanswered_hints:
+                if any(term in state["text"] for term in hint["terms"]):
+                    return no_rule(memory, hint["reply"])
         return no_rule(memory)
 
     def decide(text, memory):
@@ -150,6 +156,11 @@ def build_flow(planner=None, profile=None):
         memory = state["memory"]
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline"), "memory": memory}
+        preferences = getattr(state["context"], "preferences", None)
+        if preferences is not None and "search_offers" in profile.skills:
+            message = preferences.command(text)
+            if message:
+                return outcome("text", message, memory)
         if "casual_chat" in profile.skills:
             topic = match_topic(text, profile, prior.get("chatBrand"), memory)
             if isinstance(topic, Chat):

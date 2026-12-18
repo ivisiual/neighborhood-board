@@ -8,6 +8,15 @@ knowledge:
 lexicon: builtin:meal
 missing_evidence:
   late_charge: "本小区已发布的资料中没有找到迟到取餐的收费标准，无法确认会不会扣费或具体金额。可以联系本小区管理员核实。"
+unanswered_hints:
+  - terms: [垫付, 垫资, 平台担保, 补差价]
+    reply: "我没查到垫付或担保的规定。参加前可以先问发起人，人数不够怎么办、差价由谁承担。"
+  - terms: [罚款, 罚金, 罚钱, 罚多少, 处罚金额, 违约金]
+    reply: "已发布的规则里没查到对应的处罚标准。你可以把具体情况告诉管理员，先确认是否涉及罚款，再核对金额和依据。"
+  - terms: [冷藏柜, 取餐柜, 保温柜, 寄存, 代存, 保管费]
+    reply: "我没查到取餐点的寄存安排。建议先在原帖问供餐人能不能代放、最晚几点取，再决定是否改约。"
+  - terms: [代领, 代取, 替我取餐, 替我拿餐]
+    reply: "我没查到代取的要求。可以先在原帖问供餐人能否代取、交接时要核对什么。"
 signals: builtin
 storage: legacy
 skills: [answer_policy, search_offers, get_my_orders, create_draft, search_posts, casual_chat]
