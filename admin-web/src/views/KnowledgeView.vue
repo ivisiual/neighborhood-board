@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { HttpError, read, useCursorList, write } from '../operations/client'
 import KnowledgeImport from '../components/KnowledgeImport.vue'
+import KnowledgeTrial from '../components/KnowledgeTrial.vue'
 import { can } from '../session/session'
 
 type Section = { section: string, text: string }
@@ -21,6 +22,8 @@ interface Knowledge {
 type Mode = 'create' | 'edit' | 'preview' | 'publish' | 'retry' | 'sync' | 'withdraw'
 
 const base = '/api/v1/admin/knowledge'
+const localStudio = import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  ? 'http://127.0.0.1:8020/' : ''
 const states: Record<Status, string> = { draft: '草稿', published: '已发布', withdrawn: '已撤回' }
 const indexes: Record<IndexStatus, string> = {
   draft: '待发布', queued: '排队中', indexing: '索引中', ready: '已就绪', failed: '索引失败',
@@ -55,6 +58,12 @@ let attempt: { path: string, body: object, key: string, method: 'POST' | 'PATCH'
 let selectedId = ''
 
 const hasDraft = computed(() => Boolean(title.value.trim() || sections.value.some(s => s.section.trim() || s.text.trim())))
+const draft = computed(() => {
+  const name = title.value.trim()
+  const entries = sections.value.map(item => ({ section: item.section.trim(), text: item.text.trim() }))
+  if (!name || !entries.length || entries.some(item => !item.section || !item.text)) return null
+  return { title: name, sections: entries }
+})
 type ImportPreview = { title: string, sections: Section[], chunks: Section[], duplicateTitle: string | null, vectorEnabled: boolean }
 async function loadPreview(file: File) {
   const form = new FormData()
@@ -147,12 +156,11 @@ async function save() {
     let path = current ? base + '/' + encodeURIComponent(current.docId) : base
     let body: object = current ? { version: current.version } : {}
     if (editor.value) {
-      const trimmed = sections.value.map(item => ({ section: item.section.trim(), text: item.text.trim() }))
-      if (!title.value.trim() || !trimmed.length || trimmed.some(item => !item.section || !item.text)) {
+      if (!draft.value) {
         problem.value = '请填写规则标题和每一节的标题、正文。'
         return
       }
-      body = { ...body, title: title.value.trim(), sections: trimmed }
+      body = { ...body, ...draft.value }
     } else path += '/' + (action === 'sync' ? 'retry' : action)
     attempt = { path, body, method: action === 'edit' ? 'PATCH' : 'POST', key: crypto.randomUUID() }
   }
@@ -202,7 +210,13 @@ onBeforeUnmount(() => { generation++ })
 <template>
   <section class="ops-page">
     <header class="page-toolbar"><h1>社区规则与客服知识</h1>
-      <button v-if="can('knowledge.write')" type="button" class="op-primary" @click="open('create')">新增规则</button>
+      <div v-if="can('knowledge.write')" class="op-actions">
+        <span v-if="localStudio" class="studio-link">
+          <a :href="localStudio" target="_blank" rel="noopener noreferrer">Agent 调试台 ↗</a>
+          <small>独立演示库</small>
+        </span>
+        <button type="button" class="op-primary" @click="open('create')">新增规则</button>
+      </div>
     </header>
     <p class="rules-help">客服仅引用本小区已发布且当前对住户可见的规则。住户可点击回答中的引用，查看对应版本的原文。</p>
     <section class="op-panel config-list">
@@ -252,6 +266,8 @@ onBeforeUnmount(() => { generation++ })
           <KnowledgeImport v-if="mode === 'create' && sections.length && can('knowledge.write')" :key="generation"
             :load-preview="loadPreview" :has-draft="hasDraft" @apply="applyDocument" />
           <label>规则标题<input v-model="title" name="title" required maxlength="160" placeholder="例如，公共取餐点使用规则"></label>
+          <KnowledgeTrial v-if="sections.length && can('knowledge.write')" :key="generation"
+            :endpoint="base + '/test'" :draft="draft" />
           <section v-for="(item, i) in sections" :key="i" class="section-editor">
             <div class="section-head"><h3>第 {{ i + 1 }} 节</h3><button v-if="sections.length > 1" type="button" class="op-btn" @click="sections.splice(i, 1)">移除本节</button></div>
             <label>章节标题<input v-model="item.section" name="section" required maxlength="160" placeholder="例如，取餐时间"></label>
@@ -277,6 +293,8 @@ onBeforeUnmount(() => { generation++ })
 
 <style scoped>
 .page-toolbar { flex-wrap: wrap }
+.studio-link { display: grid; font-size: 14px; color: var(--muted); margin-right: 6px }
+.studio-link a { color: var(--deep); font-weight: 600 }
 .rules-help { color: var(--muted); margin: -6px 0 18px; font-size: 14px }
 @media (min-width: 961px) { .knowledge-table { min-width: 650px } }
 .knowledge-table td .op-actions { flex-wrap: wrap }

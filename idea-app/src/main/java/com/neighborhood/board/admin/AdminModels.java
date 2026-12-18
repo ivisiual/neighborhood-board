@@ -132,12 +132,23 @@ public final class AdminModels {
                                    String duplicateTitle, boolean vectorEnabled) {
     }
 
+    public record DraftQuery(@NotBlank @Size(max = 160) String title,
+                             @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid KnowledgeSection> sections,
+                             @NotBlank @Size(max = 300) String query) {
+    }
+
+    public record DraftHit(String section, String quote, double score, double lexical, Double vector) {
+    }
+
+    public record DraftRetrieval(boolean vectorEnabled, List<DraftHit> hits) {
+    }
+
     public record KnowledgeWrite(@NotBlank @Size(max = 160) String title,
-                                 @NotNull @Size(min = 1, max = 100) List<@Valid KnowledgeSection> sections) {
+                                 @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid KnowledgeSection> sections) {
     }
 
     public record KnowledgeEdit(@NotBlank @Size(max = 160) String title,
-                                @NotNull @Size(min = 1, max = 100) List<@Valid KnowledgeSection> sections,
+                                @NotNull @Size(min = 1, max = 100) List<@NotNull @Valid KnowledgeSection> sections,
                                 @NotNull @Min(1) Long version) {
     }
 

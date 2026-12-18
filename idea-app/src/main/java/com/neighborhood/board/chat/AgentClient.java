@@ -1,6 +1,10 @@
 package com.neighborhood.board.chat;
 
+import com.neighborhood.board.admin.AdminModels.DraftHit;
+import com.neighborhood.board.admin.AdminModels.DraftQuery;
+import com.neighborhood.board.admin.AdminModels.DraftRetrieval;
 import com.neighborhood.board.admin.AdminModels.KnowledgeSection;
+import com.neighborhood.board.admin.AdminModels.ParsedDocument;
 import com.neighborhood.board.security.ApiException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,12 +17,12 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import com.neighborhood.board.admin.AdminModels.ParsedDocument;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -109,6 +113,47 @@ public class AgentClient {
             throw ApiException.status(502, "INVALID_PREVIEW", "文档解析结果不完整。");
         }
         return parsed;
+    }
+
+    public DraftRetrieval testDraft(DraftQuery draft) {
+        HttpResult result = call("POST", "/internal/v1/knowledge/test", settings.indexToken(), null,
+                null, json.writeValueAsString(draft));
+        if (result.status() == 422 || result.status() == 413) {
+            throw ApiException.status(422, "INVALID_DOCUMENT", "请核对草稿内容、长度和试问问题。");
+        }
+        if (result.status() != 200) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "草稿检索暂不可用，请稍后重试。");
+        }
+        JsonNode response = result.body();
+        if (response == null || !response.path("vectorEnabled").isBoolean()
+                || !response.path("hits").isArray() || response.path("hits").size() > 4) {
+            throw invalidRetrieval();
+        }
+        boolean vectors = response.path("vectorEnabled").asBoolean();
+        var hits = new ArrayList<DraftHit>();
+        for (JsonNode hit : response.path("hits")) {
+            String section = hit.path("section").asText("");
+            String quote = hit.path("quote").asText("");
+            // Match the whitespace folding in the indexer. Only echo excerpts from this request.
+            if (section.isBlank() || quote.isBlank() || quote.codePointCount(0, quote.length()) > 180
+                    || draft.sections().stream().noneMatch(s -> s.section().strip().equals(section)
+                    && s.text().replaceAll("(?U)[\\s\\x1c-\\x1f]+", " ").contains(quote))
+                    || !numeric(hit.path("score")) || !numeric(hit.path("lexical"))
+                    || (vectors ? !numeric(hit.path("vector")) : hit.hasNonNull("vector"))) {
+                throw invalidRetrieval();
+            }
+            hits.add(new DraftHit(section, quote, hit.path("score").asDouble(), hit.path("lexical").asDouble(),
+                    vectors ? hit.path("vector").asDouble() : null));
+        }
+        return new DraftRetrieval(vectors, hits);
+    }
+
+    private static boolean numeric(JsonNode node) {
+        return node.isNumber() && Double.isFinite(node.asDouble());
+    }
+
+    private static ApiException invalidRetrieval() {
+        return ApiException.status(502, "INVALID_RETRIEVAL", "试问结果与当前草稿不符，请重试。");
     }
 
     private record Upload(String name, byte[] data) {

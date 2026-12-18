@@ -1,5 +1,7 @@
 package com.neighborhood.board.admin;
 
+import com.neighborhood.board.admin.AdminModels.DraftQuery;
+import com.neighborhood.board.admin.AdminModels.DraftRetrieval;
 import com.neighborhood.board.admin.AdminModels.KnowledgeSection;
 import com.neighborhood.board.admin.AdminModels.ParsedDocument;
 import com.neighborhood.board.chat.AgentClient;
@@ -35,6 +37,13 @@ public class KnowledgeIndexer {
             throw ApiException.status(503, "SERVICE_UNAVAILABLE", "未配置知识库解析服务，仍可手动填写。");
         }
         return agent.preview(name, data);
+    }
+
+    public DraftRetrieval testDraft(DraftQuery body) {
+        if (!remoteConfigured()) {
+            throw ApiException.status(503, "SERVICE_UNAVAILABLE", "暂未配置知识检索服务，仍可保存草稿。");
+        }
+        return agent.testDraft(body);
     }
 
     public boolean remoteConfigured() {

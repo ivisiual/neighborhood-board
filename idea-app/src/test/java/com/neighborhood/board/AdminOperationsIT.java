@@ -429,6 +429,19 @@ class AdminOperationsIT {
 
     @Test
     @Order(7)
+    void draftRetrievalRequiresWriteAccessAndAnIndexer() throws Exception {
+        String path = "/api/v1/admin/knowledge/test";
+        String request = """
+                {"title":"取餐规则","sections":[{"section":"取餐地点","text":"北门取餐台"}],"query":"怎么取餐"}
+                """;
+        assertError(call("POST", path, request, viewerDesk, null, null),
+                403, "FORBIDDEN", "缺少所需权限");
+        assertError(call("POST", path, request, opsDesk, null, null),
+                503, "SERVICE_UNAVAILABLE", "暂未配置知识检索服务，仍可保存草稿。");
+    }
+
+    @Test
+    @Order(7)
     void flagsKnowledgePickupAndCommunityIsolation() throws Exception {
         Placed placed = place(OFFER, "lunch", 1);
         long bookingVersion = flagVersion("booking");

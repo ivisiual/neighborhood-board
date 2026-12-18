@@ -12,6 +12,8 @@ import com.neighborhood.board.admin.AdminModels.CsrfToken;
 import com.neighborhood.board.admin.AdminModels.DictCreate;
 import com.neighborhood.board.admin.AdminModels.DictEdit;
 import com.neighborhood.board.admin.AdminModels.DictionaryItem;
+import com.neighborhood.board.admin.AdminModels.DraftQuery;
+import com.neighborhood.board.admin.AdminModels.DraftRetrieval;
 import com.neighborhood.board.admin.AdminModels.EventCount;
 import com.neighborhood.board.admin.AdminModels.EventDay;
 import com.neighborhood.board.admin.AdminModels.EventMetrics;
@@ -635,6 +637,15 @@ public class AdminService {
         } catch (java.io.IOException ex) {
             throw ApiException.status(422, "INVALID_DOCUMENT", "无法读取文件，请重新选择。");
         }
+    }
+
+    public DraftRetrieval testKnowledgeDraft(AdminPrincipal principal, DraftQuery body) {
+        AdminAccess.require(principal, "knowledge.write");
+        int length = body.sections().stream().mapToInt(s -> s.text().codePointCount(0, s.text().length())).sum();
+        if (length > 100_000) {
+            throw ApiException.status(422, "INVALID_DOCUMENT", "试问草稿的正文合计不能超过 10 万字。");
+        }
+        return indexer.testDraft(body);
     }
 
     public Knowledge createKnowledge(AdminPrincipal principal, KnowledgeWrite body, String requestKey) {

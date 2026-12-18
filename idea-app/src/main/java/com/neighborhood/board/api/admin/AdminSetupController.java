@@ -10,6 +10,8 @@ import com.neighborhood.board.admin.AdminModels.FlagEdit;
 import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.admin.AdminModels.Knowledge;
 import com.neighborhood.board.admin.AdminModels.KnowledgePreview;
+import com.neighborhood.board.admin.AdminModels.DraftQuery;
+import com.neighborhood.board.admin.AdminModels.DraftRetrieval;
 import org.springframework.web.multipart.MultipartFile;
 import com.neighborhood.board.admin.AdminModels.KnowledgeEdit;
 import com.neighborhood.board.admin.AdminModels.KnowledgeWrite;
@@ -113,6 +115,13 @@ public class AdminSetupController {
     public KnowledgePreview previewKnowledge(@RequestParam("file") MultipartFile file,
                                              @AuthenticationPrincipal AdminPrincipal principal) {
         return admins.previewKnowledge(AdminHttp.actor(principal), file);
+    }
+
+    @Operation(operationId = "testKnowledgeDraft")
+    @PostMapping(value = "/api/v1/admin/knowledge/test", produces = MediaType.APPLICATION_JSON_VALUE)
+    public DraftRetrieval testKnowledgeDraft(@Valid @RequestBody DraftQuery body,
+                                              @AuthenticationPrincipal AdminPrincipal principal) {
+        return admins.testKnowledgeDraft(AdminHttp.actor(principal), body);
     }
 
     @Operation(operationId = "createKnowledge")

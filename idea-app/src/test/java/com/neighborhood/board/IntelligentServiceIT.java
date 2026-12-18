@@ -404,6 +404,38 @@ class IntelligentServiceIT {
 
     @Test
     @Order(6)
+    void draftRetrievalIsPrivateAndReadOnly() throws Exception {
+        String path = "/api/v1/admin/knowledge/test";
+        String request = """
+                {"title":"取餐规则","sections":[{"section":"取餐地点","text":"请在北门\\n公共交接点取餐，不要上门。"}],"query":"怎么取餐"}
+                """;
+        Desk desk = login("demo-super");
+        assertError(exchange(port, "POST", path, request, null, null, null, desk, null, null),
+                403, "CSRF_INVALID", "请重新获取 CSRF token");
+        for (String query : new String[]{" ", "问".repeat(301)}) {
+            assertError(call("POST", path, request.replace("怎么取餐", query), desk, null, null),
+                    422, "VALIDATION_ERROR", "字段、枚举、条件依赖或业务选择无效。");
+        }
+        int before = count("SELECT count(*) FROM board.knowledge_version");
+        HttpResult reply = call("POST", path, request, desk, null, null);
+        assertEquals(200, reply.status, reply.body);
+        assertFalse(reply.json.path("vectorEnabled").asBoolean(true));
+        JsonNode hits = reply.json.path("hits");
+        assertEquals(1, hits.size(), reply.body);
+        assertEquals("取餐地点", hits.get(0).path("section").asText());
+        assertEquals("请在北门 公共交接点取餐，不要上门。", hits.get(0).path("quote").asText());
+        assertTrue(hits.get(0).path("lexical").asDouble() > 0);
+        assertTrue(hits.get(0).path("score").asDouble() > 0);
+        assertFalse(hits.get(0).hasNonNull("vector"));
+        assertFalse(hits.get(0).has("docId"));
+        HttpResult empty = call("POST", path, request.replace("怎么取餐", "天文望远镜"), desk, null, null);
+        assertEquals(200, empty.status, empty.body);
+        assertEquals(0, empty.json.path("hits").size());
+        assertEquals(before, count("SELECT count(*) FROM board.knowledge_version"));
+    }
+
+    @Test
+    @Order(6)
     void publishedRuleCanBeCitedUntilWithdrawn() throws Exception {
         Desk desk = login("demo-super");
         HttpResult created = call("POST", "/api/v1/admin/knowledge",
