@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import re
+from time import perf_counter
 from typing import Literal
 
 import httpx
@@ -242,6 +243,7 @@ class FunctionPlanner:
         self.url, self.model, self.key = self.URLS[provider], model, key
         self.timeout, self.transport = timeout, transport
         self.profile = None
+        self.observe = None  # Only an explicitly traced, per-turn planner attaches a listener.
 
     def _signals(self, text):
         profile = self.profile
@@ -285,14 +287,32 @@ class FunctionPlanner:
                     response.raise_for_status()
                     return response
 
+        start = perf_counter()
+        usage = result = None
+        status = "invalid"
         try:
             response = asyncio.run(send())
-            calls = [item for item in response.json()["output"] if item.get("type") == "function_call"]
+            data = response.json()
+            usage = data.get("usage")
+            calls = [item for item in data["output"] if item.get("type") == "function_call"]
             if len(calls) != 1 or calls[0].get("name") != name:
                 raise ValueError("Unexpected tool")
-            return result_type.model_validate_json(calls[0]["arguments"])
+            result = result_type.model_validate_json(calls[0]["arguments"])
+            status = "ok"
+            return result
         except (TimeoutError, httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError) as error:
+            if isinstance(error, (TimeoutError, httpx.TimeoutException)):
+                status = "timeout"
+            elif isinstance(error, httpx.HTTPStatusError):
+                status = "http_" + str(error.response.status_code)
+            elif isinstance(error, httpx.HTTPError):
+                status = "http"
             raise ModelUnavailable("模型暂不可用。") from error
+        finally:
+            if self.observe is not None:
+                # Exclude headers, error messages and unvalidated output even on a failed call.
+                self.observe(name, system_prompt, payload, status, usage,
+                             result.model_dump() if result else None, round((perf_counter()-start)*1000, 2))
 
     def plan(self, text, memory):
         intents = enabled_intents(self.profile)

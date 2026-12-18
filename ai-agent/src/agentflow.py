@@ -91,7 +91,10 @@ def build_flow(planner=None, profile=None):
             if 0 <= index < len(hits):
                 chosen = {k: hits[index][k] for k in ("docId", "version", "section", "title", "quote")}
                 generate = getattr(state["context"], "generate", None)
-                response = generate(state["text"], chosen["quote"]) if generate else chosen["quote"]
+                # Evidence selection and the optional on-device rewrite share a
+                # deadline. A slow planner must not cost a second full timeout.
+                response = (generate(state["text"], chosen["quote"], budget=state["model_deadline"] - monotonic())
+                            if generate else chosen["quote"])
                 current = state["context"].search_rules(state["text"])
                 if any(all(hit.get(k) == v for k, v in chosen.items()) for hit in current):
                     return outcome("sources", response, memory, citations=[chosen], event="faq_answered")

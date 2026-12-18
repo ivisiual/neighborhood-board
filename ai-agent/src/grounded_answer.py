@@ -81,10 +81,13 @@ def model_status():
     return {"model": name, "ready": ready, "enabled": ready and os.getenv("STUDIO_AUTO_PHRASE") == "1"}
 
 
-def render(quote, signals, trace):
+def render(quote, signals, trace, *, budget=10.0):
     start = perf_counter()
-    edits = {text: alternative for text, alternative in parts(quote) if alternative}
     trace.clear()
+    if budget < 0.5:
+        trace.update(status="剩余时间不足，直接引用原文", mode="skipped", ms=0)
+        return quote
+    edits = {text: alternative for text, alternative in parts(quote) if alternative}
     trace.update(model=model_name(), prompt=PROMPT + "可替换：" + json.dumps(edits, ensure_ascii=False),
                  status="本地模型不可用，使用原文", mode="offline")
     try:
@@ -95,7 +98,7 @@ def render(quote, signals, trace):
                    "messages": [{"role": "system", "content": trace["prompt"]},
                                 {"role": "user", "content": json.dumps(
                                     {"signals": signals, "quote": quote}, ensure_ascii=False)}]}
-        with httpx.Client(trust_env=False, timeout=httpx.Timeout(10, connect=0.6)) as client:
+        with httpx.Client(trust_env=False, timeout=httpx.Timeout(min(10, budget), connect=min(0.6, budget))) as client:
             result = client.post(URL + "/chat", json=payload).raise_for_status().json()
         counts = [result.get(key) for key in ("prompt_eval_count", "eval_count")]
         if all(type(v) is int and v >= 0 for v in counts):
@@ -126,6 +129,6 @@ def render(quote, signals, trace):
 
 
 def generator(profile, trace):
-    def generate(question, quote):
-        return render(quote, safe_signals(question, profile.signal_terms), trace)
+    def generate(question, quote, *, budget=10.0):
+        return render(quote, safe_signals(question, profile.signal_terms), trace, budget=budget)
     return generate

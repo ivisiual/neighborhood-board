@@ -3,11 +3,14 @@ from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 import json
+import os
 from pathlib import Path
+import re
 from threading import RLock
 from time import perf_counter
 from uuid import uuid4
 
+from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -19,7 +22,7 @@ from agentflow import build_flow
 from agenttools import DemoTools, ToolError
 from knowledge import KnowledgeStore
 from grounded_answer import generator, model_status
-from planner import MockPlanner, safe_signals
+from planner import FunctionPlanner, MockPlanner, planner_from_env, safe_signals
 from preferences import Preferences, CHOICES
 from turn_store import TurnStore
 from studio_documents import MAX_BYTES, preview
@@ -32,6 +35,49 @@ POSTS = json.loads((ROOT / "profiles/meal_ordering/eval/post_retrieval.json").re
 
 def elapsed(start):
     return round((perf_counter() - start) * 1000, 2)
+
+
+def configured_planner():
+    """Match serve's choice of process settings or local .env, never browser-supplied credentials."""
+    try:
+        settings = os.environ if "LLM_PROVIDER" in os.environ else dotenv_values(ROOT / ".env", interpolate=False)
+        planner = planner_from_env({"LLM_PROVIDER": settings.get("LLM_PROVIDER") or "mock",
+                                    "LLM_MODEL": settings.get("LLM_MODEL"),
+                                    "LLM_API_KEY": (settings.get("LLM_API_KEY") or "").strip(),
+                                    "LLM_TIMEOUT": settings.get("LLM_TIMEOUT") or "12"})
+    except (OSError, TypeError, ValueError):
+        return None
+    if (isinstance(planner, FunctionPlanner)
+            and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,96}", planner.model)
+            and not planner.model.startswith("sk-") and planner.model != planner.key):
+        return planner
+    return None
+
+
+def usage_counts(usage):
+    """Copy only provider-reported counts. Missing usage is distinct from zero tokens."""
+    def count(data, key):
+        value = data.get(key) if isinstance(data, dict) else None
+        return value if type(value) is int and value >= 0 else None
+
+    incoming, outgoing = count(usage, "input_tokens"), count(usage, "output_tokens")
+    total = count(usage, "total_tokens")
+    if total is None and incoming is not None and outgoing is not None:
+        total = incoming + outgoing
+    if total is None and incoming is None and outgoing is None:
+        return None
+    return {"input": incoming, "output": outgoing, "total": total,
+            "cached": count(usage.get("input_tokens_details"), "cached_tokens"),
+            "reasoning": count(usage.get("output_tokens_details"), "reasoning_tokens")}
+
+
+class ObservedPreferences(Preferences):
+    handled = False
+
+    def command(self, text):
+        message = super().command(text)
+        self.handled = bool(message)
+        return message
 
 
 class Fixtures(DemoTools):
@@ -48,7 +94,11 @@ class Trace(TurnContext):
         tools = Fixtures(lab.profile.scope_for("demo", "tester", session), uuid4().hex,
                          db_path=lab.directory / "drafts.sqlite")
         super().__init__(lab.kb, "demo", tools, lambda _: None, lab.profile)
-        self.hits, self.calls, self.generation = [], [], {}
+        self.hits, self.calls, self.generation, self.planning = [], [], {}, []
+
+    def observe_plan(self, name, prompt, payload, status, usage, result, ms):
+        self.planning.append({"name": name, "prompt": prompt, "input": payload, "status": status,
+                              "usage": usage_counts(usage), "result": result, "ms": ms})
 
     def search_rules(self, query):
         self._allow("answer_policy")
@@ -90,20 +140,29 @@ class Lab:
         self.sessions = OrderedDict()
         self.lock = RLock()
 
-    def chat(self, text, session, generate=False):
+    def chat(self, text, session, generate=False, live=False):
         with self.lock:
-            return self._chat(text, session, generate)
+            return self._chat(text, session, generate, live)
 
-    def _chat(self, text, session, generate):
+    def _chat(self, text, session, generate, live):
         start = last = perf_counter()
         ctx = Trace(self, session)
-        ctx.preferences = Preferences(self.turns, self.profile, "demo", "tester")
+        ctx.preferences = ObservedPreferences(self.turns, self.profile, "demo", "tester")
+        graph = self.graph
+        planning = {"live": live, "model": None, "calls": ctx.planning}
+        if live:
+            planner = configured_planner()
+            if planner is None:
+                raise HTTPException(409, "当前没有配置可用的规划模型。请检查本机设置或关闭真实规划。")
+            planner.observe = ctx.observe_plan
+            planning["model"] = planner.model
+            graph = build_flow(planner, self.profile)
         if generate:
             ctx.generate = generator(self.profile, ctx.generation)
         before = self.sessions.get(session, {})
         nodes, route, final = [], {}, {}
-        for update in self.graph.stream({"text": text, "context": Observed(ctx), "memory": before},
-                                        stream_mode="updates"):
+        for update in graph.stream({"text": text, "context": Observed(ctx), "memory": before},
+                                   stream_mode="updates"):
             for name, delta in update.items():
                 nodes.append({"name": name, "ms": elapsed(last)})
                 last = perf_counter()
@@ -125,14 +184,17 @@ class Lab:
                  "orders": "get_my_orders", "book": "meal_booking", "confirm": "meal_booking"}.get(node, node)
         if any(c["name"] == "list_rules" for c in ctx.calls):
             skill = "answer_policy"
-        if ctx.preferences.change is not None:
+        if ctx.preferences.handled:
             skill = "preferences"
+            intent = "preferences"
+        for hit in ctx.hits:
+            hit["selected"] = hit["citation"] in answer["citations"]
         if generate and not ctx.generation:
             ctx.generation["status"] = "本轮没有可润色的规则摘录"
         return {"reply": answer, "trace": {
             "intent": intent or ("casual_chat" if route.get("chat") else answer["kind"]),
             "skill": skill, "ms": elapsed(start), "nodes": nodes, "tools": ctx.calls, "hits": ctx.hits,
-            "generation": ctx.generation, "prompt": self.profile.model_instructions,
+            "planner": planning, "generation": ctx.generation, "prompt": self.profile.model_instructions,
             "context": {"profile": self.profile.id, "before": sorted(before), "after": sorted(memory),
                         "signals": safe_signals(text, self.profile.signal_terms)}}}
 
@@ -141,10 +203,10 @@ class Question(BaseModel):
     text: str = Field(min_length=1, max_length=500, pattern=r"\S")
     session: str = Field(pattern="^[a-zA-Z0-9-]{1,64}$")
     generate: bool = False
+    live: bool = Field(default=False, strict=True)
 
 
 def offline_encoder():
-    import os
     os.environ.setdefault("HF_HOME", str(ROOT / ".runtime/hf"))
     os.environ["HF_HUB_OFFLINE"] = "1"
     from pgknowledge import BGEEncoder
@@ -192,7 +254,7 @@ def create_studio(directory=None, *, vectors=True):
 
     @app.get("/assets/{file}")
     def asset(file: str):
-        if file not in {"studio.css", "studio.js"}:
+        if file not in {"studio.css", "studio.js", "logo.svg"}:
             raise HTTPException(404)
         return FileResponse(WEB / file)
 
@@ -200,12 +262,14 @@ def create_studio(directory=None, *, vectors=True):
     def model(name: str):
         if name not in PROFILES:
             raise HTTPException(404, "未知助手")
-        return model_status()
+        planner = configured_planner()
+        return {**model_status(), "planner": {"ready": planner is not None,
+                                              "model": planner.model if planner else None}}
 
     @app.post("/api/{name}/chat")
     def chat(name: str, body: Question):
         try:
-            return lab(name).chat(body.text, body.session, body.generate)
+            return lab(name).chat(body.text, body.session, body.generate, body.live)
         except ToolError as exc:
             raise HTTPException(exc.status, "演示工具未能完成，请核对所选餐食和份数") from exc
 

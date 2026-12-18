@@ -34,22 +34,53 @@ function stats(items){
   return items.map(([a,b])=>'<div><small>'+html(a)+'</small><strong>'+html(b)+'</strong></div>').join("");
 }
 function hits(list){
-  return list.map(({citation:c,score,vector,lexical},i)=>'<div class="hit"><b>'+ (i+1)+' · '+html(c.section)+'</b><p>'+html(c.quote)+'</p><small>'+html(c.title)+' · v'+c.version+'</small><p class="scores">精排 '+score+'　词项 '+lexical+'　余弦 '+(vector??"未启用")+'</p></div>').join("")||"<p>本次没有匹配的规则片段。</p>";
+  return list.map(({citation:c,score,vector,lexical,selected},i)=>'<div class="hit'+(selected?' chosen':'')+'">'+
+    (selected?'<strong>本轮已引用</strong>':'')+'<b>'+ (i+1)+' · '+html(c.section)+'</b><p>'+html(c.quote)+'</p><small>'+html(c.title)+' · v'+c.version+'</small><p class="scores">精排 '+score+'　词项 '+lexical+'　余弦 '+(vector??"未启用")+'</p></div>').join("")||"<p>本次没有匹配的规则片段。</p>";
+}
+function totalTokens({planner,generation}){
+  const totals=planner.calls.map(c=>c.usage?.total);
+  if(generation.prompt)totals.push(generation.tokens);
+  if(!totals.length)return "未调用";
+  if(totals.some(n=>n==null))return totals.some(n=>n!=null)?"计量不全":"未计量";
+  return totals.reduce((sum,n)=>sum+n,0);
+}
+const jsonBlock=value=>"<pre>"+html(JSON.stringify(value,null,2))+"</pre>";
+function plannerSummary(p){
+  if(!p.live)return "离线规划 · Mock";
+  if(!p.calls.length)return "本轮由本地处理，未调用规划模型";
+  return p.model+" · "+p.calls.length+" 次"+(p.calls.some(c=>c.status!=="ok")?" · 调用失败，已回退":"");
+}
+function modelDetails({planner,generation}){
+  const status={ok:"成功",timeout:"超时",http:"网络或服务错误",invalid:"返回格式异常",
+    http_401:"认证失败 (401)",http_403:"拒绝访问 (403)",http_429:"限流或额度不足 (429)"};
+  return "<b>规划与证据选择</b><p>"+html(plannerSummary(planner))+"</p>"+
+    planner.calls.map(({name,ms,prompt,input,result,status:s,usage:u},i)=>
+      '<div class="call"><b>'+ (i+1)+(name==="classify_turn"?" · 意图判断":" · 证据选择")+
+      '</b><small class="end">'+ms+' ms</small><p class="'+(s==="ok"?"":"problem")+'">'+html(name)+' · '+html(status[s]??s.replace("http_","HTTP "))+'</p>'+
+      (u?'<small>输入 '+(u.input??"—")+' · 输出 '+(u.output??"—")+' · 共 '+(u.total??"—")+' tokens'+
+      (u.cached!=null?"<br>输入含缓存 "+u.cached:"")+(u.reasoning!=null?"　输出含推理 "+u.reasoning:"")+'</small>':'<small>未返回用量</small>')+
+      (result?.index!=null?'<p>'+(result.index<0?'未选中证据':'模型建议第 '+(result.index+1)+' 个片段，最终引用见「检索片段」')+'</p>':'')+
+      (result?jsonBlock(result):"")+'<details><summary>提示词与实际脱敏输入</summary><p>'+html(prompt)+'</p>'+jsonBlock(input)+'</details></div>'
+    ).join("")+'<div class="call"><b>本地回答润色</b><p>'+html(generation.status||"未调用本地生成模型")+'</p>'+
+    (generation.prompt?'<small>'+html(generation.model)+' · '+generation.ms+' ms · 输入 '+(generation.inputTokens??"—")+' · 输出 '+(generation.outputTokens??"—")+'</small><details><summary>润色提示词</summary><p>'+html(generation.prompt)+'</p></details>':"")+'</div>';
 }
 const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订"};
 function inspect(t, n){
   trace=t;
   if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
   [...$("tabs").children].forEach((b,i)=>b.classList.toggle("on",tab===i));
-  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["Tokens",t.generation.tokens??(t.generation.prompt?'无计量':'未调用')]]):"";
+  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["Tokens",totalTokens(t)]]):"";
   const target=$("trace");
+  target.scrollTop=0;
   if(!t){target.innerHTML="<p>发送问题后，在这里查看执行过程。</p>";return}
   if(tab===1){target.innerHTML=hits(t.hits);return}
   if(tab===2){
-    target.innerHTML="<b>会话字段与白名单信号</b><pre>"+html(JSON.stringify(t.context,null,2))+"</pre><b>规划提示词 · Mock 未发送</b><p>"+html(t.prompt||"使用本地规则规划")+"</p><b>回答生成</b><p>"+html(t.generation.status||"未调用生成模型")+"</p><pre>"+html(t.generation.prompt)+"</pre>";return
+    target.innerHTML="<b>会话字段与白名单信号</b><p>仅显示记忆字段名和问题关键词。实际发送内容见「模型调用」。</p>"+jsonBlock(t.context)+"<b>规划提示词模板</b><p>"+html(t.prompt||"使用本地规则规划")+"</p>";return
   }
+  if(tab===3){target.innerHTML=modelDetails(t);return}
   target.innerHTML=t.nodes.map(a=>'<div class="step"><b>'+html(labels[a.name]||a.name)+'</b><small class="end">'+a.ms+' ms</small><code>'+html(a.name)+'</code></div>').join("")+
     '<div class="line"><b>技能 / 流程</b><code>'+html(t.skill)+'</code></div>'+
+    '<div class="line"><b>规划</b><button class="link" id="showModel">'+html(plannerSummary(t.planner))+' →</button></div>'+
     (t.generation.status?'<p>'+html(t.generation.status)+'</p>':"")+
     (t.generation.model?'<div class="line"><code>'+html(t.generation.model)+'</code><small>'+html(t.generation.ms)+' ms</small></div>':"")+
     (t.generation.tokens?'<small>输入 '+html(t.generation.inputTokens)+' · 输出 '+html(t.generation.outputTokens)+' tokens</small>':"")+
@@ -57,10 +88,12 @@ function inspect(t, n){
     t.tools.map(c=>'<div class="line"><code>'+html(c.name)+'</code><small>'+c.count+' 条 · '+c.ms+' ms</small></div>').join("")+
     (t.hits.length?'<button class="link" id="showHits">查看 '+t.hits.length+' 个检索片段 →</button>':"");
   if($("showHits"))$("showHits").onclick=()=>$("tabs").children[1].click();
+  $("showModel").onclick=()=>$("tabs").children[3].click();
 }
 [...$("tabs").children].forEach((b,i)=>b.onclick=()=>{tab=i;inspect(trace)});
 function reset(){
   session=crypto.randomUUID(); count=0; tab=0;
+  $("live").checked=false;
   $("history").replaceChildren(); inspect(null,0);
   $("ask").reset();
   const examples=meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭"]:["换货需要准备什么？","退货怎么取货？"];
@@ -74,7 +107,9 @@ async function ask(text,example=false){
   box.innerHTML=(example?'<small class="demo">示例对话</small>':"")+'<div class="user">'+html(text)+'</div><p>正在处理…</p>';
   $("history").append(box);scrollEnd();
   try{
-    const data=await api("chat",{session,text,generate:$("generate").checked});
+    const live=!example && $("live").checked;
+    $("live").checked=false;
+    const data=await api("chat",{session,text,live,generate:$("generate").checked});
     const r=data.reply,n=++count;
     box.lastChild.remove();
     const msg=document.createElement("div");
@@ -83,7 +118,7 @@ async function ask(text,example=false){
       (r.draft?'<div class="box">演示草稿 · 未下单<br>'+html(r.draft.title)+' × '+r.draft.qty+' · ¥'+(r.draft.totalFen/100).toFixed(2)+'</div>':"")+
       (r.postReferences||[]).map(p=>'<details><summary>示例帖子 · '+html(p.title)+'</summary>'+html(p.quote)+'</details>').join("")+
       r.citations.map(c=>'<details><summary>'+html(c.title)+' · v'+c.version+'</summary><b>'+html(c.section)+'</b><p>'+html(c.quote)+'</p></details>').join("")+
-      '<button class="link">第 '+n+' 轮 · '+html(data.trace.skill)+' ↗</button>';
+      '<button class="link">第 '+n+' 轮 · '+html(data.trace.skill)+(live?' · '+html(plannerSummary(data.trace.planner)):'')+' ↗</button>';
     msg.querySelector("button").onclick=()=>inspect(data.trace,n);
     const g=data.trace.generation;
     if(g.status && g.prompt){
@@ -112,11 +147,15 @@ async function initModel(){
   const toggle=$("generate");
   try {
     const state=await api("model");
-    $("model").textContent=state.ready?state.model+" 润色":"未加载模型 · 原文";
+    $("live").disabled=!state.planner.ready;
+    $("plannerName").textContent=state.planner.ready?"仅下一轮启用真实规划 · "+state.planner.model:"离线规划 · 尚未配置云端模型";
+    if(!state.planner.ready)$("liveNote").textContent="在 ai-agent/.env 配置规划模型后刷新。";
+    $("model").textContent=state.ready?state.model+" 润色":"本地润色未启用";
     toggle.disabled=!state.ready;
     toggle.checked=state.ready && state.enabled;
   }catch{
-    $("model").textContent="模型不可用 · 原文";
+    $("plannerName").textContent="离线规划 · 无法读取模型配置";
+    $("model").textContent="本地润色不可用";
     toggle.disabled=true;toggle.checked=false;
   }
 }
