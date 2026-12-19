@@ -79,7 +79,7 @@ onMounted(query)
         <label>对象类型<select v-model="filters.objectType"><option value="">全部对象</option>
           <option v-for="(label, code) in objects" :key="code" :value="code">{{ label }}</option>
         </select></label>
-        <label>对象编号<input v-model.trim="filters.objectId" type="search" maxlength="128" placeholder="完整编号或开关编码"></label>
+        <label>对象编号<input v-model.trim="filters.objectId" type="search" maxlength="128" placeholder="编号或开关编码" title="请输入完整编号或开关编码"></label>
         <label>操作者编号<input v-model.trim="filters.actorId" type="search" pattern="[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}" title="请输入完整的管理员 UUID" placeholder="管理员 UUID"></label>
         <label>开始日期<input v-model="filters.from" type="date" :max="filters.through || undefined"></label>
         <label>结束日期<input v-model="filters.through" type="date" :min="filters.from || undefined"></label>
@@ -89,14 +89,14 @@ onMounted(query)
       <p v-if="loading" class="op-note" role="status">正在读取审计记录…</p>
       <div v-else-if="error" class="op-error" role="alert">{{ error }} <button v-if="!forbidden" class="op-btn" @click="reload">重试</button></div>
       <p v-else-if="!rows.length" class="op-note">暂无符合条件的审计记录。</p>
-      <div v-else class="op-table-wrap" role="region" aria-label="审计记录" tabindex="0">
+      <div v-else class="op-table-wrap config-list" role="region" aria-label="审计记录" tabindex="0">
         <table class="op-table audit-table"><thead><tr><th>时间（北京）</th><th>动作</th><th>对象</th><th>操作者</th><th>原因</th><th>详情</th></tr></thead>
           <tbody><tr v-for="row in rows" :key="row.auditId" :data-audit-id="row.auditId">
-            <td>{{ at(row.occurredAt) }}</td><td>{{ actions[row.action] ?? row.action }}</td>
-            <td>{{ objects[row.objectType] ?? row.objectType }}<small :title="row.objectId">{{ row.objectId }}</small></td>
-            <td><code :title="row.actorId">{{ row.actorId.slice(0, 4) }}…{{ row.actorId.slice(-8) }}</code></td>
-            <td class="audit-reason">{{ row.reason ?? '—' }}</td>
-            <td><button class="op-btn" @click="open(row)">查看详情</button></td>
+            <td data-label="时间（北京）">{{ at(row.occurredAt) }}</td><td data-label="动作">{{ actions[row.action] ?? row.action }}</td>
+            <td data-label="对象"><span class="audit-object">{{ objects[row.objectType] ?? row.objectType }}<small :title="row.objectId">{{ row.objectId }}</small></span></td>
+            <td data-label="操作者"><code :title="row.actorId">{{ row.actorId.slice(0, 4) }}…{{ row.actorId.slice(-8) }}</code></td>
+            <td data-label="原因" class="audit-reason">{{ row.reason ?? '—' }}</td>
+            <td data-label="详情"><button class="op-btn" @click="open(row)">查看详情</button></td>
           </tr></tbody>
         </table>
       </div>
@@ -126,9 +126,13 @@ onMounted(query)
 </template>
 
 <style scoped>
-.audit-table { min-width: 640px }
+@media (min-width: 961px) {
+  .audit-table { min-width: 640px }
+  .audit-table .audit-reason { max-width: 16em }
+}
+.audit-table td { overflow-wrap: anywhere }
+.audit-object { min-width: 0; max-width: 100% }
 .audit-table small { display: block; color: var(--muted); max-width: 13em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.audit-table .audit-reason { max-width: 16em; overflow-wrap: anywhere }
 .audit-dialog { width: min(560px, calc(100% - 28px)); max-height: 85dvh; padding: 22px; color: inherit; border: 1px solid var(--line); border-radius: 12px }
 .audit-dialog::backdrop { background: #172d2659 }
 .audit-dialog h2 { margin: 0; font-size: 20px }

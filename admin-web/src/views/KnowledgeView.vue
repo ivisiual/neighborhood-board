@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { HttpError, read, useCursorList, write } from '../operations/client'
 import KnowledgeImport from '../components/KnowledgeImport.vue'
@@ -47,6 +47,16 @@ const doc = shallowRef<Knowledge | null>(null)
 const readBusy = ref(false)
 const busy = ref(false)
 const problem = ref('')
+const problemNotice = ref<HTMLElement>()
+
+async function showSaveProblem(message: string) {
+  problem.value = message
+  await nextTick()
+  if (panel.value?.open) {
+    panel.value.scrollTop = 0
+    problemNotice.value?.focus({ preventScroll: true })
+  }
+}
 const notice = ref('')
 const conflict = ref(false)
 const title = ref('')
@@ -157,7 +167,7 @@ async function save() {
     let body: object = current ? { version: current.version } : {}
     if (editor.value) {
       if (!draft.value) {
-        problem.value = '请填写规则标题和每一节的标题、正文。'
+        await showSaveProblem('请填写规则标题和每一节的标题、正文。')
         return
       }
       body = { ...body, ...draft.value }
@@ -191,13 +201,13 @@ async function save() {
     if (generation !== ticket || cause instanceof StaleResponse) return
     if (!(cause instanceof HttpError) || cause.status >= 500) {
       uncertain.value = true
-      problem.value = (cause instanceof HttpError ? cause.message + ' ' : '') +
-        '提交结果尚未确认，可用原请求重试，或关闭后核对最新条目。'
+      await showSaveProblem((cause instanceof HttpError ? cause.message + ' ' : '') +
+        '提交结果尚未确认，可用原请求重试，或关闭后核对最新条目。')
     } else {
       attempt = null
       uncertain.value = false
       conflict.value = cause.status === 409 || cause.status === 404 || cause.status === 403
-      problem.value = cause.status === 409 ? '知识已更新，请重新读取条目并核对后再操作。' : cause.message
+      await showSaveProblem(cause.status === 409 ? '知识已更新，请重新读取条目并核对后再操作。' : cause.message)
     }
   } finally {
     if (ticket === generation) busy.value = false
@@ -256,7 +266,7 @@ onBeforeUnmount(() => { generation++ })
     </section>
     <dialog ref="panel" class="knowledge-dialog" aria-labelledby="knowledge-heading" @cancel.prevent="close">
       <header class="page-toolbar"><h2 id="knowledge-heading">{{ actions[mode] }}</h2><button type="button" class="op-btn" :disabled="busy" @click="close">关闭</button></header>
-      <p v-if="problem" class="op-error" role="alert">{{ problem }}</p>
+      <p v-if="problem" ref="problemNotice" class="op-error" role="alert" tabindex="-1">{{ problem }}</p>
       <p v-if="readBusy" role="status">正在读取规则…</p>
       <button v-else-if="selectedId && (!doc || conflict)" class="op-btn" @click="open(mode, selectedId)">重新读取条目</button>
       <form v-if="!readBusy && (doc || mode === 'create')" @submit.prevent="save">

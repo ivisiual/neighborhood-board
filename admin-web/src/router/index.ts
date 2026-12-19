@@ -8,6 +8,9 @@ import LoginView from '../views/LoginView.vue'
 
 export const router = createRouter({
   history: createWebHistory('/admin/'),
+  scrollBehavior(to, from, saved) {
+    return saved ?? (to.name !== from.name ? { top: 0 } : false)
+  },
   routes: [
     { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: '登录' } },
     {

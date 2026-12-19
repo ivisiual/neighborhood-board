@@ -165,19 +165,21 @@ async function confirmReview() {
       <div v-else-if="error" class="op-error" role="alert">{{ error }} <button type="button" class="op-btn" @click="reload">重试</button></div>
       <p v-else-if="loading" class="op-note" role="status">正在读取住户申请…</p>
       <template v-else>
-        <div class="op-table-wrap" tabindex="0" role="region" aria-label="住户审核列表">
+        <p v-if="!rows.length" class="op-note" role="status">暂无符合条件的住户申请</p>
+        <div v-else class="op-table-wrap config-list" tabindex="0" role="region" aria-label="住户审核列表">
           <table class="op-table" aria-label="住户审核列表">
             <thead><tr><th>昵称</th><th>申请状态</th><th>入区来源</th><th>申请时间</th><th>操作</th></tr></thead>
             <tbody>
               <tr v-for="member in rows" :key="member.memberId" :data-row-id="member.memberId">
-                <td>{{ member.nickname }}</td><td><span class="op-badge" :data-state="member.status">{{ statusLabels[member.status] }}</span></td>
-                <td>{{ sourceLabel(member.source) }}</td><td>{{ timestamp(member.createdAt) }}</td>
+                <td>{{ member.nickname }}</td>
+                <td data-label="申请状态"><span class="op-badge" :data-state="member.status">{{ statusLabels[member.status] }}</span></td>
+                <td data-label="入区来源">{{ sourceLabel(member.source) }}</td>
+                <td data-label="申请时间">{{ timestamp(member.createdAt) }}</td>
                 <td><div class="op-actions">
                   <button class="op-btn" type="button" @click="openMember(member.memberId)">查看</button>
                   <button v-for="action in actions(member.status)" :key="action" class="op-btn" type="button" @click="openMember(member.memberId, action)">{{ decisionLabels[action] }}</button>
                 </div></td>
               </tr>
-              <tr v-if="rows.length === 0"><td colspan="5" class="op-note">暂无符合条件的住户申请</td></tr>
             </tbody>
           </table>
         </div>

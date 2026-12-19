@@ -26,7 +26,8 @@ async function onLogout() {
 </script>
 
 <template>
-  <div class="ops-layout" :class="{ 'menu-open': menuOpen }">
+  <div class="ops-layout" :class="{ 'menu-open': menuOpen }" @keydown.esc="menuOpen = false">
+    <div v-if="menuOpen" class="nav-backdrop" aria-hidden="true" @click="menuOpen = false"></div>
     <aside id="ops-sidebar" class="ops-sidebar">
       <div class="ops-brand">
         <span class="ops-mark" aria-hidden="true">邻</span>

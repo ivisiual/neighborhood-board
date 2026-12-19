@@ -194,14 +194,16 @@ onBeforeUnmount(() => { ++dialogSequence })
         {{ list.forbidden ? '缺少查看此列表的权限。' : list.error }}
         <button v-if="!list.forbidden" type="button" class="op-btn" @click="list.reload()">重试</button>
       </div>
-      <p v-else-if="!list.rows.length" class="op-note">没有符合条件的{{ tab === 'posts' ? '帖子' : '留言' }}。</p>
-      <div v-else class="op-table-wrap" role="region" aria-label="内容列表" tabindex="0">
+      <p v-else-if="!list.rows.length" class="op-note" role="status">没有符合条件的{{ tab === 'posts' ? '帖子' : '留言' }}。</p>
+      <div v-else class="op-table-wrap config-list" role="region" aria-label="内容列表" tabindex="0">
         <table v-if="tab === 'posts'" class="op-table">
           <thead><tr><th>帖子标题</th><th>栏目</th><th>状态</th><th>发布时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="p in posts.rows" :key="p.postId" :data-row-id="p.postId">
               <td class="content-subject">{{ p.title }} <span v-if="p.pinned" class="op-badge">已置顶</span></td>
-              <td>{{ postCategory(p) }}</td><td>{{ postStateLabels[p.state] }}</td><td>{{ date(p.createdAt) }}</td>
+              <td data-label="栏目">{{ postCategory(p) }}</td>
+              <td data-label="状态">{{ postStateLabels[p.state] }}</td>
+              <td data-label="发布时间">{{ date(p.createdAt) }}</td>
               <td><div class="op-actions">
                 <button type="button" class="op-btn" @click="open({kind:'post',row:p,action:'detail'})">查看详情</button>
                 <button v-if="can('comments.read')" type="button" class="op-btn" @click="showPostComments(p)">查看留言</button>
@@ -217,8 +219,10 @@ onBeforeUnmount(() => { ++dialogSequence })
           <thead><tr><th>留言正文</th><th>公开署名</th><th>可见状态</th><th>发布时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="c in comments.rows" :key="c.commentId" :data-row-id="c.commentId">
-              <td><span class="comment-excerpt">{{ c.body }}</span></td><td>{{ publicAuthor(c) }}</td>
-              <td>{{ c.hidden ? '已隐藏' : '可见' }}</td><td>{{ date(c.createdAt) }}</td>
+              <td><span class="comment-excerpt">{{ c.body }}</span></td>
+              <td data-label="公开署名">{{ publicAuthor(c) }}</td>
+              <td data-label="可见状态">{{ c.hidden ? '已隐藏' : '可见' }}</td>
+              <td data-label="发布时间">{{ date(c.createdAt) }}</td>
               <td><div class="op-actions">
                 <button type="button" class="op-btn" @click="open({kind:'comment',row:c,action:'detail'})">查看详情</button>
                 <button v-if="!c.hidden && can('comments.moderate')" type="button" class="op-btn op-danger" @click="open({kind:'comment',row:c,action:'hide'})">隐藏</button>

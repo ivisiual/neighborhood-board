@@ -359,29 +359,35 @@ code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .dash-split { grid-template-columns: minmax(0, 1fr) }
 }
-@media (max-width: 760px) {
+.nav-backdrop { display: none }
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) {
+  html { scroll-padding-top: 65px }
   .ops-layout { display: block }
+  .nav-backdrop { display: block; position: fixed; inset: 57px 0 0; z-index: 4; background: #173e3459; touch-action: none }
   .ops-sidebar {
     display: none;
     height: auto;
+    max-height: calc(100vh - 57px);
     max-height: calc(100dvh - 57px);
-    position: absolute;
+    overscroll-behavior: contain;
+    position: fixed;
     top: 57px;
     left: 0;
     right: 0;
-    z-index: 3;
+    z-index: 5;
     padding: 12px 16px 18px;
     box-shadow: 0 12px 20px #173e341a;
   }
   .ops-layout.menu-open .ops-sidebar { display: flex }
   .ops-sidebar .ops-brand, .ops-side-foot { display: none }
   #ops-nav { margin: 3px 0 0 }
-  .ops-top { min-height: 57px; padding: 8px 14px }
-  #menu-toggle { display: grid }
+  .ops-top { position: sticky; top: 0; z-index: 5; min-height: 57px; padding: 6px 14px }
+  #menu-toggle { display: grid; width: 44px; height: 44px }
+  #logout { min-height: 44px; min-width: 44px }
   .ops-main { padding: 20px 14px 28px }
   .ops-crumbs { gap: 7px }
   .ops-account { gap: 8px }
-  .page-toolbar { margin-bottom: 16px }
+  .page-toolbar { margin-bottom: 16px; flex-wrap: wrap }
 }
 @media (max-width: 500px) {
   .ops-crumbs > .crumb-slash, #current-crumb { display: none }
@@ -406,8 +412,10 @@ code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
 .op-filters, .op-actions, .op-pager { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap }
 .op-filters { align-items: end; margin: 0 0 16px }
 .op-filters label, .op-details label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; min-width: 0 }
+.ops-page dialog { overflow-wrap: anywhere }
+.ops-page dialog label, .op-filters label { grid-template-columns: minmax(0, 1fr) }
 .ops-page :is(input,select,textarea) {
-  font: inherit; color: var(--fg); max-width: 100%; min-height: 37px; padding: 6px 10px;
+  font: inherit; color: var(--fg); min-width: 0; max-width: 100%; min-height: 37px; padding: 6px 10px;
   background: white; border: 1px solid #bdc9bc; border-radius: 7px;
 }
 .ops-page :is(select,textarea):focus-visible, .op-table-wrap:focus-visible { outline: 3px solid #ba8f3b; outline-offset: 2px }
@@ -432,20 +440,26 @@ code { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
 .op-details dt { color: var(--muted) }
 .op-details dd { margin: 0; overflow-wrap: anywhere }
 .op-details textarea { width: 100% }
-/* Keep configuration actions visible on narrow screens. */
-.config-list .op-filters label { grid-template-columns: minmax(0, 1fr) }
+/* Keep each record and its actions together on narrow screens. */
 @media (max-width: 960px) {
   .config-list .op-table, .config-list tbody { display: block }
   .config-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   .config-list tr { display: grid; gap: 6px; padding: 14px 0; border-top: 1px solid var(--line) }
-  .config-list .op-table td { padding: 0; border: 0; min-width: 0 }
+  .config-list .op-table td { padding: 0; border: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere }
   .config-list .op-table td:first-child { font-weight: 650; font-size: 15px }
-  .config-list td[data-label] { display: grid; grid-template-columns: 7em minmax(0, 1fr); justify-items: start }
-  .config-list td[data-label]::before { content: attr(data-label); color: var(--muted) }
+  .config-list td[data-label] { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); justify-items: start; align-items: center }
+  .config-list td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: 13px; font-weight: 500 }
   .config-list .op-table td .op-actions { flex-wrap: wrap; margin-top: 4px }
+  .ops-page :is(input,select,textarea), .ops-page dialog :is(input,select,textarea), .auth-form input { font-size: 16px; min-height: 42px; font-weight: 400 }
+  .ops-page :is(.op-btn,.op-primary,.op-danger), #login { min-height: 42px }
+  .auth-picks button, .range-pick button { min-height: 36px }
+  .dash-kpi dd { overflow-wrap: anywhere }
+  .dash-detail summary { padding-block: 10px }
+  .dash-detail .dash-table-scroll :is(th,td):first-child { position: sticky; left: 0; background: white }
+  .dash-detail .dash-table-scroll th:first-child { z-index: 1 }
 }
 @media (max-width: 600px) {
-  .op-filters > label { flex: 1 1 120px }
+  .op-filters > label { flex: 1 1 145px }
   .op-table td, .op-table th { padding: 9px 8px }
   .op-table .op-btn, .op-table .op-primary, .op-table .op-danger { white-space: nowrap }
 }

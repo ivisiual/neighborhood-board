@@ -76,7 +76,7 @@ function select(range?: RangeSelection) {
         <section class="dash-card">
           <div class="dash-head">
             <h3>逐日明细</h3>
-            <span class="dash-note">订单和份数按来源筛选，住户活跃和规则咨询按全小区统计。</span>
+            <span class="dash-note">订单和份数按来源筛选，住户活跃和规则咨询按全小区统计。<span class="scroll-help">左右滑动查看全部指标。</span></span>
           </div>
           <div class="dash-table-scroll" tabindex="0" role="region" aria-label="逐日明细">
             <table id="daily-table" aria-label="逐日明细">
@@ -93,7 +93,7 @@ function select(range?: RangeSelection) {
               </thead>
               <tbody>
                 <tr v-for="row in rows" :key="row.day">
-                  <td>{{ row.day }}</td>
+                  <th scope="row">{{ row.day }}</th>
                   <td>{{ formatCount(row.submittedOrders) }}</td>
                   <td>{{ formatCount(row.submittedQty) }}</td>
                   <td>{{ cell(row.activeMembers) }}</td>
@@ -112,3 +112,15 @@ function select(range?: RangeSelection) {
     </div>
   </section>
 </template>
+
+<style scoped>
+#daily-table { border-collapse: separate; border-spacing: 0 }
+#daily-table thead th { z-index: 1 }
+#daily-table th:first-child { position: sticky; left: 0; background: white }
+#daily-table thead th:first-child { z-index: 2 }
+#daily-table tbody th { top: auto; color: inherit; font-weight: inherit }
+.scroll-help { display: none }
+@media (max-width: 600px) {
+  .scroll-help { display: inline }
+}
+</style>

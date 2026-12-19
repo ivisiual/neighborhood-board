@@ -72,7 +72,7 @@ function download() {
     <div v-else-if="loading || !result" class="dash-state" role="status">正在核对订单…</div>
     <div v-else id="order-ledger" :data-from="result.report.from" :data-to="result.report.to" :data-order-source="result.source">
       <div class="ledger-actions">
-        <p class="dash-period">{{ period }} · {{ sourceLabel(result.source) || '全部来源' }}</p>
+        <p class="dash-period">{{ period }} <span>· {{ sourceLabel(result.source) || '全部来源' }}</span></p>
         <div class="op-actions">
           <button type="button" class="op-btn" @click="refresh">刷新</button>
           <button type="button" class="op-primary" @click="download">导出 CSV</button>
@@ -134,6 +134,7 @@ function download() {
 .ledger .page-toolbar, .ledger-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px }
 .ledger .page-toolbar { margin-bottom: 12px }
 .ledger-actions p, .ledger h2 { margin: 0 }
+.ledger-actions .dash-period span { white-space: nowrap }
 .ledger .dash-kpi dd { font-size: clamp(20px, 2vw, 32px); overflow-wrap: anywhere }
 .ledger .dash-kpi { min-height: 114px }
 .ledger .dash-kpi:last-child dt::before { background: #b5725e }
@@ -156,6 +157,7 @@ function download() {
 .ledger th a { display: inline-block; color: var(--pine); padding-block: 8px; font-weight: 650 }
 .ledger th a:hover { text-decoration: underline }
 @media (max-width: 600px) {
+  .ledger .dash-period { font-size: 12px }
   .scroll-help { display: inline }
   .ledger :is(th,td) { padding: 8px 6px; font-size: 13px }
   .ledger .dash-kpi { min-height: 96px }

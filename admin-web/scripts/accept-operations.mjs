@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import puppeteer from 'puppeteer-core'
 import { button, textAppears, statusAfter, login } from './browser-helpers.mjs'
 import { withEnvironment } from './operations-fixture.mjs'
+import { verifyMobile } from './verify-mobile.mjs'
 
 const id = suffix => '00000000-0000-4000-8000-' + String(suffix).padStart(12, '0')
 const out = process.env.V02_EVIDENCE_DIR
@@ -324,7 +325,9 @@ async function run(env) {
     const supervisor = await browser.createBrowserContext()
     try {
       const auditPage = await supervisor.newPage()
-      await login(auditPage,webUrl,'super')
+      auditPage.on('pageerror', e => exceptions.push(e.message))
+      await verifyMobile(auditPage, webUrl, shot)
+      assert.deepEqual(exceptions, [])
       for (const [action,object,count] of expected) {
         const result = await auditPage.evaluate(async (action,object) => {
           const params = new URLSearchParams({objectId:object,action,limit:'20'})

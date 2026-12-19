@@ -143,7 +143,7 @@ onBeforeUnmount(() => { selection++ })
     <header class="page-toolbar"><h1>订单履约</h1></header>
     <section class="op-panel">
       <form class="op-filters" @submit.prevent="query">
-        <label>订单号或菜品<input v-model="filters.term" type="search" maxlength="120" placeholder="输入完整订单号或菜品名称"></label>
+        <label>订单号或菜品<input v-model="filters.term" type="search" maxlength="120" placeholder="完整订单号或菜名"></label>
         <label>订单状态<select id="order-status" v-model="filters.status">
           <option value="">全部状态</option><option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option>
         </select></label>
@@ -157,16 +157,20 @@ onBeforeUnmount(() => { selection++ })
       <p v-if="loading" class="op-note" role="status">正在读取订单…</p>
       <p v-else-if="error" class="op-error" role="alert">{{ error }} <button class="op-btn" @click="reload">重试</button></p>
       <template v-else>
-        <div class="op-table-wrap" role="region" tabindex="0" aria-label="订单列表">
+        <p v-if="!rows.length" class="op-note" role="status">暂无符合条件的订单</p>
+        <div v-else class="op-table-wrap config-list" role="region" tabindex="0" aria-label="订单列表">
           <table class="op-table orders-table"><thead><tr><th>菜品</th><th>供餐日期</th><th>份数 / 金额</th><th>下单来源</th><th>状态</th><th>操作</th></tr></thead>
             <tbody><tr v-for="row in rows" :key="row.orderId" :data-id="row.orderId">
-              <td>{{ row.title }}</td><td>{{ row.serviceDate }} · {{ slotLabel(row.slot) }}</td>
-              <td>{{ row.qty }} 份 · {{ currency.format(row.totalFen / 100) }}</td><td>{{ sourceLabel(row.source) }}</td>
-              <td><span class="op-badge">{{ statusLabels[row.status] }}</span></td><td><div class="op-actions">
+              <td>{{ row.title }}</td>
+              <td data-label="供餐日期">{{ row.serviceDate }} · {{ slotLabel(row.slot) }}</td>
+              <td data-label="份数 / 金额">{{ row.qty }} 份 · {{ currency.format(row.totalFen / 100) }}</td>
+              <td data-label="下单来源">{{ sourceLabel(row.source) }}</td>
+              <td data-label="状态"><span class="op-badge">{{ statusLabels[row.status] }}</span></td>
+              <td><div class="op-actions">
                 <button class="op-btn" @click="openOrder(row.orderId)">详情</button>
                 <button v-if="row.status === 'SUBMITTED' && can('orders.complete')" class="op-btn" @click="openOrder(row.orderId, true)">确认交接</button>
               </div></td>
-            </tr><tr v-if="!rows.length"><td colspan="6" class="op-note">暂无符合条件的订单</td></tr></tbody>
+            </tr></tbody>
           </table>
         </div>
         <div class="op-pager">
@@ -203,6 +207,10 @@ onBeforeUnmount(() => { selection++ })
 </template>
 
 <style scoped>
+@media (max-width: 600px) {
+  .op-filters > label:first-child { flex-basis: 100% }
+  .op-filters > button { flex: 1 }
+}
 .order-dialog { width: min(500px, calc(100% - 28px)); max-height: 85dvh; padding: 22px; color: inherit; border: 1px solid var(--line); border-radius: 12px }
 .order-dialog::backdrop { background: #172d2659 }
 .order-dialog h2, .order-dialog h3 { margin: 0 }
@@ -211,5 +219,7 @@ onBeforeUnmount(() => { selection++ })
 .order-dialog dd { margin: 0; overflow-wrap: anywhere }
 .order-dialog ol { padding-inline-start: 1.3em }
 .early-handover { padding: 10px 12px; border-left: 3px solid #b76820; border-radius: 4px; background: #fff5e5; color: #823f12 }
-.orders-table { min-width: 570px }
+@media (min-width: 961px) {
+  .orders-table { min-width: 570px }
+}
 </style>

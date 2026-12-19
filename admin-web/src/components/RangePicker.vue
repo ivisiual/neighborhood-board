@@ -82,6 +82,13 @@ function apply() {
 @media (max-width: 600px) {
   :global(.metrics-toolbar) { flex-wrap: wrap; }
   .metrics-range { width: 100%; justify-items: start; }
-  #custom-dates { justify-content: flex-start; }
+  .metrics-picks { width: 100%; gap: 4px; justify-content: space-between }
+  .order-source { gap: 4px }
+  .order-source select { padding: 4px; min-height: 42px }
+  .range-pick { flex: 1 }
+  .range-pick button { flex: 1; padding-inline: 6px }
+  #custom-dates { width: 100%; justify-content: flex-start; }
+  #custom-dates label { flex: 1 1 145px; grid-template-columns: minmax(0, 1fr); }
+  #custom-dates input { width: 100%; min-height: 42px; }
 }
 </style>

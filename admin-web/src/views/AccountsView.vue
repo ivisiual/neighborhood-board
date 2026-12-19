@@ -160,14 +160,14 @@ async function submit() {
       <div v-if="error" class="op-error" role="alert">{{ error }} <button type="button" class="op-btn" @click="accounts.reload">重试</button></div>
       <p v-else-if="loading" class="op-note" role="status">正在读取管理账号…</p>
       <template v-else>
-        <div class="op-table-wrap" tabindex="0" role="region" aria-label="管理账号列表">
+        <div class="op-table-wrap config-list" tabindex="0" role="region" aria-label="管理账号列表">
           <table class="op-table accounts-table" aria-label="管理账号列表"><thead><tr>
             <th scope="col">登录名</th><th scope="col">角色</th><th scope="col">账号状态</th><th scope="col">操作</th>
           </tr></thead><tbody><tr v-for="row in rows" :key="row.accountId" :data-account-id="row.accountId">
-            <td>{{ row.username }} <small v-if="row.accountId === state.me?.accountId">当前账号</small></td>
-            <td>{{ roleLabel(row.role) }}</td>
-            <td><span class="op-badge" :class="{ off: !row.enabled }">{{ row.enabled ? '已启用' : '已停用' }}</span></td>
-            <td><button v-if="can('accounts.write') && row.accountId !== state.me?.accountId" type="button" class="op-btn" @click="edit(row)">编辑账号</button>
+            <td data-label="登录名"><span>{{ row.username }} <small v-if="row.accountId === state.me?.accountId">当前账号</small></span></td>
+            <td data-label="角色">{{ roleLabel(row.role) }}</td>
+            <td data-label="账号状态"><span class="op-badge" :class="{ off: !row.enabled }">{{ row.enabled ? '已启用' : '已停用' }}</span></td>
+            <td data-label="操作"><button v-if="can('accounts.write') && row.accountId !== state.me?.accountId" type="button" class="op-btn" @click="edit(row)">编辑账号</button>
               <span v-else class="op-note">只读</span></td>
           </tr><tr v-if="!rows.length"><td colspan="4">暂无符合条件的管理账号</td></tr></tbody></table>
         </div>
@@ -182,6 +182,7 @@ async function submit() {
       <p v-else-if="matrix.error.value" class="op-error" role="alert">{{ matrix.error.value }}
         <button class="op-btn" @click="matrix.reload">重试</button></p>
       <div v-else class="op-table-wrap" tabindex="0" role="region" aria-label="预设角色权限矩阵">
+        <p v-if="presets.length" class="matrix-hint">左右滑动可对照各角色的权限</p>
         <table class="op-table matrix" aria-label="预设角色权限矩阵">
           <thead><tr><th scope="col">权限</th><th v-for="role in presets" :key="role.role" scope="col">{{ role.label }}</th></tr></thead>
           <tbody><tr v-for="key in permissionKeys" :key="key" :data-permission="key">
@@ -215,10 +216,18 @@ async function submit() {
 </template>
 
 <style scoped>
-.accounts-table { min-width: 420px }
+@media (min-width: 961px) { .accounts-table { min-width: 420px } }
+.accounts-table td { overflow-wrap: anywhere }
 .accounts-table small { margin-left: 4px; color: var(--muted) }
 .op-badge.off { background: #f2eeeb; color: #75564a }
 .matrix { min-width: 400px }
+.matrix-hint { display: none }
+@media (max-width: 960px) {
+  .matrix th:first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 var(--line); max-width: 9em; white-space: normal; overflow-wrap: anywhere }
+}
+@media (max-width: 457px) {
+  .matrix-hint { display: block; position: sticky; left: 0; margin: 0 0 8px; color: var(--muted); font-size: 13px }
+}
 .matrix th[scope="row"] { background: white; color: var(--fg); font-weight: 500 }
 .granted { color: var(--pine); font-weight: 600 }
 .absent { color: var(--muted) }
