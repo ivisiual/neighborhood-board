@@ -110,6 +110,8 @@ def service_date(text, ctx):
 def menu_scope_followup(text):
     if not (DAY_TOKEN.search(text) or SLOTS.search(text) or ANY_SLOT.search(text) or ANY_DAY.search(text)):
         return False
+    # 居民否定前一批菜后仍可切换供餐日，余下内容必须是纯日期、餐次或问菜单。
+    text = re.sub(r"^(?:这些|这几道菜?)?都?不(?:想吃|喜欢|合适)(?:了)?[，,。]\s*", "", text)
     # A named slot without a new date can still have a full question attached.
     if SLOTS.search(text) and not DAY_TOKEN.search(text):
         text = MEAL_QUESTION.sub("", text)

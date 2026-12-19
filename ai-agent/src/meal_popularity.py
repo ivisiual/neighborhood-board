@@ -6,6 +6,7 @@ from unicodedata import normalize
 
 from agenttools import ToolError
 from dialogue import outcome
+from menu_compare import Comparison, number as ordinal_number, question_metric
 from menu_scope import (ANY_SLOT, DAY_TOKEN, EXTRA_MEAL, PORTION_PRICE, REPLACEMENT, SLOTS,
                         apply_scope, local_today, positive_scope, service_date)
 from planner import OFFER_FACT, Plan, meal_slot
@@ -84,9 +85,8 @@ RANK_LOOKUP = re.compile(r"还?(?:有卖|有没(?:有)?|有|能不能|可以|可
                          rf"(?:还剩下?|还有|剩下?|库存|余量)(?:几|多少)?份?|{PORTION_PRICE}(?:一份)?|什么价|啥价|价格|单价")
 RANK_SALES = re.compile(r"(?:一共|总共)?(?:(?:卖|售|[订点])(?:出|了|出去)?了?|销量(?:是|有)?)"
                         r"(?:几|多少)份?")
-RANK_GROUP = re.compile(r"(?:销量榜?|榜上|那)?(?:前[两二三四五2-5]名|"
-                        rf"(?:{RANK_ITEM.pattern})(?:和|跟|、)(?:{RANK_ITEM.pattern}))"
-                        r"(?:的|各|各自|分别|都|一共|总共)*(?P<question>.+)")
+RANK_GROUP = re.compile(r"(?:销量榜?|榜上|那)?(?:前([两二三四五2-5])名|"
+                        rf"(?:{RANK_ITEM.pattern})(?:和|跟|、)(?:{RANK_ITEM.pattern}))的?(?P<question>.+)")
 PORTION_GUIDE = "要看具体份数，请在「住户服务 → 销量榜」按下单日和餐次查看。"
 RANK_ORDER = re.compile(r"(?:(?:帮我|给我|我想|我要)?(?:来|要|订|点|预订|买))(?:[0-9一二两三四五六七八九十]+份)?")
 SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
@@ -105,16 +105,45 @@ def _rank_dates(query, today):
     return re.sub(r"([今昨前明])个儿?", r"\1天", query)
 
 
+def _rank_group(query, chart, keep, ctx):
+    text = SLOTS.sub("", DAY_TOKEN.sub("", query)).rstrip("呢吗啊呀吧?!。,")
+    group = RANK_GROUP.fullmatch(text)
+    if group:
+        question = group["question"]
+        simple = re.sub(r"^(?:各自?|分别|都)", "", question)
+        if RANK_SALES.fullmatch(simple):
+            return outcome("text", "榜单只显示菜名和名次。" + PORTION_GUIDE, keep)
+        args = question_metric(question)
+        if not args and RANK_LOOKUP.fullmatch(simple):
+            args = ("price" if "钱" in simple or "价" in simple else "available", 1)
+        if not args:
+            return None
+        metric, count = args
+        ranks = list(range(1, ordinal_number(group[1]) + 1)) if group[1] else [
+            ordinal_number(group[2] or "1"), ordinal_number(group[3] or "1")]
+    elif chart.get("pendingGroup") and text in ("", "那", "就", "看", "改成", "那就") and (
+            DAY_TOKEN.search(query) or SLOTS.search(query)):
+        ranks, metric, count = chart["pendingGroup"]
+    else:
+        return None
+    titles = [chart.get("ranks", {}).get(str(rank), []) for rank in ranks]
+    if len(set(ranks)) != len(ranks) or any(len(grouped) != 1 for grouped in titles):
+        return outcome("clarify", "名次重复、缺失或有并列，请按榜上显示的菜名逐一查询。", keep)
+    scope = apply_scope(query, chart.get("liveScope", {}), ctx)
+    if not scope or scope.get("date", "") < local_today(ctx).isoformat():
+        keep["mealPopularity"]["pendingGroup"] = [ranks, metric, count]
+        return outcome("clarify", "榜单是历史数据。想查哪一天的菜单？可以说「今天」或「明天午餐」。", keep)
+    detail = {"available": "有卖", "quantities": "还剩几份", "stock": "还剩几份"}.get(metric, "多少钱")
+    return {"plan": Plan(intent="offers"), "compare": Comparison(metric, count, titles=tuple(t[0] for t in titles)),
+            "rank_reference": {**keep["mealPopularity"], "liveScope": scope, "detail": detail}}
+
+
 def _rank_reference(query, chart, memory, ctx):
     """名次来自上次实际展示的榜单，价格和余量只从重新查询的可订菜单取得。"""
     keep = {k: v for k, v in memory.items() if k == "draftId"}
-    keep["mealPopularity"] = {k: v for k, v in chart.items() if k not in ("liveScope", "detail")}
-    group = RANK_GROUP.fullmatch(query.rstrip("呢吗啊呀吧?!。,"))
-    if group:
-        if RANK_SALES.fullmatch(group["question"]):
-            return outcome("text", "榜单只显示菜名和名次。" + PORTION_GUIDE, keep)
-        if RANK_LOOKUP.fullmatch(group["question"]):
-            return outcome("clarify", "要先查哪一道？可以问「第一名多少钱」或「第二名还有几份」。", keep)
+    keep["mealPopularity"] = {k: v for k, v in chart.items() if k not in ("liveScope", "detail", "pendingGroup")}
+    if grouped := _rank_group(query, chart, keep, ctx):
+        return grouped
     item = RANK_ITEM.search(query)
     live = chart.get("liveScope")
     if item:

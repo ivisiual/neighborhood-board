@@ -69,7 +69,7 @@ async function verifyPreferences(chat, ask, streams, dropNextResponse) {
   assert.equal(streams.length - start, 12)
 }
 
-async function exercise({ javaUrl, sql }) {
+async function exercise({ javaUrl, sql }, compareOnly = false) {
   config.javaBase = javaUrl
   config.communityCode = 'D001'
   // Give yesterday and tomorrow a dish with the same title but different prices.
@@ -172,6 +172,28 @@ async function exercise({ javaUrl, sql }) {
       }
       return reply
     }
+    if (compareOnly) {
+      wx.canIUse = key => key === 'request.object.enableChunked'
+      const dinner = await ask('今晚有什么饭', 'offers')
+      assert.equal(dinner.offers.length, 2)
+      const estimate = await ask('前两个各来两份多少钱', 'offers')
+      assert.match(estimate.text, /各 2 份合计 60\.00 元/)
+      assert.equal(snapshot(), before, '比价不能产生草稿或扣减库存')
+      const orderState = () => sql('SELECT (SELECT count(*) FROM board.meal_order), array_agg(remaining_qty ORDER BY id) FROM board.meal_offer')
+      const unchanged = orderState()
+      for (const [text, kind] of [['不订了，查我的订单', 'orders'], ['我先不下单了，看看今天有什么饭', 'offers']]) {
+        const quote = await ask('帮我订明天午餐一份番茄牛腩饭', 'draft')
+        assert.ok(quote.draft.draftId)
+        const index = chat.data.turns.length - 1
+        const reply = await ask(text, kind)
+        assert.match(reply.text, /已收起刚才的草稿/)
+        assert.equal(chat.data.turns[index].draft, null)
+        assert.match(chat.data.turns[index].text, /已放弃/)
+        assert.equal(orderState(), unchanged, '查单和放弃不能生成订单或改库存')
+      }
+      console.log('菜单比较、明确放弃并查单、明确放弃并看菜单通过。原卡片已收起，正式订单和库存不变。')
+      return
+    }
     const live = await ask('明天有什么饭', 'offers')
     const selection = tap({ index: chat.data.turns.length - 1, id: live.offers[0].offerId })
     chat.startBooking(selection)
@@ -216,7 +238,10 @@ async function exercise({ javaUrl, sql }) {
   }
 }
 
-await withEnvironment(exercise, {
+const options = {
   prepareAgent: startKnowledgeAgent, clock: new Date().toISOString(),
   backendEnv: { APP_PHONE_DEMO_ENABLED: 'true', APP_PHONE_DEMO_PASSWORD: password },
-})
+}
+// 两个用例各自获得独立的临时数据库，聊天额度和草稿互不干扰。
+await withEnvironment(args => exercise(args, true), options)
+await withEnvironment(args => exercise(args), options)

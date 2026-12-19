@@ -213,7 +213,7 @@ for(const fault of ['error','broken','disconnect','missing','wrongId']) {
   });
 }
 
-test('仅正式放弃回执收起本会话指定助手草稿，发送过程中不能确认、回查或手动放弃', async t => {
+async function checkDismissal(t, question, result = {}) {
   const {page,tasks} = await host(t);
   const draftId = '00000000-0000-4000-8000-000000000601';
   const other = '00000000-0000-4000-8000-000000000602';
@@ -234,14 +234,14 @@ test('仅正式放弃回执收起本会话指定助手草稿，发送过程中�
   const confirm = t.mock.method(java,'confirmDraft',async()=>({}));
   const lookup = t.mock.method(java,'listOrders',async()=>({items:[]}));
   const tap = {currentTarget:{dataset:{index:1,draftId}}};
-  const pending = page.send('这份不要了'); await tick();
+  const pending = page.send(question); await tick();
   const task = tasks.at(-1);
   task.push(line({type:'delta',text:'已放弃'}));
   await page.submitOrder(tap);
   await page.lookupOrder(tap);
   page.dropDraft(tap);
   assert.equal(page.data.turns[1].draft.draftId,draftId);
-  task.done('已放弃这份草稿。',{dismissedDraftId:draftId});
+  task.done('已放弃这份草稿。',{...result,dismissedDraftId:draftId});
   await pending;
   assert.equal(page.data.turns[1].draft,null);
   assert.match(page.data.turns[1].text,/已放弃/);
@@ -249,15 +249,40 @@ test('仅正式放弃回执收起本会话指定助手草稿，发送过程中�
   await page.submitOrder(tap);
   assert.equal(confirm.mock.callCount(),0);
   assert.equal(lookup.mock.callCount(),0);
+  return page;
+}
+
+test('仅正式放弃回执收起本会话指定助手草稿，发送过程中不能确认、回查或手动放弃', async t => {
+  await checkDismissal(t,'这份不要了');
 });
 
-test('回复文字、未知编号、非 text 和错误格式均不触发放弃，按钮仍能手动收起', async t => {
+test('放弃这份再看菜单，收起指定助手草稿，新菜单仍可选餐', async t => {
+  const offer = { offerId:'meal-1', title:'番茄牛腩饭', slots:['dinner'], remainingQty:2, unitPriceFen:1800 };
+  const page = await checkDismissal(t,'这份先不订了，看看晚餐菜单',{kind:'offers',offers:[offer]});
+  const index = page.data.turns.length - 1;
+  assert.equal(page.data.turns[index].offers[0].offerId,offer.offerId);
+  page.startBooking({currentTarget:{dataset:{index,id:offer.offerId}}});
+  assert.equal(page.data.booking.id,offer.offerId);
+});
+
+test('放弃这份再查我的订单，收起指定助手草稿并保留查询到的已提交订单', async t => {
+  const order = { orderId:'order-1', draftId:'another-draft', title:'时蔬饭', status:'SUBMITTED', qty:1, slot:'lunch' };
+  const page = await checkDismissal(t,'放弃这份草稿，查我的订单',{kind:'orders',orders:[order]});
+  const receipt = page.data.turns.at(-1).orders[0];
+  assert.equal(receipt.orderId,order.orderId);
+  assert.equal(receipt.statusLabel,'已提交');
+});
+
+test('仅有放弃文字、未知编号、未授权的回复类型和错误格式均不触发放弃，按钮仍能手动收起', async t => {
   const {page,tasks} = await host(t);
   const draftId = '00000000-0000-4000-8000-000000000603';
   const pending = page.send('订一份'); await tick();
   tasks[0].done('请确认',{kind:'draft',draft:{draftId,source:'agent'}});
   await pending;
   for (const fields of [{}, {dismissedDraftId:'demo-3'}, {dismissedDraftId:[draftId]},
+      {kind:'offers',offers:[]}, {kind:'orders',orders:[]},
+      {kind:'orders',orders:[],dismissedDraftId:'demo-3'}, {kind:'offers',offers:[],dismissedDraftId:[draftId]},
+      {kind:'draft',dismissedDraftId:draftId}, {kind:'sources',dismissedDraftId:draftId}, {kind:'clarify',dismissedDraftId:draftId},
       {dismissedDraftId:'00000000-0000-4000-8000-000000000604'}, {kind:'fallback',dismissedDraftId:draftId}]) {
     const sending = page.send('算了'); await tick();
     tasks.at(-1).done('已放弃',fields);

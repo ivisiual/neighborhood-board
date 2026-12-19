@@ -36,6 +36,7 @@ from planner import (
 )
 from agent_profile import load_profile
 from order_scope import order_query
+from menu_compare import Comparison, compare_displayed
 
 
 # 例如“邻居卖过这道菜吗”提到了菜，但问的是帖子。先排除这种情况，再把菜名当作菜单选择。
@@ -71,6 +72,7 @@ class Turn(TurnInput, total=False):
     ranked_title: str
     rank_reference: dict
     order_scope: dict
+    compare: Comparison
     popularity: dict
     # listing 保存按栏目浏览时的日期、栏目和翻页位置，和“查找特定物品”的 postQuery 分开。
     listing: dict
@@ -79,6 +81,7 @@ class Turn(TurnInput, total=False):
     model_deadline: float
     # 如果中途切换话题，previous_draft 用来找回之前生成的报价。preface 存放要附在回答前的提示。
     previous_draft: str | None
+    dismissed_draft: str
     preface: str
     forget_booking: bool
     reply: dict
@@ -240,6 +243,21 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         # 把“昨儿个”“上个礼拜”换成后续规则认识的“昨天”“上周”。明确不看排名时，去掉句首的旧话题。
         text = re.sub(r"([今昨前明])儿(?:个)?", r"\1天", text)
         text = re.sub(r"([这上本])(?:个)?(?:星期|礼拜)", r"\1周", text)
+        # 先按整句校验隐私，再允许放弃本次未提交草稿并执行一个独立的只读查询。
+        if memory.get("draftId") and "meal_booking" in profile.workflows:
+            parts = re.split(r"[，,。]+", text, maxsplit=1)
+            if len(parts) == 2 and STOP_SELECTION.fullmatch(parts[0].strip()):
+                request = parts[1].strip()
+                decision = None
+                if "get_my_orders" in profile.skills and "订单" in request:
+                    decision = order_query(request, None, state["context"])
+                    if decision is None and authoritative_intent(request) == "orders":
+                        decision = {"plan": Plan(intent="orders")}
+                elif "search_offers" in profile.skills and menu_browse_request(request, {}):
+                    decision = {"plan": Plan(intent="offers")}
+                if decision and "plan" in decision:
+                    return {**decision, "text": request, "memory": {}, "dismissed_draft": memory["draftId"],
+                            "preface": "已收起刚才的草稿，已提交的订单不受影响。\n"}
         if memory.get("booking") and "meal_booking" in profile.workflows:
             corrected = REVISED_COUNT.fullmatch(text)
             if corrected:
@@ -291,6 +309,9 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
                                        ranked_menu=prior.get("rankedMenu"))
             if popular is not None:
                 return popular
+            # 涉及比较对象的短问句要先用已展示菜单校验，再做通用能力判断。
+            if compared := compare_displayed(text, memory):
+                return compared
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.
         # 空串表示缺少可安全沿用的查帖条件，和从未留下 postQuery 的情况不同。仅有时间时请用户补充对象。
         if ("search_posts" in profile.skills and prior.get("postQuery") == ""
@@ -345,6 +366,12 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         memory = {} if state.get("forget_booking") else dict(state["memory"])
         preface = state.get("preface")
         answer = state.get("reply")
+        if dismissed := state.get("dismissed_draft"):
+            if answer["kind"] in ("offers", "orders", "text"):
+                answer = {**answer, "dismissedDraftId": dismissed}
+            else:
+                # 查询要求补充信息时也要让旧卡片和记忆保持一致。
+                answer = reply("text", answer["text"], dismissedDraftId=dismissed)
         # 若路由阶段已加过这段提示就跳过，防止同一段文字在气泡里出现两次。
         if preface and answer and not answer["text"].startswith(preface):
             answer = {**answer, "text": preface + answer["text"]}

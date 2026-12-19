@@ -48,7 +48,7 @@ function receiptText(order) {
 Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
-    streamText: '', streamStatus: '', sending: false, saving: false, error: '', messageError: '', canRetry: false, recoverIndex: -1,
+    streamText: '', streamStatus: '', sending: false, saving: false, error: '', messageError: '', canRetry: false, retryMessageId: '', recoverIndex: -1,
     dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
     realStatus: '', canChat: false, canBook: false, accessError: '', preferenceEditor: null, retrySeconds: 0
   },
@@ -76,8 +76,8 @@ Page({
     stream.finish?.();
     stream.abort?.();
   },
-  beginStream(typed) {
-    const stream = {fragments:[], text:'', timer:null, lastPaint:0, typed};
+  beginStream(restoreInput) {
+    const stream = {fragments:[], text:'', timer:null, lastPaint:0, restoreInput};
     this.stream = stream;
     const active = () => this.stream === stream && this.accountVersion === java.sessionVersion();
     // 只消费服务端已发的 delta。突发分块合并刷新，done 后最多再用十帧收尾。
@@ -124,6 +124,7 @@ Page({
     this.stopStream();
     this.accountVersion = java.sessionVersion();
     this.session = blankSession();
+    this.restoredMessageId = '';
     this.confirmKeys = Object.create(null);
     this.confirmingAction = null;
     this.cardDraft = null;
@@ -150,8 +151,8 @@ Page({
       contextBook: title ? '我想了解' + title + '的预订信息' : '',
       turns: [],
       draft: '',
-      error: '',
-      canRetry: false,
+      error: '', messageError: '',
+      canRetry: false, retryMessageId: '',
       recoverIndex: -1,
       dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: ''
     });
@@ -180,7 +181,7 @@ Page({
     if (stream.finish) return stream.finish();
     this.stopStream();
     this.sending = false;
-    if (this.currentAccount(this.epoch)) this.messageProblem('回复已中断，重试可继续查看结果。', stream.typed);
+    if (this.currentAccount(this.epoch)) this.messageProblem('回复已中断，重试可继续查看结果。', stream.restoreInput);
   },
   onUnload() {
     this.hidden = true;
@@ -192,7 +193,7 @@ Page({
   clearThread() {
     this.resetSession();
     this.setData({ streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, preferenceEditor: null, anchor: '',
-      booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', messageError: '', canRetry: false,
+      booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', messageError: '', canRetry: false, retryMessageId: '',
       recoverIndex: -1, contextTitle: '', contextBook: '' });
     this.refreshWait();
   },
@@ -353,8 +354,12 @@ Page({
     else this.setData({ unseen: true });
   },
   edit(e) {
-    if (!this.hidden && this.currentAccount(this.epoch))
-      this.setData({ draft: e.detail.value, canSend: !!e.detail.value.trim() });
+    if (this.hidden || !this.currentAccount(this.epoch)) return;
+    // 手动输入（包括删空）优先于失败回填，即使文字碰巧与上一个问题相同。
+    this.restoredMessageId = '';
+    if (this.stream) this.stream.restoreInput = false;
+    this.confirmingAction = null;
+    this.setData({ draft: e.detail.value, canSend: !!e.detail.value.trim() });
   },
   toggleTools() { this.setData({ toolsOpen: !this.data.toolsOpen }); },
   toggleDrop() { if (this.data.canDemo) this.setData({ dropResponse: !this.data.dropResponse }); },
@@ -457,6 +462,7 @@ Page({
   togglePreference(e) {
     const editor = this.data.preferenceEditor;
     if (!editor || !this.canManageChat()) return;
+    this.confirmingAction = null;
     const options = editor.options.map(option => option.label === e.currentTarget.dataset.label
       ? { ...option, selected: !option.selected } : option);
     const selection = options.filter(option => option.selected).map(option => option.label).join('、');
@@ -472,12 +478,13 @@ Page({
     this.confirmChatAction('清空饮食偏好？', '本小区后续的餐食推荐将不再参考已保存的口味。', '清空',
       () => this.send('清空我的偏好'));
   },
-  messageProblem(message, typed) {
+  messageProblem(message, restoreInput) {
     const pending = this.session.pending;
     if (!pending) return;
-    const restored = typed && !this.data.draft ? { draft: pending.text, canSend: true } : {};
+    this.restoredMessageId = restoreInput && !this.data.draft ? pending.messageId : '';
+    const restored = this.restoredMessageId ? { draft: pending.text, canSend: true } : {};
     this.setData({ ...restored, streamText:'', streamStatus:'', sending:false, error:message,
-      messageError:message, canRetry:true });
+      messageError:message, canRetry:true, retryMessageId:pending.messageId });
   },
   async send(e) {
     const preset = typeof e === 'string' ? e : e && e.currentTarget && e.currentTarget.dataset.text;
@@ -496,16 +503,27 @@ Page({
       return;
     }
     this.sending = true;
+    this.confirmingAction = null;
     const epoch = this.epoch;
     const mode = this.data.mode;
+    const previous = this.session.pending;
+    const autoFilled = previous?.messageId === this.restoredMessageId;
+    this.restoredMessageId = '';
     const body = outgoing(this.session, text);
     const turns = this.data.turns.slice();
+    const sameQuestion = previous?.messageId === body.messageId;
+    if (previous && !sameQuestion) {
+      const index = turns.findIndex(turn => turn.role === 'user' && turn.messageId === previous.messageId);
+      if (index >= 0) turns[index] = { ...turns[index], unanswered:true };
+    }
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
     this.cardDraft = null;
-    this.setData({ turns, streamText:'', streamStatus:'', booking: null, preferenceEditor: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', messageError:'', canRetry: false, recoverIndex: -1 });
+    this.setData({ turns, streamText:'', streamStatus:'', booking: null, preferenceEditor: null,
+      ...(!preset || autoFilled ? { draft: '', canSend: false } : {}), sending:true, error:'', messageError:'',
+      canRetry:false, retryMessageId:'', recoverIndex:-1 });
     this.jumpLatest();
-    const stream = mode === 'real' ? this.beginStream(!preset) : null;
+    const stream = mode === 'real' ? this.beginStream(!preset || (autoFilled && sameQuestion)) : null;
     try {
       const reply = mode === 'demo'
         ? demoReply(this.session, body.text, Date.now(), this.data.contextTitle)
@@ -520,7 +538,7 @@ Page({
       remember(this.session, reply);
       const next = this.data.turns.slice();
       const dismissed = reply.dismissedDraftId;
-      if (mode === 'real' && reply.kind === 'text' &&
+      if (mode === 'real' && ['text', 'offers', 'orders'].includes(reply.kind) &&
           typeof dismissed === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(dismissed) &&
           !this.confirmKeys[dismissed]) {
         next.forEach((turn, index) => {
@@ -541,11 +559,11 @@ Page({
         if (/^\d+$/.test(err.retryAfter) && seconds > 0 && Number.isSafeInteger(until)) {
           chatLimit = { owner: this.accountVersion, until };
           this.refreshWait();
-          return this.messageProblem('可以重试上一条消息，也可以继续提问。', !preset);
+          return this.messageProblem('可以重试上一条消息，也可以继续提问。', stream?.restoreInput);
         }
-        return this.messageProblem('请求过于频繁，请稍后再试。', !preset);
+        return this.messageProblem('请求过于频繁，请稍后再试。', stream?.restoreInput);
       }
-      this.messageProblem(err?.message || '真实服务连不上，请重试', !preset);
+      this.messageProblem(err?.message || '真实服务连不上，请重试', stream?.restoreInput);
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
       if (this.epoch === epoch && !stream?.cancelled) {
@@ -555,10 +573,10 @@ Page({
       }
     }
   },
-  retry() {
-    const pending = this.session && this.session.pending;
-    if (!pending) return;
-    return this.data.draft.trim() === pending.text ? this.send() : this.send(pending.text);
+  retry(e) {
+    const pending = this.session?.pending;
+    if (!this.data.canRetry || !pending || (e && e.currentTarget?.dataset?.messageId !== pending.messageId)) return;
+    return this.send(pending.text);
   },
   openResident() {
     wx.navigateTo({ url: '/pages/resident/index' });
@@ -728,6 +746,7 @@ Page({
     }
   },
   orderProblem(index, message) {
+    this.confirmingAction = null;
     const turns = this.data.turns.slice();
     turns[index] = { ...turns[index], recovery: message };
     this.setData({ turns, error: message, recoverIndex: index });

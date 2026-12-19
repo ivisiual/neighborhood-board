@@ -453,6 +453,107 @@ test('消息回包丢失会恢复原问题，重试复用同一编号并保留�
   assert.deepEqual(view.data.turns.map(r=>r.role),['user','assistant']);
 });
 
+test('失败后点别的快捷问题不把旧指令留在发送框，旧消息保留并标明未收到回复',async t=>{
+  const {view,sent}=await preferencePage(t,(_,count)=>{
+    if(count===1) throw Error('断开连接');
+    return {text:'社区规则如下'};
+  });
+  view.edit({detail:{value:'帮我订一份饭'}});
+  await view.send();
+  assert.equal(view.data.draft,'帮我订一份饭');
+  await view.send(tap({text:'社区规则'}));
+  assert.equal(view.data.draft,'');
+  assert.equal(view.data.canSend,false);
+  assert.equal(view.data.turns[0].unanswered,true);
+  assert.equal(view.data.turns[0].text,'帮我订一份饭');
+  await view.send(tap({}));
+  assert.deepEqual(sent.map(item=>item.text),['帮我订一份饭','社区规则']);
+});
+
+test('输入的草稿碰巧等于失败的快捷词，重试成功时仍保留手动输入的原文',async t=>{
+  const {view,sent}=await preferencePage(t,(_,count)=>{
+    if(count===1) throw Error('断开连接');
+    return {text:'菜单'};
+  });
+  view.edit({detail:{value:' 今晚有什么饭  '}});
+  await view.send(tap({text:'今晚有什么饭'}));
+  await view.retry(tap({messageId:sent[0].messageId}));
+  assert.deepEqual(sent[1],sent[0]);
+  assert.equal(view.data.turns.length,2);
+  assert.equal(view.data.draft,' 今晚有什么饭  ');
+  assert.equal(view.data.canSend,true);
+});
+
+test('改写原问题后换题失败，旧重试按钮不能误发另一条；新会话同一句也不能复用旧重试',async t=>{
+  const {view,sent,dialogs}=await preferencePage(t,()=>{throw Error('网络超时');});
+  view.edit({detail:{value:'今天卖得好的餐食'}});
+  await view.send();
+  const old=tap({messageId:sent[0].messageId});
+  view.edit({detail:{value:'昨天卖得好的餐食'}});
+  await view.send();
+  assert.notEqual(sent[1].messageId,sent[0].messageId);
+  await view.retry(old);
+  assert.equal(sent.length,2);
+  const current=tap({messageId:sent[1].messageId});
+  await view.retry(current);
+  assert.deepEqual(sent[2],sent[1]);
+  assert.equal(view.data.draft,'昨天卖得好的餐食');
+  view.newConversation();
+  dialogs[0].success({confirm:true});
+  assert.equal(view.data.canRetry,false);
+  assert.equal(view.session.pending,null);
+  await view.send('昨天卖得好的餐食');
+  assert.notEqual(sent[3].messageId,sent[1].messageId);
+  await view.retry(current);
+  assert.equal(sent.length,4);
+});
+
+test('回复未到时主动清空了输入框，切后台中断和回前台重试失败都不恢复已删的文字',async t=>{
+  let finish;
+  const {view,sent}=await preferencePage(t,(_,count)=>{
+    if(count===1)return new Promise(resolve=>{finish=resolve;});
+    throw Error('网络超时');
+  });
+  view.edit({detail:{value:'原提问'}});
+  const first=view.send();
+  view.edit({detail:{value:'待修改'}});
+  view.edit({detail:{value:''}});
+  view.onHide();
+  finish({text:'迟到的回复'});
+  await first;
+  await view.onShow();
+  assert.equal(view.data.draft,'');
+  assert.equal(view.data.canSend,false);
+  assert.equal(view.data.canRetry,true);
+  await view.retry(tap({messageId:sent[0].messageId}));
+  assert.deepEqual(sent[1],sent[0]);
+  assert.equal(view.data.draft,'');
+});
+
+test('新对话及清空偏好弹窗打开后发生了编辑，旧确认不能清除新草稿或新选择',async t=>{
+  const {view,sent,dialogs}=await preferencePage(t,()=>({}));
+  await view.openPreferences();
+  view.newConversation();
+  view.edit({detail:{value:'刚写好的新问题'}});
+  await dialogs.shift().success({confirm:true});
+  assert.equal(view.data.draft,'刚写好的新问题');
+  assert.equal(view.data.turns.length,2);
+  view.clearPreferences();
+  view.togglePreference(tap({label:'不吃辣'}));
+  await dialogs.shift().success({confirm:true});
+  assert.equal(sent.length,1);
+  assert.match(view.data.preferenceEditor.selection,/不吃辣/);
+});
+
+test('新对话弹窗打开后订单进入待回查状态，旧确认不能抹去待回查的卡片',async t=>{
+  const {view,dialogs}=await preferencePage(t,()=>({}));
+  view.setData({turns:[model.present({kind:'draft',draft:model.demoDraft(),text:'请核对'})]});
+  view.newConversation();
+  view.orderProblem(0,'确认未收到回复');
+  await dialogs[0].success({confirm:true});
+  assert.equal(view.data.turns[0]?.recovery,'确认未收到回复');
+});
+
 test('暂停订餐时错误栏保留重试和订单入口；成功后报价卡只显示订单状态', t => {
   const fs=require('node:fs'), path=require('node:path');
   const template=fs.readFileSync(path.join(__dirname,'../miniprogram/pages/chat/index.wxml'),'utf8');

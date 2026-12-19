@@ -989,6 +989,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        dismissedDraftId:
+          type: string
+          format: uuid
+          description: 明确放弃草稿后继续查菜单时，仅收起同会话对应的未提交助手草稿。
         conversationId:
           type: string
           format: uuid
@@ -1022,6 +1026,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        dismissedDraftId:
+          type: string
+          format: uuid
+          description: 明确放弃草稿后继续查单时，仅收起同会话对应的未提交助手草稿。
         conversationId:
           type: string
           format: uuid

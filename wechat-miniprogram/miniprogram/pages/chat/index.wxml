@@ -48,6 +48,7 @@
       <view wx:for="{{turns}}" wx:key="id" class="turn {{item.role}}">
         <view wx:if="{{item.role==='assistant'}}" class="byline"><view class="avatar"><image src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view><text>邻里小帮手</text></view>
         <view class="bubble"><text selectable="true">{{item.text}}</text></view>
+        <text wx:if="{{item.unanswered}}" class="caption">未收到回复</text>
         <block wx:if="{{item.role==='assistant'}}">
           <view wx:for="{{item.citations}}" wx:for-item="cite" wx:for-index="ci" wx:key="key" class="citation">
             <button class="citation-link" hover-class="pressed" data-index="{{index}}" data-cite="{{ci}}" aria-expanded="{{cite.opened}}" bindtap="openCitation">
@@ -129,7 +130,7 @@
       <view wx:if="{{retrySeconds || messageError || (error && recoverIndex<0)}}" class="problem" role="alert">
         <text wx:if="{{retrySeconds}}">提问有点快，请等 {{retrySeconds}} 秒再发送。可以先写好下一条消息。</text>
         <text wx:else>{{messageError || error}}</text>
-        <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" disabled="{{retrySeconds!==0 || saving || sending}}" data-keep="1" bindtap="retry">重试</button><button wx:if="{{mode==='real' && canBook}}" class="pill-action" bindtap="openResident">手动预订</button></view>
+        <view class="fallback-actions"><button wx:if="{{canRetry && (mode==='demo' || canChat)}}" class="pill-action" disabled="{{retrySeconds!==0 || saving || sending}}" data-message-id="{{retryMessageId}}" bindtap="retry">重试原问题</button><button wx:if="{{mode==='real' && canBook}}" class="pill-action" bindtap="openResident">手动预订</button></view>
       </view>
       </block>
       <view id="tail-a" class="tail"></view><view id="tail-b" class="tail"></view>

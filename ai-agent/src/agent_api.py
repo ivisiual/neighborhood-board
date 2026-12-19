@@ -162,11 +162,13 @@ class SourcesReply(ReplyBase):
 class OffersReply(ReplyBase):
     kind: Literal["offers"]
     offers: list[Offer]
+    dismissedDraftId: Identifier | None = None
 
 
 class OrdersReply(ReplyBase):
     kind: Literal["orders"]
     orders: list[Order]
+    dismissedDraftId: Identifier | None = None
 
 
 class DraftReply(ReplyBase):

@@ -11,6 +11,7 @@ from capabilities import SKILL_ANCHORS, register_interceptor
 from dialogue import NON_MENU_SUBJECT, POLICY_OBJECT, REQUEST_BREAK, external_reply, outcome, preserved, reply
 from preferences import personalize
 from order_scope import current_orders
+from menu_compare import compare_live
 from menu_filters import MenuFilters, parse_menu_update
 from menu_scope import (
     DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_detail,
@@ -247,7 +248,10 @@ def compare_menu(text, memory):
         return None
     if RELATIVE_PRICE.fullmatch(text) and "unitPriceFen" in comparison:
         return {"plan": Plan(intent="offers")}
-    item = COMPARE_ITEM.fullmatch(text)
+    corrected = re.sub(r"^(?:不是|不对|说错了|我说错了)[，,\s]*(?:我(?:想)?问的是|我说的是|我是说|是)?", "", text)
+    item = COMPARE_ITEM.fullmatch(corrected)
+    if item and text != corrected and (PRICE.search(text) or STOCK.search(text)):
+        return {"plan": Plan(intent="offers"), "text": corrected}
     if item and not PRICE.search(text) and not STOCK.search(text):
         return {"plan": Plan(intent="offers"), "text": item[1] + comparison["question"]}
     return None
@@ -411,9 +415,10 @@ def offers_turn(state, profile):
     text = state["text"]
     previous = state["memory"]
     ranked_title = state.get("ranked_title")
+    compare = state.get("compare")
     title = ranked_title or state.get("menu_title")
     # 从榜单等入口点名重新查菜，原来的翻页位置和候选列表不再适用。
-    if title:
+    if title or (compare and compare.titles):
         previous = {k: v for k, v in previous.items() if k == "draftId"}
     memory = preserved(previous, profile)
     update = parse_menu_update(text)
@@ -422,7 +427,7 @@ def offers_turn(state, profile):
     baseline = previous.get("relativePrice")
     if not baseline and "unitPriceFen" in comparison:
         baseline = {"price": comparison["unitPriceFen"], "low": old_filters.min_fen, "high": old_filters.max_fen}
-    relative = baseline and RELATIVE_PRICE.fullmatch(text)
+    relative = not compare and baseline and RELATIVE_PRICE.fullmatch(text)
     more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous
                                           or previous.get("menuScope") or previous.get("menuFilters")))
     referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
@@ -430,7 +435,7 @@ def offers_turn(state, profile):
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
     ))
     # 只有追问才沿用旧范围。scope 管日期和午晚餐，filters 管预算和饮食条件。
-    continuing = (update.active or more or detail or relative or menu_scope_followup(text)
+    continuing = (compare or update.active or more or detail or relative or menu_scope_followup(text)
                   or ("historyOffset" in previous and menu_detail(text, previous)))
     scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
     if reference := state.get("rank_reference"):
@@ -469,7 +474,7 @@ def offers_turn(state, profile):
                             more=more, today=day == today, detail=history_detail)
     # 平时先查可订项。仅当指定今天且对应餐次没有可订项等条件成立时，才考虑补查当天记录。
     rows = visible_offers(ctx.offers(day=day, slot=scope.get("slot")), scope.get("slot"), day)
-    if day == today and not rows and not title and not detail:
+    if day == today and not rows and not title and not detail and not compare:
         records = ctx.menu_history(day)
         if any(not scope.get("slot") or scope["slot"] in row["slots"] for row in records):
             return history_turn(scope, filters, records, previous, today=True, more=more)
@@ -491,6 +496,11 @@ def offers_turn(state, profile):
         filters = MenuFilters(filters.min_fen, filters.max_fen)
     if filters.active:
         rows = sorted((row for row in available if filters.matches(row)), key=lambda row: row["serviceDate"])
+    if compare:
+        # 只比较之前展示的候选，不能按实时排序用别的菜顶替。
+        for key in ("booking", "offerId", "qty", "slot", "date", "candidateIds"):
+            memory.pop(key, None)
+        return compare_live(compare, rows, memory)
     note = ""
     prefs = getattr(state["context"], "preferences", None)
     # 个人偏好是额外的一步。主动指定饮食条件、取消忌口或查看具体菜时，尊重当前操作。
@@ -645,7 +655,11 @@ def book_turn(state, profile):
             memory["candidateIds"] = []
             return outcome("offers", "上次列出的菜现在都不符合条件了，要调整预算或再看看菜单吗？",
                            memory, offers=[])
-    selected = selected_offer(text, rows, old)
+    # 比价后点名另一日的菜属于全新的选择。指代、同日替换、原预算条件仍按原卡片编号核对。
+    new_day = (scope.get("date") and day != scope["date"] and "menuFilters" not in old
+               and explicit_qty and explicit_slot and BOOKING.search(text) and named_menu_reply(text, {})
+               and not MENU_ORDINAL.search(text))
+    selected = selected_offer(text, rows, {} if new_day else old)
     # 首轮“帮我订两份”缺少菜名。保留 qty=2 和候选 ID，等用户说“第一个”。
     if len(selected) != 1:
         choices = (selected or rows)[:10]

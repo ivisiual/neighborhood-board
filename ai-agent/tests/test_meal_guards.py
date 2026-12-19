@@ -55,6 +55,31 @@ class MealGuardsTest(unittest.TestCase):
             self.assertEqual(stop["tools"], [])
             self.assertNotIn("create_draft", later["tools"])
 
+    def test_stop_card_and_continue_reading_in_one_message(self):
+        for text, kind, calls in (
+                ("不订了，查我的订单", "orders", ["my_orders"]),
+                ("我先不下单了，看看今天有什么饭", "offers", ["offers"]),
+                ("放弃草稿，查一下我今天的订单", "orders", ["my_orders"])):
+            with self.subTest(text=text), tempfile.TemporaryDirectory() as directory:
+                quote, followup, after = play("meal_ordering", [
+                    {"text": "帮我订两份晚餐番茄牛腩饭"}, {"text": text}, {"text": "确认下单"},
+                ], directory)
+                card = quote["body"]["draft"]["draftId"]
+                self.assertEqual(followup["body"]["kind"], kind)
+                self.assertEqual(followup["body"].get("dismissedDraftId"), card)
+                self.assertEqual(followup["tools"], calls)
+                self.assertNotIn("请在小程序确认卡", after["body"]["text"])
+                self.assertNotIn("create_draft", after["tools"])
+
+    def test_read_only_interruption_does_not_dismiss_a_quote(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, query, after = play("meal_ordering", [
+                {"text": "帮我订两份晚餐番茄牛腩饭"}, {"text": "查我的订单"}, {"text": "确认下单"},
+            ], directory)
+            self.assertEqual(query["body"]["kind"], "orders")
+            self.assertNotIn("dismissedDraftId", query["body"])
+            self.assertIn("确认卡", after["body"]["text"])
+
     def test_browse_only_cannot_create_or_resume_draft(self):
         cases = [
             ("今晚先别帮我订两份番茄牛腩饭，我只想看看。", "offers"),
