@@ -13,6 +13,24 @@ from post_search import SPAN, post_window
 
 
 FOOD = re.compile(r"吃|饭|菜|餐|美食|便当|小炒|面条|饺子|馄饨|米粉|盒饭|夜宵|宵夜|点单|哪几?道(?!题)")
+# 无需重复“饭菜”的两类表达。量词和订购动作可独立指向餐食榜，但要先排除带其他商品的问句。
+METRIC = (
+    r"(?:销|销售|下单|预[订定]|点餐|点单|订单|订购)量|"
+    r"(?:销售|热卖|热销|畅销|人气|热度|下单|预[订定]|点单|订购)(?:排行榜?|排名|榜单?|top|冠军|前[一二三123])|"
+    r"销冠|热销|畅销|热卖|日榜|上榜"
+)
+ORDER_TREND = (
+    r"(?:点|订|定|预[订定]|下单|订购)(?:了|的|得|过|餐|单){0,2}"
+    r"(?:(?:人数?|份数)?(?:最|比较|特别|挺|很|较|更)(?:多(?!少)|火)|(?:人数?|份数|得|的)多(?!少))|"
+    r"(?:最多人|很多人|好多人)(?:在|都|喜欢|爱)*(?:点|吃|订|下单|预订)"
+)
+RANK_SIGNAL = re.compile(rf"{METRIC}|{ORDER_TREND}")
+CHART_WORDS = re.compile(
+    r"请问|麻烦|给我|帮我|能不能|可以|想知道|我想|我来|看|查|列|显示|统计|推荐|一下|一览|下周|下个?月|明年|下|出来|"
+    r"咱们?|我们|这里|小区|社区|本|里|邻里集|大家|都|最|比较|[高大好快多少]|"
+    r"按|排个?序|排行|排名|榜单?|日榜|每[日天]|当天|冠军|前[一二三123]名?|第[一二三123]名?|top[123]?|什么|啥|哪[个款些种几样]*|"
+    r"[个些是有在的了呢吗啊呀吧呗那再只就,。?!~]"
+)
 # Colloquial performance predicates take 得, 的, 地 or no particle. Keep the
 # adjective attached to the sales verb, so “有人卖好吃的” remains a post search.
 SELLING = (
@@ -21,53 +39,85 @@ SELLING = (
     r"好卖|热卖|卖爆|走俏"
 )
 TREND = re.compile(
-    rf"{SELLING}|最火|火爆|很火|比较火|热门|热销|爆款|畅销|抢手|最?受欢迎|人气|流行|"
-    r"(?:销|销售|下单|预[订定]|点餐|点单|订单|订购)量(?:第一|(?:比较|最)?[高大多])?|"
+    rf"{METRIC}|{ORDER_TREND}|{SELLING}|最火|火爆|很火|比较火|热门|爆款|抢手|最?受欢迎|人气|流行|"
     r"热度|排行榜?|榜单|排名|排第[一1]|top[123]?|(?:下单|预[订定]|点餐|点单|订购)份数(?:第一|高|最[高大多])|"
     r"(?:[点订定买卖抢吃]|下单|预订|订购)(?:了|的|得|过|餐|单|的人|的人数|量|份数){0,3}(?:最多|比较多|多的|多$)|"
-    r"(?:最多人|很多人|好多人)(?:在|都|喜欢|爱)*(?:点|吃|订|买)"
+    r"(?:最多人|很多人|好多人)(?:在|都|喜欢|爱)*买"
 )
 NEIGHBORS = re.compile(r"大家|大伙|邻[居里]|街坊|住户|小区的人|业主|(?:小区|社区).{0,6}都(?:在|爱)")
 # The ranking is public, the identities behind it are not. A short follow-up
 # can request a buyer list without repeating the dish or any ranking keyword.
 PRIVATE_RANK = re.compile(
     r"(?:谁|哪些人|哪几户|哪些住户|哪些邻居)(?:都|还)?(?:买|点|订|下单|预订)(?:了|过|的)|"
-    r"(?:买家|卖家|购买者|下单人|点餐人|供餐人|住户|业主|邻居|顾客|订户|订餐人|的人).{0,6}"
-    r"(?:名单|姓名|电话|手机号码?|微信号?|联系方式|住址|门牌|都是谁|是谁)|"
+    r"(?:买|点|订|下单)(?:的|得|了|量)?最[多高](?:的|是)*(?:谁|哪[一家个几]?[人户]|住户|买家|邻居|业主)|"
+    r"(?:买家|卖家|购买者|下单人|点餐人|供餐人|住户|业主|邻居|顾客|订户|订餐人|的人|订单).{0,6}"
+    r"(?:名单|姓名|名字|电话|手机号码?|微信号?|联系方式|住址|门牌|都是谁|是谁)|"
     r"(?:发我|告诉我|给我|列出|导出|帮我查).{0,18}(?:联系电话|联系方式|电话号码|微信号|门牌号)"
 )
 COMMON_CHOICE = re.compile(
-    r"(?:都在|一般|平时|最常|常|最爱|爱|喜欢|最喜欢|都)?(?:吃|点|订|买)(?:的|了|些|点)*(?:啥|什么|哪)|"
-    r"(?:都|最|比较)(?:爱|喜欢|常)(?:点|吃|订)|(?:什么|啥|哪).{0,8}(?:都在|都爱|都喜欢)(?:点|吃|订)"
+    r"(?:吃|点|订|买|下单)(?:的|了|些|点)*(?:啥|什么|哪)|"
+    r"(?:都|最|比较)(?:爱|喜欢|常)(?:点|吃|订|买|下单)|(?:什么|啥|哪).{0,8}(?:都在|都爱|都喜欢)(?:点|吃|订)"
 )
 OTHER = re.compile(
     r"怎么做|做法|教程|规则|规定|退订|取消|取餐|交接|配送|我的订单|谁家|谁在|哪个人|哪位|"
     r"小区外|周边|附近|外卖|饭店|餐厅|餐馆|帖子|发帖|拼单|拼团|团购|闲置|二手|转租|"
     r"电影|音乐|游戏|天气|火灾|着火|消防|加热|热饭|热菜|别推荐|不想看|不要看|我的预订|"
-    r"哪家|谁卖|发的帖|原帖|联系方式|电话|微信号|住址|名单"
+    r"哪家|谁卖|发的帖|原帖|联系方式|电话|微信号|住址|名单|发布|怎么发|如何发|退款|公约"
 )
 PERSONAL = re.compile(r"我(?:自己)?(?:的|家)?(?:最爱|最常|常|(?:点|订|买|卖|吃|预订|下单)(?:了|过|的|得|出|最))")
 REVENUE = re.compile(r"营业额|销售额|销售金额|成交额|总收入|销售收入|利润|赚钱|赚了?多少钱|卖了多少钱")
 BOTTOM = re.compile(r"最[低少差慢]|最不(?:受欢迎|畅销|好卖)|垫底|倒数")
-SHORT_RANK = re.compile(r"(?:那|这里面|其中|这几个|哪个|哪种|哪道|哪款|哪些|什么|啥|有|是|更|的|呢|啊|呀|[?？。！!，,])*")
+SHORT_RANK = re.compile(r"(?:查|看|那|这里面|其中|这几个|哪个|哪种|哪道|哪款|哪些|什么|啥|有|是|最|高|好|多|更|的|呢|啊|呀|[?？。！!，,])*")
 RECENT_MENU = re.compile(
     r"(?:请问|帮我看看|那|咱们|我们|这个|本|小区|社区|里|最近|近期|这几天|这两天|现在|今天|今晚|午餐|晚餐)*"
     r"(?:有(?:什么|啥|哪些)|有没?有)(?:好吃的|吃的|好吃的菜)(?:推荐|可以订|可订|吗|呀|呢|[？?。！!])*"
 )
-FOLLOW = re.compile(rf"(?:那|{REPLACEMENT}|换|改|看看|再看|只看|就看|怎么样|咋样|如何|的|呢|啊|呀|吧|[?？。！!，,])*+")
+FOLLOW = re.compile(rf"(?:那|{REPLACEMENT}|换|改|看看?|查查?|再|只|就|怎么样|咋样|如何|不对|我说的?是?|说错了|"
+                    r"都算上|都看|一起算|一起看|的|呢|啊|呀|吧|[?？。！!，,])*+")
+CHANGE_DAY = re.compile(r"(?:那|再|我想)?(?:换|改)(?:一|个)?(?:天|日子|日期|时间)[吧呢?。!]*")
+ALL_SLOTS = re.compile(rf"全天|整天|一整天|午晚餐不限|{ANY_SLOT.pattern}")
+WEEKDAY = re.compile(r"(上|本|这|下)?周([一二三四五六日天])")
+STEP_DAY = re.compile(r"(?:再)?(?:往|向)?([前后上下])[一1][天日]|第[二2]天")
+DAY_RANGE = re.compile(rf"({DAY_TOKEN.pattern})(?:到|至|~|—)({DAY_TOKEN.pattern})")
 LEADER = re.compile(r"(?:那|这个|这道菜|第一名|榜首|第一个|排第一的|最火的|现在|今天|今晚|午餐|晚餐|中午|晚上)*"
                     r"(?:还能订|能订|可订|能不能订|还有|有吗|有卖|多少钱|什么价|还剩几份)(?:吗|呢|啊|[？?。！!])*")
 SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
 MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
 
 
+def _rank_dates(query, previous, today):
+    """Resolve rank-specific days before the generic rolling period parser sees them."""
+    def weekday(match):
+        week = {"上": -1, "下": 1}.get(match[1], 0)
+        offset = "一二三四五六日".index(match[2].replace("天", "日"))
+        return (today + timedelta(days=week * 7 + offset - today.weekday())).isoformat()
+
+    query = WEEKDAY.sub(weekday, query)
+    query = query.replace("前晚", "前天晚上").replace("前日", "前天")
+    query = re.sub(r"([今昨前明])个儿?", r"\1天", query)
+    # “昨天 → 前一天”相对的是刚才的榜单。对多日榜单移动一天没有唯一解释。
+    step = STEP_DAY.search(query)
+    if step:
+        if previous and previous["start"] != previous["end"]:
+            return query, True
+        offset = -1 if step[1] in ("前", "上") else 1
+        base = date.fromisoformat(previous["start"]) if previous else today
+        try:
+            target = base + timedelta(days=offset)
+        except OverflowError:
+            return query, True
+        query = STEP_DAY.sub(target.isoformat(), query, count=1)
+    return query, False
+
+
 # “大家最近都在点什么”要统计一段时间的预订。先在这里确定问题范围，后面 popularity_turn 才查工具。
 def popularity_route(text, previous, memory, ctx):
     query = re.sub(r"\s+", "", normalize("NFKC", text)).lower()
     query = re.sub(r"((?:最)?近|过去)([一二两三0-9]+)个(月|星期|礼拜)", r"\1\2\3", query)
-    original = query
+    today = local_today(ctx)
+    original, ambiguous = _rank_dates(query, previous, today)
     # 同时保留原句和去掉否定条件的句子。例如“不要午餐，换成晚餐”只应统计晚餐。
-    query = positive_scope(query)
+    query = positive_scope(original)
     ranking = TREND.search(query)
     if (ranking or previous) and PRIVATE_RANK.search(query):
         return {"plan": Plan(intent="decline")}
@@ -80,10 +130,16 @@ def popularity_route(text, previous, memory, ctx):
         if previous.get("leader"):
             return {"plan": Plan(intent="offers"), "ranked_title": previous["leader"]}
         return outcome("clarify", "这次没有唯一的第一名。想查哪道菜现在能不能订？", memory)
-    all_slots = ANY_SLOT.search(query)
+    if previous and (CHANGE_DAY.fullmatch(query) or ambiguous and FOLLOW.fullmatch(SLOTS.sub("", STEP_DAY.sub("", query)))):
+        return outcome("clarify", "想看哪一天的销量榜？可以说「昨天」或「前天」。",
+                       {**memory, "mealPopularity": previous})
+    all_slots = ALL_SLOTS.search(query)
     slot = None if all_slots else meal_slot(query)
     period = SPAN.search(query) or DAY_TOKEN.search(query)
-    short = SLOTS.sub("", DAY_TOKEN.sub("", SPAN.sub("", ANY_SLOT.sub("", query))))
+    date_range = DAY_RANGE.search(query)
+    daily = re.search(r"每一?[日天]|日榜|(?<![昨前])日销量", query)
+    short = SLOTS.sub("", DAY_TOKEN.sub("", SPAN.sub("", ALL_SLOTS.sub("", DAY_RANGE.sub("", query)))))
+    short = short.replace("日销量", "销量")
     if PERSONAL.search(short):
         return None
     keep = {k: v for k, v in memory.items() if k == "draftId"}
@@ -96,11 +152,16 @@ def popularity_route(text, previous, memory, ctx):
     # 只说“那午餐呢”需要前一轮榜单作为背景。否则一个餐次本身不能触发销量查询。
     follow = previous and (all_slots or SLOTS.search(original) or slot or period) and FOLLOW.fullmatch(short)
     # A generic "which one is popular?" requires an immediately preceding menu or ranking.
-    contextual = (previous or memory.get("candidateIds")) and SHORT_RANK.fullmatch(TREND.sub("", short))
+    contextual = (previous or memory.get("candidateIds") or "menuScope" in memory) and SHORT_RANK.fullmatch(
+        TREND.sub("", short))
+    # “销量榜”在本小区可独立查询。“手机销量榜”“昨天什么卖得好”没有指明餐食，不能猜。
+    standalone = RANK_SIGNAL.search(short) and not CHART_WORDS.sub("", RANK_SIGNAL.sub("", short))
     shared = NEIGHBORS.search(query) and COMMON_CHOICE.search(query)
-    if not (follow or (ranking and (food or contextual)) or
-            (shared and (food or re.search(r"点(?:的|了)?(?:啥|什么)", query)))):
+    if not (follow or (ranking and (food or contextual or standalone)) or
+            (shared and (food or re.search(r"(?:点|下单|订)(?:的|了)?(?:啥|什么)", query)))):
         return None
+    if ambiguous:
+        return outcome("clarify", "想看哪一天的销量榜？可以说「昨天」或「前天」。", memory)
     if BOTTOM.search(query):
         return outcome("clarify", "只能查询有效预订份数靠前的餐食，暂时无法按销量从低到高查询。", keep)
     # A resident may repeat the full predicate when changing the slot, e.g.
@@ -111,25 +172,39 @@ def popularity_route(text, previous, memory, ctx):
         return outcome("clarify", "想看午餐还是晚餐的热度？也可以说「餐次不限」。", keep)
     if EXTRA_MEAL.search(query):
         return outcome("clarify", "目前可按午餐或晚餐统计预订热度，想看看哪一餐？", keep)
-    today = local_today(ctx)
+    menu = memory.get("menuScope", {}) if contextual else {}
+    if re.search(r"下周|下个?月|明年", query):
+        return outcome("clarify", "只能查询截至今天的预订，想看哪一天？", keep)
     day = service_date(query, ctx)
-    if day == "invalid":
+    if date_range and len(DAY_TOKEN.findall(query)) == 2:
+        days = [service_date(token, ctx) for token in date_range.groups()]
+        if "invalid" in days or days[0] > days[1]:
+            return outcome("clarify", "请按先后顺序指定有效日期，例如「前天到昨天」。", keep)
+        start, end = map(date.fromisoformat, days)
+    elif day == "invalid":
         return outcome("clarify", "想查哪天的热门餐食？可以说「昨天」或「近七天」。", keep)
     # 明确某一天优先，其次解析时间段，再考虑沿用上轮范围。都没有时默认含今天的近七天。
-    if day:
+    elif day:
         start = end = date.fromisoformat(day)
     elif period:
         start, end = post_window(query, today)
+    elif daily:
+        start = end = today
     elif inherit:
         start, end = date.fromisoformat(previous["start"]), date.fromisoformat(previous["end"])
+    elif menu.get("date"):
+        start = end = date.fromisoformat(menu["date"])
     else:
         start, end = today - timedelta(days=6), today
     # 起止日都计入，日期相减得到 30 就覆盖 31 天。超过范围或包含未来日期时先询问用户。
     if end > today or (end - start).days >= 31:
         return outcome("clarify", "只能统计截至今天、最多 31 天的预订。要看近七天的热门餐食吗？", keep)
-    if not all_slots and inherit:
-        slot = slot or previous["slot"]
-    return {"popularity": {"start": start.isoformat(), "end": end.isoformat(), "slot": slot}, "memory": keep}
+    if not all_slots and not slot:
+        slot = previous["slot"] if inherit else menu.get("slot")
+    scope = {"start": start.isoformat(), "end": end.isoformat(), "slot": slot}
+    if daily and start != end:
+        return outcome("clarify", "一次只能查一天的日榜，想先看哪一天？", {**keep, "mealPopularity": scope})
+    return {"popularity": scope, "memory": keep}
 
 
 # 断点建议放在 ctx.meal_popularity。检查 start、end、slot 三个实参，比只看标题更容易发现跨轮错误。

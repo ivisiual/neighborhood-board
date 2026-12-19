@@ -4,6 +4,7 @@ import re
 from unicodedata import normalize
 
 from dialogue import outcome
+from listing_browse import IDLE_GROUPS
 from menu_scope import DAY_TOKEN, MORE, local_today, service_date
 from planner import Plan
 from post_intent import OUTSIDE_SEARCH, PRIVATE_FIELDS, PUBLISH_COMMAND
@@ -65,21 +66,32 @@ def listing_route(text, prior, ctx):
     # 同时提到两个栏目时不在这里替用户任选一个。返回 None 让后续路由继续处理。
     if idle and sams:
         return None
+    extra = {}
     if idle or sams:
         category = "idle" if idle else "sams"
         # “有哪些闲置”和“闲置塑料杯”不同。指定物品时要按主题找，不应随便列出几条最新闲置。
-        if directed_subject(rest, category):
-            # A bare item name after a market category is a directed lookup.
-            if re.fullmatch(r"(?:二手|闲置)(?:的)?[\w]{1,12}[?]?", q) and not re.search(
-                    r"能|可|要|吗|什么|是否|为啥|哪些|发|买卖|平台|交易|意思|算|价格", q):
-                return {"plan": Plan(intent="posts"), "text": q}
+        subject = directed_subject(rest, category)
+        subject = {"电器": "家电", "数码产品": "数码", "电子产品": "数码"}.get(subject, subject)
+        if category == "idle" and subject in IDLE_GROUPS:
+            extra["group"] = subject
+        elif subject:
+            # 时间、礼貌用语与“有……吗”不影响具体物品检索。避免分类模型把“电饭煲”当成餐食。
+            lookup = re.sub(r"^(?:请|麻烦)?(?:帮我)?(?:查|搜|看|找)(?:一下|下)?", "", q)
+            item = r"(?:二手|闲置)的?\w{1,12}"
+            specific = re.fullmatch(rf"{item}[?]?", lookup) or re.fullmatch(
+                rf"有(?:没有|没|哪些|什么|啥)?(?:人|邻居)?{item}[?]?", SPAN.sub("", lookup))
+            if specific and not re.search(
+                    r"能|可|要|是否|为啥|发|买卖|平台|交易|意思|算|价格|多少钱|是什么|有哪些要求", lookup):
+                return {"plan": Plan(intent="posts"), "text": lookup}
             return None
         # 只改栏目且没有改时间时，可以沿用原先的日期窗口。切换后从新栏目的开头读。
         if prior and not period and re.search(r"(?:那边|呢|换成|改成)", q):
             return {"plan": Plan(intent="posts"), "listing": {
-                "category": category, "start": prior["start"], "end": prior["end"], "offset": 0}}
+                "category": category, "start": prior["start"], "end": prior["end"], "offset": 0, **extra}}
     elif prior:
         category = prior["category"]
+        if prior.get("group"):
+            extra["group"] = prior["group"]
         if MORE.fullmatch(q):
             if not prior["more"]:
                 return outcome("text", "这个范围的帖子已经看完了，可以换个日期再查。", {"listing": prior})
@@ -100,13 +112,13 @@ def listing_route(text, prior, ctx):
         prompt = ("想看哪天发布的帖子？可以说「昨天」或「最近七天」。" if day == "invalid"
                   else "只能查已经发布的帖子。想看看今天的吗？")
         return outcome("clarify", prompt, {"listing": {"category": category, "start": None,
-                         "end": today.isoformat(), "more": False, "offset": 0,
+                         "end": today.isoformat(), "more": False, "offset": 0, **extra,
                          "suggested": None if day == "invalid" else "今天"}})
     if day:
         start = end = date.fromisoformat(day)
     else:
         start, end = post_window(q, today)
     scope = {"category": category, "start": start.isoformat() if start else None,
-             "end": end.isoformat(), "offset": 0}
+             "end": end.isoformat(), "offset": 0, **extra}
     # intent 都是 posts。有没有附带 listing 则决定了 post_skill 走栏目浏览还是具体主题检索。
     return {"plan": Plan(intent="posts"), "listing": scope}

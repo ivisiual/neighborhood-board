@@ -13,6 +13,17 @@ from post_search import (
 
 
 _LABEL = {"idle": "闲置物品", "sams": "山姆拼单"}
+# 工具只提供一级栏目。按公开标题识别可浏览的子类，避免把正文中顺带提及的物品当成出售目标。
+_SMALL = (r"小家电|电饭[锅煲]|电磁炉|空气炸锅|微波炉|烤箱|电水壶|电热水壶|电风扇|电扇|"
+          r"台灯|落地灯|吹风机|电吹风|破壁机|榨汁机|豆浆机|咖啡机|吸尘器|加湿器|扫地机器人")
+_APPLIANCES = rf"{_SMALL}|家电|电器|洗衣机|烘干机|冰箱|冰柜|空调|电视机?|净水器|洗碗机|油烟机|空气净化器"
+_FURNITURE = r"家具|书桌|书架|书柜|床头柜|衣柜|鞋柜|沙发|换鞋凳|茶几|餐桌|餐椅|折叠桌|折叠椅|藤编椅|置物架|双人床|单人床"
+IDLE_GROUPS = {
+    "家电": re.compile(_APPLIANCES), "小家电": re.compile(_SMALL),
+    "家具": re.compile(_FURNITURE), "家具家电": re.compile(rf"{_FURNITURE}|{_APPLIANCES}"),
+    "数码": re.compile(r"数码|电子产品|手机|耳机|相机|电脑|平板|显示器|音箱|游戏机|投影仪|键盘|鼠标"),
+}
+_PARTS = re.compile(r"配件|零件|遥控器|滤芯|滤网|排水管|保护套|手机壳|手机膜|电视柜|电脑桌|电脑椅")
 _SEEKING = re.compile(r"求收|收购|求买|想要收|求闲置|有没有(?:人|谁|邻居)|借给?我|能借|找失主|失物|"
                       r"(?<![可愿以])借(?:用|个|一|把|台|张|辆)|(?:想|求|有偿)借")
 _BUYER_INVITATION = re.compile(r"(?:想买|想收|想借)的(?:邻居|朋友)?(?:请|可以|来|留|私信)|谁有需要|有没有人要")
@@ -46,9 +57,9 @@ class ListingPage(NamedTuple):
 
 
 # 列表的一页最多展示三项。它和后端工具的网络分页独立，后者要先把授权范围内的记录读完整。
-def browse_listings(ctx, category: str, start: date | None, end: date, *, offset=0) -> ListingPage:
+def browse_listings(ctx, category: str, start: date | None, end: date, *, offset=0, group=None) -> ListingPage:
     """Page over authorized, deduplicated rows in Shanghai publication order."""
-    label = _LABEL[category]
+    label = "闲置" + group if group else _LABEL[category]
     # 有起始日就按发布历史查，没有则要求当前仍开放。这个区别也会影响下方如何处理已关闭帖子。
     historical = start is not None
     if not historical:
@@ -90,6 +101,10 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
             continue
         if category == "idle" and not _is_item_offer(title, body):
             continue
+        if group:
+            subject = re.split(r"附带|赠送|附赠|配有", title, maxsplit=1)[0] or title
+            if not IDLE_GROUPS[group].search(subject) or _PARTS.search(subject):
+                continue
         full = title + " " + body
         # 标记关闭既看状态也看撤下、结束等文字。历史页可以展示，但要明确标出“已关闭”。
         closed = row["state"] == "closed" or RETIRED.search(full) or _FINISHED.search(full)

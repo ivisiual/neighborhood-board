@@ -119,13 +119,26 @@ class StudioTest(unittest.TestCase):
             lab.chat.return_value = {"reply": {}, "trace": {"intent": "meal_popularity", "tools": [tool]}}
             self.assertEqual(evaluate_intents(lab, path)["passed"], 0)
 
+    def test_rounds_eval_catches_wrong_first_turn_before_a_correct_answer(self):
+        path = self.root / "rounds.json"
+        path.write_text(json.dumps([{"messages": ["今天的销量榜", "我的订单"],
+                                     "prior": ["meal_popularity"], "expected": "orders"}]), encoding="utf8")
+        lab = Mock()
+        lab.chat.side_effect = [
+            {"reply": {}, "trace": {"intent": "rule", "tools": [{"name": "search_rules"}]}},
+            {"reply": {}, "trace": {"intent": "orders", "tools": [{"name": "my_orders"}]}}]
+        row = evaluate_intents(lab, path)["rows"][0]
+        self.assertEqual(row["prior"], ["rule"])
+        self.assertFalse(row["ok"])
+
     def test_reports_use_fresh_fixtures(self):
         self.chat("记住我不吃肉")
         for name, total in (("meal_ordering", 40), ("after_sales", 10)):
             path = "/api/"+name+"/"
             report = self.client.post(path+"evaluate").json()
             self.assertEqual(report["passed"], total, [r for r in report["rows"] if r["failed"]])
-            sizes = {"intent_blind": 56, "intent_holdout": 30, "intent_validation": 24, "intent_sales": 20}
+            sizes = {"intent_blind": 56, "intent_holdout": 30, "intent_validation": 24, "intent_sales": 20,
+                     "intent_rounds": 32}
             self.assertEqual({k: v["total"] for k, v in report["intents"].items()},
                              sizes if name == "meal_ordering" else {})
             for suite in report["intents"].values():

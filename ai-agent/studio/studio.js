@@ -265,11 +265,13 @@ async function evaluation(){
     const ratio=(filter,err)=>{const rows=d.rows.filter(filter);return rows.filter(r=>!r.failed.includes(err)).length+" / "+rows.length};
     const intentPanels=Object.entries(d.intents||{}).map(([id,suite])=>{
       const mistakes=suite.rows.filter(r=>!r.ok);
-      const title={intent_blind:"调优集",intent_holdout:"首轮留出复测",intent_validation:"第二轮留出复测",intent_sales:"餐食销量与追问"}[id]||id;
+      const title={intent_blind:"调优集",intent_holdout:"首轮留出复测",intent_validation:"第二轮留出复测",intent_sales:"餐食销量与追问",intent_rounds:"多轮纠正和话题切换"}[id]||id;
       return '<article><div class="line"><h2>意图专项 · '+html(title)+'</h2><b>'+suite.passed+' / '+suite.total+'</b></div>'+
-        '<p>核对末轮意图、实际工具和全程无预订草稿。'+(id==="intent_sales"?"热度题另核对下单日期与餐次。":"")+'离线评测，不衡量答案内容。</p>'+
+        '<p>核对末轮意图、实际工具和全程无预订草稿。'+(id==="intent_rounds"?"多轮题逐轮核对意图。":"")+
+        (suite.rows.some(r=>r.expectedScope)?"热度题另核对下单日期与餐次。":"")+'离线评测，不衡量答案内容。</p>'+
         '<details'+(mistakes.length?" open":"")+'><summary>逐题查看 · '+mistakes.length+' 条未命中</summary>'+
         [...mistakes,...suite.rows.filter(r=>r.ok)].map(r=>'<details><summary>'+ (r.ok?"通过":"未命中")+' · '+html(r.messages.join(" → "))+'</summary><p>预期 '+html(intentName(r.expected))+' · 实际 '+html(intentName(r.actual))+'</p>'+
+          (r.prior?'<p>前序预期 '+html(r.expectedPrior.map(intentName).join(" → "))+'<br>前序实际 '+html(r.prior.map(intentName).join(" → "))+'</p>':"")+
           (r.expectedScope?'<p>预期范围 '+rankScope(r.expectedScope)+'<br>实际范围 '+rankScope(r.scope)+'</p>':"")+
           '<code>'+html(r.tools.join(" → ")||"未调用工具")+'</code></details>').join("")+'</details></article>';
     }).join("");

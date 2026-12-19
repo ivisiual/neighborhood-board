@@ -112,13 +112,21 @@ def is_private_request(text):
     return bool(OUTSIDE_SCOPE.search(text) or (THIRD_PARTY.search(text) and PRIVATE_RESOURCE.search(text)))
 
 
+def personal_order_query(text):
+    # 先区分“我订过什么”和“我订的餐怎么取消”。前者需要查本人记录，后者可能要查通用操作规则。
+    return bool(re.search(
+        r"我(?:自己)?的?(?:餐食|订餐|订饭)?订单(?:列表|明细|记录|有哪些|有几|还有|里有)|"
+        r"我.{0,12}(?:下的单|下过的单|下(?:过|了)(?:哪些|几笔|什么|多少)单|"
+        r"订(?:了|过)(?:哪|什么|几|啥)|点(?:了|过)(?:什么|啥)[吗呢呀吧？?。！! ]*$|"
+        r"(?:点|订|定|买)(?:了|过|的)都?有?(?:哪些?|什么|几|啥)(?:份|道|个)?[饭菜餐]|"
+        r"(?:点|订|定)的(?:那份|那道)?(?:饭|餐|菜)[吗呢呀吧？?。！! ]*$|预订记录|订餐记录)", text)
+        and not re.search(r"规则|怎么|如何|怎样|流程|能否|可不可以|可以.{0,4}取消|退订|谁能|可见", text))
+
+
 # 先想“这个问题应当向谁查证”。规则查已发布条款，本人订单查订单服务，报价和余量查菜单。
 def authoritative_intent(text, lexicon=None):
     """Facts about a live order or offer must not be inferred from published rules."""
-    # 先区分“我订过什么”和“我订的餐怎么取消”。前者需要查本人记录，后者可能要查通用操作规则。
-    if (re.search(r"我(?:自己)?的?(?:餐食|订餐|订饭)?订单(?:列表|明细|记录|有哪些|有几|还有|里有)|"
-                  r"我.{0,12}(?:下的单|下过的单|订了(?:哪|什么|几|啥)|订过(?:哪|什么|几|啥)|预订记录|订餐记录)", text)
-            and not re.search(r"规则|怎么|如何|怎样|流程|能否|可不可以|可以.{0,4}取消|退订|谁能|可见", text)):
+    if personal_order_query(text):
         return "orders"
     if ORDER_REF.search(text):
         # The resident may supply a terminal state and ask which actions are allowed.

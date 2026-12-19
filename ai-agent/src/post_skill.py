@@ -36,7 +36,7 @@ def posts_turn(state, profile):
     if scope := state.get("listing"):
         start = date.fromisoformat(scope["start"]) if scope["start"] else None
         page = browse_listings(state["context"], scope["category"], start,
-                               date.fromisoformat(scope["end"]), offset=scope["offset"])
+                               date.fromisoformat(scope["end"]), offset=scope["offset"], group=scope.get("group"))
         # 记住栏目、日期、页位置等信息，便于区分“下一页”和“换个栏目”。
         memory["listing"] = {**scope, "more": page.more, "suggested": page.suggested}
         return outcome("text", page.text, memory, **({"postReferences": page.refs} if page.refs else {}))

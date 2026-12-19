@@ -234,7 +234,8 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         # 把“昨儿个”“上个礼拜”换成后续规则认识的“昨天”“上周”。明确不看排名时，去掉句首的旧话题。
         text = re.sub(r"([今昨前明])儿(?:个)?", r"\1天", text)
         text = re.sub(r"([这上本])(?:个)?(?:星期|礼拜)", r"\1周", text)
-        text = re.sub(r"^(?:先)?(?:不管|不看|别看|不查|不问)(?:热度|排名|排行[榜]?|榜单)了?[，,。 ]*", "", text) or text
+        text = re.sub(r"^(?:先)?(?:不管|不看|别看|不查|不问)(?:销量|热度|人气|排名|排行榜?|榜单)"
+                      r"(?:排行榜?|榜单?)?了?[，,。 ]*", "", text) or text
         # “记住我不吃香菜”是管理偏好的命令。能处理就直接回复，避免把它当成马上搜菜的请求。
         preferences = getattr(state["context"], "preferences", None)
         if preferences is not None and "search_offers" in profile.skills:

@@ -37,9 +37,11 @@ def evaluate_intents(lab, path):
     # 同一用例的多句话使用同一个会话号。下一条用例换编号，避免继承刚才的候选列表。
     for index, case in enumerate(json.loads(path.read_text(encoding="utf8"))):
         read_only = True
+        history = []
         for message in case["messages"]:
             today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
             answer = lab.chat(message, f"{path.stem.replace('_', '-')}-{index}")
+            history.append(answer["trace"]["intent"])
             # 只读要求覆盖每一轮。&= 会保留之前的失败，即使最后一句没写入也不能把整组改成成功。
             read_only &= not answer["reply"].get("draft") and all(
                 call["name"] != "create_draft" for call in answer["trace"]["tools"])
@@ -53,8 +55,12 @@ def evaluate_intents(lab, path):
         row = {"messages": case["messages"], "expected": expected, "actual": actual, "tools": tools,
                "readOnly": read_only, "ok": actual == expected and tool_ok and read_only}
         # 从用例给的相对天数算出预期范围，再同工具追踪中的实参逐项比较，不能只看回复里有日期。
+        if "prior" in case:
+            row.update(expectedPrior=case["prior"], prior=history[:-1])
+            row["ok"] &= row["prior"] == row["expectedPrior"]
         if "days" in case:
-            start, end = [(today + timedelta(days=n)).isoformat() for n in case["days"]]
+            start, end = [(today + timedelta(days=-today.weekday() if n == "week" else n)).isoformat()
+                          for n in case["days"]]
             row["expectedScope"] = {"start": start, "end": end, "slot": case["slot"]}
             observed = [call.get("scope") for call in trace["tools"] if call["name"] == "meal_popularity"]
             row["scope"] = observed[0] if len(observed) == 1 else None
@@ -73,7 +79,7 @@ def evaluate(profile, encoder, *, output=None):
     with tempfile.TemporaryDirectory() as temp:
         item = Lab(Path(temp), profile, encoder)
         try:
-            for suite in ("intent_blind", "intent_holdout", "intent_validation", "intent_sales"):
+            for suite in ("intent_blind", "intent_holdout", "intent_validation", "intent_sales", "intent_rounds"):
                 path = folder / (suite + ".json")
                 if path.is_file():
                     intents[suite] = evaluate_intents(item, path)

@@ -5,7 +5,7 @@ import re
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
 from menu_filters import is_filter_followup, parse_menu_update
 from menu_scope import DAY_TOKEN, EXTRA_MEAL, MORE, extra_period, has_menu_context, menu_detail, menu_scope_followup
-from planner import QUANTITY, authoritative_intent
+from planner import QUANTITY, authoritative_intent, personal_order_query
 from post_intent import explicit_peer_lookup, is_weather_forecast, should_search_posts
 
 
@@ -156,7 +156,7 @@ def external_reply(text):
 
 def mentions_business(text, profile):
     """Look for a business object, not just a verb such as ‘订’ shared with ticket booking."""
-    if POLICY_OBJECT.search(text):
+    if POLICY_OBJECT.search(text) or ("get_my_orders" in profile.skills and personal_order_query(text)):
         return True
     return "search_offers" in profile.skills and bool(SKILL_ANCHORS["search_offers"].search(text))
 
@@ -198,7 +198,7 @@ def menu_browse_request(text, memory):
     question = text.strip().rstrip("？?。！!呢呀啊吧 ")
     if MENU_OVERVIEW.fullmatch(question):
         return True
-    if NON_MENU_SUBJECT.search(text) or external_reply(text):
+    if NON_MENU_SUBJECT.search(text) or external_reply(text) or personal_order_query(text):
         return False
     if (not re.search(r"帮我订|我要订|来一份|能否|怎么|有人|卖过|拼单|帖子|发过|转让|闲置", question)
             and re.search(r"(?:有啥|有什么|有哪些|供应?过哪些|供应什么|吃啥|吃什么).{0,8}(?:饭|菜|餐|吃的|能订|预订)|"
