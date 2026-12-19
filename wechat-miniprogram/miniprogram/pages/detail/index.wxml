@@ -1,9 +1,11 @@
 <view class="wrap reading-page">
+  <canvas id="photoCanvas" type="2d" class="processing-canvas"></canvas>
   <view wx:if="{{error}}" class="detail-feedback"><view class="error">{{error}}</view>
     <button class="detail-retry" bindtap="refresh">重新加载</button>
     <button wx:if="{{!post}}" class="compact" bindtap="backToBoard">回到小区大厅</button>
   </view>
   <block wx:if="{{post}}">
+    <button wx:if="{{standalone}}" class="compact to-board" bindtap="backToBoard">‹ 回到小区大厅</button>
     <view class="card post-sheet">
       <view class="between">
         <text class="pill {{post.category}}">{{post.categoryName}}</text>
@@ -16,6 +18,14 @@
         <text wx:if="{{post.day}}" class="meta">{{post.day}} 供应</text>
       </view>
       <view class="post-body" selectable="true">{{post.body}}</view>
+      <button wx:if="{{canShare}}" class="share-post" open-type="share" disabled="{{busy || saving || sharePending}}">
+        <image class="share-image" mode="aspectFill" src="{{shareCover || '/assets/share.png'}}"/>
+        <view class="share-copy">
+          <view>{{sharePending ? '正在准备封面…' : '转发给好友或群'}}</view>
+          <view class="meta">{{sharePending ? '详情仅限本小区获批住户。' : shareCover ? '对方会看到这张封面，详情仅限本小区获批住户。' : '使用邻里集封面，详情仅限本小区获批住户。'}}</view>
+        </view>
+        <text class="share-arrow" aria-hidden="true">›</text>
+      </button>
       <view wx:if="{{post.category === 'meal'}}" class="meal-help">
         <button wx:if="{{post.canOpenOffer}}" class="primary" bindtap="openOffer">开启餐食预订</button>
         <view wx:if="{{post.offer}}" class="meta">{{post.offer.pickupNote}} · 剩余 {{post.offer.remainingQty}} 份</view>

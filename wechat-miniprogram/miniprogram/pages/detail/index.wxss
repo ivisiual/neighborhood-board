@@ -7,6 +7,15 @@
 }
 .post-body {margin-top:8px;font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .post-actions {margin-top:10px}
+.reading-page button.to-board {margin:0 0 10px;background:transparent;padding:7px 0}
+.post-sheet button.share-post {
+  display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;margin:14px 0 0;
+  padding:10px;border-radius:12px;background:#edf2e7;text-align:left;color:#275b40;
+}
+.share-image {width:65px;height:52px;flex:none;border-radius:8px}
+.share-copy {flex:1;min-width:0;font-size:14px;line-height:1.45;font-weight:600;white-space:normal}
+.share-copy .meta {margin-top:2px;font-weight:400}
+.share-arrow {flex:none;font-size:22px}
 
 .meal-help {margin-top:16px}
 .post-sheet .photo-grid {margin-top:12px}

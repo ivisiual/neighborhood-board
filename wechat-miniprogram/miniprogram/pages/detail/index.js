@@ -2,6 +2,7 @@ const { api, decorate, displayTime, message, isTemporaryError, toast, key, confi
 const samples = require('../../samples');
 const java = require('../../java-client');
 const events = require('../../client-events');
+const sharing = require('../../post-share');
 const { detailUnavailable } = require('../../resident-board');
 const { yuan, demoDraft, offerIdFor, stage, uuid } = require('../../chat-model');
 
@@ -26,18 +27,27 @@ function mergeComments(previous, incoming) {
 }
 
 Page({
-  data: { canBook:false, canChat:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1, bookTotal:'', commentError:'' },
+  data: { canShare:false, sharePending:false, shareCover:'', canBook:false, canChat:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1, bookTotal:'', commentError:'' },
   onLoad(params) {
     this.id = params.id || '';
     this.javaMode = !require('../../config').env && !(params.sample === '1' && samples.available());
-    this.setData({javaMode:this.javaMode});
+    const standalone = typeof getCurrentPages === 'function' && getCurrentPages().length === 1;
+    this.setData({javaMode:this.javaMode, standalone});
     this.setData({ sample: params.sample === '1' && samples.available() });
     if (this.data.sample && wx.hideShareMenu) wx.hideShareMenu();
+  },
+  onReady() {
+    this.canvasReady = true;
+    this.prepareShare();
   },
   onShow() {
     this.inactive = false;
     if (this.javaMode && /^(sample-|local-)/.test(this.id)) {
       wx.redirectTo({url:'/pages/board/index'}); return;
+    }
+    if (this.javaMode && !java.isLoggedIn() && sharing.detailPath(this.id)) {
+      wx.reLaunch({url:'/pages/login/index?source=invite&postId=' + this.id});
+      return;
     }
     this.viewEvent = this.viewEvent || 'pending';
     return this.load(false);
@@ -48,6 +58,8 @@ Page({
     this.version = (this.version || 0) + 1;
     this.visit = (this.visit || 0) + 1;
     this.closeGallery();
+    this.cancelShare();
+    this.setData({canShare:false, sharePending:false, shareCover:''});
     this.setData({ canChat:false, canBook:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving:false, bookMax:0, bookQty:1, bookTotal:'', moreError:'', commentError:'', error });
   },
   denyAccess(error) {
@@ -62,6 +74,7 @@ Page({
   async load(append) {
     if (this.inactive || (append && (this.data.busy || !this.data.next))) return;
     const v = this.version = (this.version || 0) + 1;
+    const session = java.sessionVersion();
     this.setData({ busy: true, error: '', moreError: '' });
     try {
       const cursor = append ? this.data.next : '';
@@ -93,7 +106,11 @@ Page({
       const bookMax = post.offer ? Math.min(5,post.offer.remainingQty) : 5;
       const bookQty = bookMax > 0 ? Math.max(1, Math.min(bookMax, this.data.bookQty)) : 0;
       this.setData({bookSlots:slots.map(id=>({id,label:id==='lunch'?'午餐':'晚餐'})),bookSlot,bookMax,bookQty,bookTotal:bookMax ? yuan(post.offer?.unitPriceFen * bookQty) : ''});
+      const canShare = !this.data.sample && sharing.openPost(post, this.id);
+      const reuse = append && canShare && this.shareVisit?.session === session &&
+        this.data.post?.thumbnails[0]?.src === post.thumbnails[0]?.src;
       this.setData({ post, admin: r.admin, items, next: r.next });
+      if (!reuse) this.startShare(canShare, session);
       if (this.javaMode && this.viewEvent === 'pending') {
         this.viewEvent = 'recorded';
         events.track('post_view', post.id);
@@ -249,6 +266,7 @@ Page({
       else await detailApi(action, { id: this.id, commentId: cid || '', version: this.data.post.version });
       if (visit !== this.visit) return;
       if (action === 'hide') {
+        this.clearDetail();
         wx.reLaunch({ url: '/pages/board/index' });
         return;
       }
@@ -264,7 +282,51 @@ Page({
     if (accessLost(error)) this.denyAccess(error);
     else toast(label);
   },
-  onShareAppMessage() { return { title: '邻里集 · 小区住户信息', imageUrl: '/assets/share.png', path: '/pages/detail/index?id=' + encodeURIComponent(this.id) }; },
+  mayShare() {
+    return !this.inactive && this.shareVisit && !this.data.sample && sharing.openPost(this.data.post, this.id) &&
+      (!this.javaMode || (java.isLoggedIn() && this.shareVisit.session === java.sessionVersion()));
+  },
+  cancelShare() {
+    const visit = this.shareVisit;
+    this.shareVisit = null;
+    if (visit?.timer) clearTimeout(visit.timer);
+    visit?.stop?.();
+  },
+  startShare(canShare, session) {
+    this.cancelShare();
+    const sharePending = canShare && !!this.data.post.thumbnails[0]?.src;
+    this.setData({canShare, sharePending, shareCover:''});
+    if (!canShare) return;
+    const visit = this.shareVisit = {session};
+    if (!sharePending) return;
+    // Start the deadline before onReady so even a missing canvas cannot block sharing.
+    visit.cancelled = new Promise(resolve => { visit.stop = resolve; });
+    visit.timer = setTimeout(() => this.finishShare(visit, ''), 1500);
+    this.prepareShare();
+  },
+  finishShare(visit, path) {
+    if (this.shareVisit !== visit || !this.data.sharePending) return;
+    clearTimeout(visit.timer);
+    visit.stop();
+    const canShare = !!this.mayShare();
+    this.setData({canShare, sharePending:false, shareCover:canShare ? path : ''});
+  },
+  async prepareShare() {
+    const visit = this.shareVisit;
+    if (!this.canvasReady || !this.data.sharePending || !visit || visit.started) return;
+    visit.started = true;
+    const current = () => this.shareVisit === visit && this.data.sharePending && this.mayShare();
+    try {
+      const path = await sharing.prepareCover(this, this.data.post.thumbnails[0].src, current, visit.cancelled);
+      this.finishShare(visit, path);
+    } catch (_) {
+      this.finishShare(visit, '');
+    }
+  },
+  onShareAppMessage() {
+    if (!this.mayShare() || this.data.busy || this.data.saving) return sharing.card();
+    return sharing.card(this.data.post, this.id, this.data.shareCover);
+  },
   openOffer() {
     if (this.data.post?.canOpenOffer) wx.navigateTo({url:'/pages/compose/index?offerFor=' + encodeURIComponent(this.id)});
   },

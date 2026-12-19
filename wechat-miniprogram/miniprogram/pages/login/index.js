@@ -1,4 +1,5 @@
 const java = require('../../java-client');
+const { detailPath } = require('../../post-share');
 const messages = {
   expired:'登录已过期，请重新登录。',
   password:'密码已更新，请使用新密码登录。'
@@ -7,6 +8,7 @@ Page({
   data:{method:'wechat',busy:false,canDev:false,error:'',notice:'',signedIn:false},
   onLoad(params = {}) {
     this.source = params.source === 'invite' ? 'invite' : 'direct';
+    this.sharedPost = this.source === 'invite' ? detailPath(params.postId) : '';
     this.setData({canDev:java.usingLocalTestResident(),notice:Object.prototype.hasOwnProperty.call(messages,params.reason) ? messages[params.reason] : '',
       method:params.reason === 'password' ? 'phone' : 'wechat'});
   },
@@ -54,8 +56,10 @@ Page({
     try {
       const me = await java.getMe();
       if (this.closed || version !== java.sessionVersion()) return;
-      const target = me.status === 'approved' ? 'board' : 'resident';
-      wx.reLaunch({url:'/pages/'+target+'/index?source='+this.source,fail:()=>{
+      const url = me.status === 'approved'
+        ? this.sharedPost || '/pages/board/index?source=' + this.source
+        : '/pages/resident/index?source=' + this.source;
+      wx.reLaunch({url,fail:()=>{
         if (!this.closed) this.setData({busy:false,error:'暂时无法打开页面，请重试。'});
       }});
     } catch (_) {
