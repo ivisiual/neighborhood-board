@@ -133,6 +133,60 @@ class StudioPlanningTest(unittest.TestCase):
             for private in ("香菜", "番茄牛腩饭", "一居室", "今晚有什么饭", "最近有人转租吗"):
                 self.assertNotIn(private, str(body))
 
+    def test_debug_switch_from_rank_to_dated_market_and_then_policy(self):
+        options = {"live": True, "modelDebug": True}
+        self.ask("最近小区里什么吃的最火", **options)
+        for question, ids in (("前天有什么闲置", ["desk-lamp"]), ("今天有什么闲置物品", ["paper", "rack"]),
+                              ("那昨天呢", ["cups"])):
+            result = self.ask(question, **options).json()
+            trace, reply = result["trace"], result["reply"]
+            self.assertEqual((trace["intent"], trace["skill"]), ("idle", "search_posts"))
+            self.assertEqual([t["name"] for t in trace["tools"]], ["visible_posts"])
+            self.assertEqual([p["postId"] for p in reply["postReferences"]], ids)
+            self.assertNotIn("draft", reply)
+            scope = trace["context"]["listing"]
+            self.assertEqual(scope["start"], scope["end"])
+            self.assertIn(scope["start"], reply["text"])
+            call, = trace["planner"]["calls"]
+            self.assertEqual((call["name"], call["status"]), ("compose_lookup", "ok"))
+            request = json.loads(self.send.call_args.args[0].content)
+            self.assertEqual(json.loads(request["input"]), {"category": "idle", "count": len(ids), "dated": True})
+            for value in (question, *ids, *(p["title"] for p in reply["postReferences"])):
+                self.assertNotIn(value, str(request))
+        policy = self.ask("怎么发布闲置").json()
+        self.assertEqual(policy["trace"]["skill"], "answer_policy")
+        self.assertTrue(policy["reply"]["citations"])
+        specific = self.ask("谁有闲置塑料杯").json()
+        self.assertEqual(specific["trace"]["intent"], "posts")
+        self.assertEqual([r["postId"] for r in specific["reply"]["postReferences"]], ["cups"])
+
+    def test_listing_only_expands_dates_on_request(self):
+        empty = self.ask("今天有什么拼单").json()
+        self.assertEqual(empty["trace"]["intent"], "sams")
+        self.assertFalse(empty["reply"].get("postReferences"))
+        self.assertIn("最近七天", empty["reply"]["text"])
+        wider = self.ask("好").json()
+        self.assertEqual(wider["trace"]["intent"], "sams")
+        self.assertEqual([p["postId"] for p in wider["reply"]["postReferences"]], ["fruit", "fruit-banana"])
+        other = self.ask("不看拼单了，改看前天的二手").json()
+        self.assertEqual(other["trace"]["intent"], "idle")
+        self.assertEqual([p["postId"] for p in other["reply"]["postReferences"]], ["desk-lamp"])
+
+    def test_refused_booking_retrieves_limit_even_after_menu(self):
+        self.ask("今晚有什么饭")
+        result = self.ask("我不是要下单，就是想问问一顿最多能订几份").json()
+        self.assertEqual(result["trace"]["intent"], "rule")
+        self.assertEqual({c["name"] for c in result["trace"]["tools"]}, {"search_rules"})
+        self.assertEqual(result["reply"]["citations"][0]["docId"], "quantity")
+        self.assertIn("最多五份", result["reply"]["text"])
+
+    def test_future_day_accept_and_separate_item_purposes(self):
+        self.assertEqual(self.ask("明天有什么闲置").json()["trace"]["tools"], [])
+        for text, ids in (("好", ["paper", "rack"]), ("能借到打孔用的电钻吗", ["drill"]),
+                          ("有没有二手电钻", ["drill-sale"])):
+            result = self.ask(text).json()
+            self.assertEqual([p["postId"] for p in result["reply"]["postReferences"]], ids)
+
     def test_debug_meal_popularity_after_casual_chat(self):
         self.ask("我想吃麦当劳")
         response = self.ask("最近小区里什么吃的最火", live=True, modelDebug=True).json()

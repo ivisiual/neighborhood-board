@@ -1,0 +1,106 @@
+"""Distinguish browsing a category from finding an item or asking about policy."""
+from datetime import date
+import re
+from unicodedata import normalize
+
+from dialogue import outcome
+from menu_scope import DAY_TOKEN, MORE, local_today, service_date
+from planner import Plan
+from post_intent import OUTSIDE_SEARCH, PRIVATE_FIELDS, PUBLISH_COMMAND
+from post_search import SPAN, TIME_REPLY, post_window
+
+
+IDLE = re.compile(r"闲置品?|闲物|闲货|二手|旧物|旧货|跳蚤市场|转卖|转让|不用的东西|闲着的东西")
+SAMS = re.compile(r"山姆(?:单|团购?)?|拼单|拼团|开团|团购|组团|凑单|拼购|拼车买|一起买|拼(?=些?(?:啥|什么|哪些))")
+PROCEDURE = re.compile(
+    r"如何|怎么|怎样|为什么|规矩|限制|要求|政策|注意|流程|步骤|能否发布|能不能发|允许|可以发|禁止|"
+    r"审核|违规|保证金|赔偿|收费|手续费|退款|垫付|差价|付款|风险|安全|举报|投诉|匿名|联系|交接|"
+    r"我想卖|我要卖|我想出|我要出|帮我卖|帮我发|我发的|我的闲置|我的订单|我的帖子|我发布|自己发|"
+    r"我想转让|我要转让|我要发|我要开团|能发|可以吗|需要|可见|多久|取消|退订|能卖|能转让"
+)
+# Strip only browsing language. A remaining product name, rental requirement, etc.
+# must go to the directed search, even when the category and time are explicit.
+BROWSE_WORDS = re.compile(
+    # Polite requests, read actions and audience.
+    r"麻烦你?|请问|帮忙|帮我|给我|可不可以|能不能|可以|想要|我想|请|查询|搜索|浏览|盘点|推荐|"
+    r"[查搜看找翻逛瞧瞅刷列挑淘](?:一下|出来|出|下)?|一(?=[查搜看找翻逛瞧瞅刷列挑淘])|"
+    r"咱们?|我们?|这个|本|小区|社区|邻居们?|住户|街坊|大家|业主|群里|楼里|附近|里面|里|[这那][儿边]|院子?|"
+    # Publication, participation and generic, non-product nouns.
+    r"有哪些|哪[些个]|什么样?|是否|正在|现在|目前|当前|最新|新增|更新|上架|刚刚?|"
+    r"发布|出售|出手|出掉|转手|转出|挂(?:出来|出|上)?|参加|参团|跟团|加入|上车|"
+    r"好物|物品|东西|商品|货品|物件|用品|[帖贴]子?|信息|消息|动态|列表|专区|区|市场|货|"
+    # Reference words, unqualified browsing and discourse particles.
+    r"换成|改成|改查|改看|换到|随便|挨个|不挑|不限|[这那一]批|几个?|全部|所有|一下|"
+    r"[有没啥还人新发卖出拼组开跟凑团转上带给能想来下件个样条先再那也就在都的了过吗么呢嘛吧呀啊啦呗点些,.?!、。~]"
+)
+GROUP_MOTIVE = re.compile(r"(?:一个人|自己|我)?(?:买|吃|用)(?:不了|不完|太多|不划算)")
+GENERAL = re.compile(r"(?:不(?:限|挑)|所有|全部)(?:品类|类别|类型|种类|分类)|"
+                     r"(?:有|还)?(?:缺|差)(?:几|多少|[一二两三四五\d]+)?(?:个|位)?人|"
+                     r"有空位|没满|捡个?漏|淘个?宝|记得|印象中|好(?=几)")
+BACKGROUND = re.compile(r".{0,20}(?:先?不(?:找|看|查|买)了|已经.{0,8}了|自己.{1,6}了)|"
+                        r"(?:去|逛)山姆的?人(?:多|少)(?:不多|吗|么)?")
+ACCEPT = re.compile(r"(?:那|嗯|好(?:的)?[,。]?)?(?:好的?|行|可以|嗯|看看?|要|放宽|扩大)(?:范围|看看?)?[吧呀啊,.?!。]*")
+ASK_PREFIX = re.compile(r"^(?:你好[,。]?)?(?:我|麻烦你?)?(?:就是|只是)?(?:想|要)?(?:请问|问问?|咨询|打听|了解)(?:一下|下)?[,。]?")
+
+
+def directed_subject(rest, category):
+    """Keep object constraints even in a separate clause. Ignore abandoned topics."""
+    parts = re.split(r"[,?!。;]+", rest)
+    if len(parts) > 1:
+        rest = ",".join(p for p in parts if not BACKGROUND.fullmatch(p))
+    residual = IDLE.sub("", rest) if category == "idle" else SAMS.sub("", GROUP_MOTIVE.sub("", rest))
+    return BROWSE_WORDS.sub("", GENERAL.sub("", residual))
+
+
+def listing_route(text, prior, ctx):
+    q = re.sub(r"\s+", "", normalize("NFKC", text))
+    if PRIVATE_FIELDS.search(q) or PUBLISH_COMMAND.search(q) or OUTSIDE_SEARCH.search(q) or PROCEDURE.search(q):
+        return None
+    q = ASK_PREFIX.sub("", q)
+    q = re.sub(r"^(?:不要|不看|不查|不找|先不看)(?:闲置|二手|拼单|山姆)(?:物品|帖|了)*,?(?:改|换|只|就)?(?:看|查|找)", "", q)
+    idle, sams = IDLE.search(q), SAMS.search(q)
+    period = SPAN.search(q) or DAY_TOKEN.search(q)
+    rest = DAY_TOKEN.sub("", SPAN.sub("", q))
+    if idle and sams:
+        return None
+    if idle or sams:
+        category = "idle" if idle else "sams"
+        if directed_subject(rest, category):
+            # A bare item name after a market category is a directed lookup.
+            if re.fullmatch(r"(?:二手|闲置)(?:的)?[\w]{1,12}[?]?", q) and not re.search(
+                    r"能|可|要|吗|什么|是否|为啥|哪些|发|买卖|平台|交易|意思|算|价格", q):
+                return {"plan": Plan(intent="posts"), "text": q}
+            return None
+        if prior and not period and re.search(r"(?:那边|呢|换成|改成)", q):
+            return {"plan": Plan(intent="posts"), "listing": {
+                "category": category, "start": prior["start"], "end": prior["end"], "offset": 0}}
+    elif prior:
+        category = prior["category"]
+        if MORE.fullmatch(q):
+            if not prior["more"]:
+                return outcome("text", "这个范围的帖子已经看完了，可以换个日期再查。", {"listing": prior})
+            return {"plan": Plan(intent="posts"), "listing": {**prior, "offset": prior["offset"] + 3}}
+        if re.fullmatch(r"(?:那|再|想)?(?:换|改)(?:个|一下)?(?:时间|日期|日子)[吧呢?]?", q):
+            return outcome("clarify", "想看哪天发布的帖子？可以说「昨天」或「最近七天」。", {"listing": prior})
+        if prior.get("suggested") and ACCEPT.fullmatch(q):
+            q = prior["suggested"]
+        elif not (period and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
+            return None
+    else:
+        return None
+
+    today = local_today(ctx)
+    day = service_date(q, ctx)
+    if day == "invalid" or (day and date.fromisoformat(day) > today):
+        prompt = ("想看哪天发布的帖子？可以说「昨天」或「最近七天」。" if day == "invalid"
+                  else "只能查已经发布的帖子。想看看今天的吗？")
+        return outcome("clarify", prompt, {"listing": {"category": category, "start": None,
+                         "end": today.isoformat(), "more": False, "offset": 0,
+                         "suggested": None if day == "invalid" else "今天"}})
+    if day:
+        start = end = date.fromisoformat(day)
+    else:
+        start, end = post_window(q, today)
+    scope = {"category": category, "start": start.isoformat() if start else None,
+             "end": end.isoformat(), "offset": 0}
+    return {"plan": Plan(intent="posts"), "listing": scope}

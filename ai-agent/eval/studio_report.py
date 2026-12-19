@@ -15,6 +15,12 @@ def main():
     for profile in PROFILES:
         result = evaluate(profile, encoder, output=ROOT / ".runtime" / "studio" / profile)
         print(f"{profile} {result['backend']} {result['passed']}/{result['total']}")
+        for name, suite in result["intents"].items():
+            print(f"  {name} {suite['passed']}/{suite['total']}")
+            for item in suite["rows"]:
+                if not item["ok"]:
+                    print(item["messages"], item["expected"], item["actual"], item["tools"], item["readOnly"])
+                    failures += 1
         for row in result["rows"]:
             if row["failed"]:
                 print(row["text"], row["failed"])

@@ -144,6 +144,9 @@ def should_search_posts(text: str) -> bool:
     vector = _eligible_features(text)
     if vector is None:
         return False
+    if re.search(r"能借到|哪里能借|想借一?[个台把件只]", text) and not re.search(
+            r"押金|费用|退款|权限|借钱|借款|贷款|能不能发|门禁|钥匙|身份|账号|密码", text):
+        return True
     version = os.environ.get("AGENT_POST_ROUTER_VERSION", "agreement")
     if version in ("v1", "v2"):
         # Keep the two frozen heads replayable during evaluation and rollback.

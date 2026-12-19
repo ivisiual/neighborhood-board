@@ -25,14 +25,21 @@ CLOCK = re.compile(r"(?:[0-9一二三四五六七八九十两]{1,3}点半?|[0-9]
 PERIOD_LABELS = {"breakfast": "早餐", "brunch": "早午餐", "tea": "下午茶", "late": "夜宵"}
 _ANY = r"(?:不限|都(?:可以|行|可)|随便|无所谓)"
 ANY_DAY = re.compile(rf"(?:日期|日子|哪天){_ANY}|不(?:限|挑)(?:制)?日期")
-ANY_SLOT = re.compile(rf"(?:午(?:餐|饭)?(?:和|或|、)?晚(?:餐|饭)|午晚餐|餐(?:次|别)|哪(?:一)?餐){_ANY}|不(?:限|挑)(?:制)?餐(?:次|别)")
-NEGATED = re.compile(rf"(?:不是|不看|不要)(?:{DAY_TOKEN.pattern}|{SLOTS.pattern})")
+_PAIR = r"(?:(?:午[餐饭]?|中午)[和跟、]?(?:晚[餐饭]|晚上)|(?:晚[餐饭]|晚上)[和跟、]?(?:午[餐饭]|中午))"
+ANY_SLOT = re.compile(
+    rf"{_PAIR}(?:{_ANY}|都(?:看看?|查查?|要)|(?=呢|[?？。！!]|$))"
+    rf"|(?:午[餐饭]?或晚[餐饭]|餐[次别]|哪一?餐){_ANY}|不(?:限|挑)(?:制)?餐[次别]"
+)
+NEGATED = re.compile(
+    rf"(?:不是|不看|不要看?|不用看?|不想看)(?:{DAY_TOKEN.pattern}|{SLOTS.pattern})了?"
+    rf"|(?:{SLOTS.pattern})先?(?:不用看?|不看|不要|不需要|不想看)了?(?=[，,。!！?？\s]|换|改|$)"
+)
 # In an explicit correction the resident names the old value before its replacement.
-REPLACEMENT = r"(?:改成|改为|换成|换到|换为)"
+REPLACEMENT = r"(?:改成|改为|改到|改回|换成|换到|换回|换为)"
 OLD_DAY = re.compile(rf"(?:{DAY_TOKEN.pattern})(?={REPLACEMENT}(?:{DAY_TOKEN.pattern}))")
 OLD_SLOT = re.compile(rf"(?:{SLOTS.pattern})(?={REPLACEMENT}(?:{SLOTS.pattern}))")
 SCOPE_FILLER = re.compile(
-    r"(?:[，,。!！?？、\s]|那|还是|说错了|我说错了|是|而是|不对|其实|改成|改为|改回|换成|换到|换回|"
+    rf"(?:[，,。!！?？、\s]|那|还是|说错了|我说错了|是|而是|不对|其实|{REPLACEMENT}|"
     r"同样(?:的)?条件|其他(?:条件)?不变|帮我|看看|看一下|查一下|只看|看|的话|换|改|有啥|有什么|有哪些|推荐|的|吧|呢|呀|啊|就|可以)*+"
 )
 MEAL_QUESTION = re.compile(
@@ -136,10 +143,15 @@ def extra_period(text, *, browsing, pending=None):
     return None
 
 
+def positive_scope(text):
+    """Remove rejected slots and the old side of explicit date or slot changes."""
+    return OLD_SLOT.sub("", OLD_DAY.sub("", NEGATED.sub("", text)))
+
+
 def apply_scope(text, previous, ctx):
     """Return the revised scope; None means the resident needs to choose a day or slot."""
     scope = dict(previous)
-    positive = OLD_SLOT.sub("", OLD_DAY.sub("", NEGATED.sub("", text)))
+    positive = positive_scope(text)
     day = service_date(positive, ctx)
     slot = meal_slot(positive)
     if ANY_DAY.search(text):

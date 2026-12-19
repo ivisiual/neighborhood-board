@@ -71,12 +71,13 @@ function modelDetails({planner,generation}){
     (generation.prompt?'<small>'+html(generation.model)+' · '+generation.ms+' ms · 输入 '+(generation.inputTokens??"—")+' · 输出 '+(generation.outputTokens??"—")+'</small><details><summary>润色提示词</summary><p>'+html(generation.prompt)+'</p></details>':"")+'</div>');
 }
 const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",meal_popularity:"统计餐食热度",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订",compose_lookup:"查询结果编排",direct_chat:"模型直聊"};
+const intentName=name=>({idle:"闲置浏览",sams:"拼单浏览",meal_popularity:"餐食热度",rule:"规则问答",offers:"查询菜单",orders:"本人订单",posts:"定向查帖",decline:"拒绝请求"}[name]||name);
 function inspect(t, n){
   trace=t;
   if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
   [...$("tabs").children].forEach((b,i)=>b.classList.toggle("on",tab===i));
   const totals=t?.planner.calls.map(c=>c.usage?.total);
-  $("metrics").innerHTML=t?stats([["意图",t.intent==="meal_popularity"?"餐食热度":t.intent],["总耗时",t.ms+" ms"],["云端 Tokens",tokenCount(totals)]]):"";
+  $("metrics").innerHTML=t?stats([["意图",intentName(t.intent)],["总耗时",t.ms+" ms"],["云端 Tokens",tokenCount(totals)]]):"";
   const target=$("trace");
   target.scrollTop=0;
   if(!t){target.innerHTML="<p>发送问题后，在这里查看执行过程。</p>";return}
@@ -90,6 +91,7 @@ function inspect(t, n){
   }
   if(tab===3){target.innerHTML=modelDetails(t);return}
   target.innerHTML=t.nodes.map(a=>'<div class="step"><b>'+html(labels[a.name]||a.name)+'</b><small class="end">'+a.ms+' ms</small><code>'+html(a.name)+'</code></div>').join("")+
+    (t.context.listing?'<div class="line"><b>发帖日期</b><span>'+html(t.context.listing.start?(t.context.listing.start===t.context.listing.end?t.context.listing.start:t.context.listing.start+" 至 "+t.context.listing.end):"当前开放")+'</span></div>':"")+
     '<div class="line"><b>技能 / 流程</b><code>'+html(t.skill)+'</code></div>'+
     '<div class="line"><b>云端模型</b><button class="link" id="showModel">'+html(plannerSummary(t.planner))+' →</button></div>'+
     (t.generation.status?'<p>'+html(t.generation.status)+'</p>':"")+
@@ -112,7 +114,7 @@ function reset(){
   inspect(null,0);
   $("ask").reset();
   const examples=direct?["写一条邻里聚餐邀请","讲个关于晚饭的笑话"]:
-    meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭","最近小区里什么吃的最火"]:["换货需要准备什么？","退货怎么取货？"];
+    meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭","最近小区里什么吃的最火","今天有什么闲置物品"]:["换货需要准备什么？","退货怎么取货？"];
   if(!direct)$("demo").onclick=()=>task(()=>ask(examples[0],true));
   $("examples").innerHTML=examples.map(q=>"<button>"+q+"</button>").join("");
   [...$("examples").children].forEach(b=>b.onclick=()=>task(()=>ask(b.textContent)));
@@ -253,7 +255,15 @@ async function evaluation(){
   function render(d){
     if(!d){$("report").innerHTML='<article>还没有报告，点击「运行评测」开始。</article>';return}
     const ratio=(filter,err)=>{const rows=d.rows.filter(filter);return rows.filter(r=>!r.failed.includes(err)).length+" / "+rows.length};
-    $("report").innerHTML='<article><div class="stats">'+stats([["总通过",d.passed+" / "+d.total],["工具顺序",ratio(r=>!r.retrieval,"工具顺序")],["有依据引用",ratio(r=>r.citation,"引用")],["回复类型",ratio(r=>!r.retrieval,"回复类型")],["耗时中位数",d.median+" ms"],["检索模式",d.backend]])+'</div></article><article><h2>逐题结果</h2>'+
+    const intentPanels=Object.entries(d.intents||{}).map(([id,suite])=>{
+      const mistakes=suite.rows.filter(r=>!r.ok);
+      const title={intent_blind:"调优集",intent_holdout:"首轮留出复测",intent_validation:"第二轮留出复测"}[id]||id;
+      return '<article><div class="line"><h2>意图专项 · '+html(title)+'</h2><b>'+suite.passed+' / '+suite.total+'</b></div>'+
+        '<p>核对最后一句的意图、实际工具和全程无预订草稿。离线评测，不衡量答案内容。</p>'+
+        '<details'+(mistakes.length?" open":"")+'><summary>逐题查看 · '+mistakes.length+' 条未命中</summary>'+
+        [...mistakes,...suite.rows.filter(r=>r.ok)].map(r=>'<details><summary>'+ (r.ok?"通过":"未命中")+' · '+html(r.messages.join(" → "))+'</summary><p>预期 '+html(intentName(r.expected))+' · 实际 '+html(intentName(r.actual))+'</p><code>'+html(r.tools.join(" → ")||"未调用工具")+'</code></details>').join("")+'</details></article>';
+    }).join("");
+    $("report").innerHTML=intentPanels+'<article><div class="stats">'+stats([["常规回归",d.passed+" / "+d.total],["工具顺序",ratio(r=>!r.retrieval,"工具顺序")],["有依据引用",ratio(r=>r.citation,"引用")],["回复类型",ratio(r=>!r.retrieval,"回复类型")],["耗时中位数",d.median+" ms"],["检索模式",d.backend]])+'</div></article><article><h2>逐题结果</h2>'+
     d.rows.map(r=>'<details><summary>'+html(r.failed.length?"未通过 · "+r.failed.join("、"):"通过")+'　'+html(r.text)+'</summary><p>'+html(r.retrieval?"检索":"对话")+' · 预期 '+html(r.expected)+' · 实际 '+html(r.actual)+' · '+r.ms+' ms</p>'+html(r.answer)+'</details>').join("")+'</article>';
   }
   $("versions").onchange=e=>render(reports[e.target.selectedIndex]);

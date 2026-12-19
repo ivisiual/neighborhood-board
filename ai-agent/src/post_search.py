@@ -104,6 +104,10 @@ _ALIASES = {
     "塑料杯": ("塑胶杯子", "塑料杯子", "塑胶杯", "塑料杯"),
     "门禁卡": ("门禁卡", "门卡", "小区出入卡"),
     "自行车": ("自行车", "单车", "脚踏车"),
+    # Match the complete action before a following tool alias can consume its last
+    # character (二手电钻, 转手电钻 versus 手电钻).
+    "二手": ("二手",),
+    "转手": ("转手",),
     "电钻": ("电钻", "手电钻"),
     "维修": ("修理", "维修", "修一下", "修一修"),
     "车位": ("停车位", "停车泊位", "车位"),
@@ -141,19 +145,23 @@ RECIPE_DENIAL = re.compile(r"(?:不|没有|没)(?:会|想|能|方便)?(?:分享|
 RECIPE_POST = re.compile(r"分享|教程|步骤|自制|家常做法|做法(?:如下|是)|(?:菜谱|食谱)\s*[:：]")
 RECIPE_STEPS = re.compile(r"(?:先|再|然后|最后|第一步).{0,10}(?:拌|炒|蒸|煮|炖|焖|切|洗|烤|揉|腌|炸|焯|沥)")
 SPACE = re.compile(r"车位|停车|商铺|铺面|办公位|摊位|仓库|店面")
-WANT = re.compile(r"求捐赠|求[购租借赠]|求一|求个|求助|想收(?:个|一)?|想买|想借|上门收|有没有人(?:出|有)|"
+WANT = re.compile(r"求捐赠|求[购租借赠收]|求一|求个|求助|想收(?:个|一)?|想买|想借|上门收|有没有人(?:出|有)|"
                   r"谁有|收一(?:个|把|台|套|张|份)|寻找房源|想找房|有人(?:出|卖|转)吗")
 GIVE = re.compile(r"转卖|转让|出让|出售|出租|转租|出手|闲置|赠送|出一|售|供应|招租|有需要|可自取|可借|可以借|可出借|可外借|送一|出借|短借|免费送|预订")
 FOUND = re.compile(r"捡到|拾到|拾得|寻失主|招领|找到失主")
 LOST = re.compile(r"丢了|弄丢|遗失|丢失|不见了|寻物|丢的|丢过|找失物")
-LOAN = re.compile(r"借用|借到|借一|借个|借把|借台|借出|短借|出借|借给|可以借|可借|愿意借|外借")
+LOAN = re.compile(r"借用|借到|借一|借个|借把|借台|借出|短借|出借|借给|可以借|可借|愿意借|外借|只借|仅借")
+ITEM_TRADE = re.compile(r"二手|转让|转手|转卖|出让|想买|求购|求收|想收|(?:愿意|在|有人|邻居)出(?!借|租|售|过)")
+ITEM_SALE = re.compile(r"转让|转手|转卖|出让|出手|低价出|便宜出|只出|出一|卖|售(?!后)")
+SECONDHAND = re.compile(r"二手|闲置|成新|[0-9]+\s*(?:块|元)|自取|赠送|免费送")
+NOT_FOR_SALE = re.compile(r"只借|仅借|不(?:再|想|会|可|能)?(?:转让|转手|转卖|出让)|只(?:供|能)?外借")
 POOL = re.compile(r"拼单|团购|拼团|组团|凑单|拼一[份单]|一起买|开团")
 REPAIR = re.compile(r"维修|修理|修好|修车|修(?=自行车|电器|水管|空调|电脑|水龙头)")
 RETIRED = re.compile(r"已(?:经)?(?:租出|转租出|转让|结束|送出|售罄|卖出|出完|借出)|不再(?:卖|出租|转租)|停止招募")
-NEGATIVE_SALE = re.compile(r"不(?:出(?:售|租)?|卖|售|转租)|没有.{0,4}卖|只分享|求做法|菜谱|做法分享")
-NEGATIVE_LOAN = re.compile(r"不(?:外借|借)|只售|只卖")
+NEGATIVE_SALE = re.compile(r"不(?:出(?!借)|卖|售|转租)|没有.{0,4}卖|只分享|求做法|菜谱|做法分享")
+NEGATIVE_LOAN = re.compile(r"(?:不|谢绝)(?:外借|出借|借)|只售|只卖")
 META = re.compile(r"(?:谁|哪位|有人|有(?:没有)?(?:邻居|住户))(?:在|会|想要)?(?:想(?:买|租|借(?!给))|"
-                  r"求(?:购|借|租)|想收|想?找房|需要|缺)|求购帖|求借帖|求租帖")
+                  r"求(?:购|借|租|收)|想收|想?找房|需要|缺)|求购帖|求借帖|求租帖")
 GIFT_SEEKER = re.compile(r"求赠|求捐赠|求免费(?:送|领)|(?:希望|想要|想)(?:获赠|受赠|免费领)|有谁(?:愿意|能)送")
 GIFT = re.compile(r"求赠|求捐赠|可(?:以)?送(?!货|餐|达|修)|愿意送|赠送|免费(?:送|领|赠)|白送|无偿(?:送|给|赠)|捐赠|送给|有(?:没有)?(?:人|邻居)送")
 OFFERED_GIFT = re.compile(r"赠送|^(?:搬家|闲置)?送(?!货|餐|达|修|检)|送(?:给|人|出|一)|"
@@ -246,6 +254,8 @@ def post_subject(question):
     if "借" in query:
         duration = BORROW_DURATION.search(query)
         return prefix + "借用" + noun + (duration.group() if duration else "")
+    if ITEM_TRADE.search(query):
+        return prefix + "转让" + noun
     if re.search(r"卖|售|供应|出过", query):
         return ("卖过" if is_historical_question(question) else "出售") + noun
     return "闲置" + noun if "闲置" in query else noun
@@ -267,6 +277,8 @@ def _object_terms(query):
     core = SPAN.sub(" ", query).replace("历史", " ")
     core = re.sub(r"(早餐|下午茶|夜宵)帖(?!子)", r"\1 ", core)
     core = ASK_LOSER.sub(" ", GIFT.sub(" ", META.sub(" ", core)))
+    if ITEM_TRADE.search(query):
+        core = ITEM_TRADE.sub(" ", core)
     if GIFT.search(query):
         core = re.sub(r"住户|多出来|多余|空余|看看|(?:搬家|打包)用[，,]|免费", " ", core)
     if ROOM.search(query):
@@ -365,9 +377,19 @@ def _role_supported(query, title, body, category, historical):
         return category == "sams" or bool(POOL.search(full))
     if INVITE.search(query):
         return _active_invitation(title, body) and not (BEGINNER.search(query) and EXPERT_ONLY.search(full))
+    # A post that only lends an item does not establish that it can be bought.
+    # Explicit both-for-sale-and-loan offers can answer either direction.
+    if category == "idle" and (ITEM_TRADE.search(query) or re.search(r"卖|售|出过|闲置", query)):
+        if wanted or NOT_FOR_SALE.search(full) or NEGATIVE_SALE.search(full):
+            return False
+        if ITEM_SALE.search(full):
+            return True
+        if LOAN.search(full) or RECIPE.search(title) or EXPERIENCE.search(full) or REPAIR.search(title):
+            return False
+        return bool("闲置" in query or ITEM_TRADE.search(query) or SECONDHAND.search(full))
     if re.search(r"卖|售|供应|出过", query):
         return (category == "meal" or bool(GIVE.search(full))) and not NEGATIVE_SALE.search(full)
-    if re.search(r"闲置|二手|转让|谁手里有", query):
+    if ITEM_TRADE.search(query) or re.search(r"闲置|谁手里有", query):
         return category == "idle" and not wanted
     return True
 

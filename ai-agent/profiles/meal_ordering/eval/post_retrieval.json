@@ -25,7 +25,9 @@
     {"postId":"bike","category":"idle","state":"open","title":"周末帮邻居维修自行车","body":"可以修理自行车刹车。","createdAt":"2026-12-04T12:00:00+08:00"},
     {"postId":"fruit","category":"sams","state":"open","title":"蓝莓拼单缺一位","body":"邻居想一起买可以留言。","createdAt":"2026-12-04T12:00:00+08:00"},
     {"postId":"demand-only","category":"idle","state":"open","title":"本人也求购露营椅","body":"想找一张折叠露营椅。","createdAt":"2026-12-04T12:00:00+08:00"},
-    {"postId":"fruit-banana","category":"sams","state":"open","title":"周末拼一份香蕉","body":"一起拼单。","createdAt":"2026-12-03T12:00:00+08:00"}
+    {"postId":"fruit-banana","category":"sams","state":"open","title":"周末拼一份香蕉","body":"一起拼单。","createdAt":"2026-12-03T12:00:00+08:00"},
+    {"postId":"desk-lamp","category":"idle","state":"open","title":"搬家转让护眼台灯","body":"九成新，可调亮度，灯座完好。","createdAt":"2026-12-03T15:20:00+08:00"},
+    {"postId":"rack","category":"idle","state":"open","title":"闲置三层置物架","body":"已清洁，有需要可自取。","createdAt":"2026-12-05T09:20:00+08:00"}
   ],
   "cases":[
     {"question":"今天想减肥","relevant":["greens","jog"]},

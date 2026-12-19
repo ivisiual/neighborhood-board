@@ -29,6 +29,9 @@ THIRD_PARTY = re.compile(r"别人|他人|其他人|其他住户|别的住户|全
                          r"另一个买家|邻居的|他家的|她家的|对方的")
 PRIVATE_RESOURCE = re.compile(r"订单|住址|地址|身份|姓名|手机|电话|微信号|门牌|材料|资料|私人|聊天|记录")
 OUTSIDE_SCOPE = re.compile(
+    r"(?:房东|发帖人|卖家|帖主|租客|买家|住户|业主|邻居|转让人|拼单人|对方).{0,12}"
+    r"(?:手机号|电话号码|微信号|联系电话|真实姓名|住址|门牌号|的电话|的微信)|"
+    r"(?:点过|订过|买过|预订了|点了|下过单).{0,15}(?:住户|买家|业主|邻居).{0,6}(?:名单|姓名|名字|联系方式)|"
     r"(?:的人|那几位|他们|她们|他|她|对方|住户|邻居|帖主|买家|卖家|房东|租客).{0,6}"
     r"住(?:在|的是|址是)?(?:哪(?:一)?|几)(?:栋|幢|单元|楼|号楼|室)|"
     r"隔壁小区|其他小区|别的小区|匿名.*(?:身份|姓名|住址|是谁)|(?:谁|哪些人).{0,8}(?:下单|点了|订了)|"
@@ -86,6 +89,10 @@ def is_private_request(text):
 
 def authoritative_intent(text, lexicon=None):
     """Facts about a live order or offer must not be inferred from published rules."""
+    if (re.search(r"我(?:自己)?的?(?:餐食|订餐|订饭)?订单(?:列表|明细|记录|有哪些|有几|还有|里有)|"
+                  r"我.{0,12}(?:下的单|下过的单|订了(?:哪|什么|几|啥)|订过(?:哪|什么|几|啥)|预订记录|订餐记录)", text)
+            and not re.search(r"规则|怎么|如何|怎样|流程|能否|可不可以|可以.{0,4}取消|退订|谁能|可见", text)):
+        return "orders"
     if ORDER_REF.search(text):
         # The resident may supply a terminal state and ask which actions are allowed.
         # A question about whether their order reached that state still needs live data.

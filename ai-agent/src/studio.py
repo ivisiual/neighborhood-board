@@ -114,7 +114,8 @@ class Observed:
 
     def __getattr__(self, name):
         attr = getattr(self.ctx, name)
-        if name not in {"list_rules", "search_rules", "visible_posts", "offers", "meal_popularity", "my_orders", "create_draft"}:
+        if name not in {"list_rules", "search_rules", "visible_posts", "offers", "menu_history",
+                        "meal_popularity", "my_orders", "create_draft"}:
             return attr
 
         def call(*args, **kwargs):
@@ -201,10 +202,12 @@ class Lab:
             intent = "preferences"
         if node == "meal_popularity":
             intent = node
+        if listing := route.get("listing"):
+            intent = listing["category"]
         if live and not ctx.planning:
             if model_debug:
                 reason = compose_lookup(planner, skill, text, answer, planner.timeout - (perf_counter() - start),
-                                        popularity=memory.get("mealPopularity"))
+                                        popularity=memory.get("mealPopularity"), listing=memory.get("listing"))
                 if ctx.planning:
                     nodes.append({"name": "compose_lookup", "ms": ctx.planning[-1]["ms"]})
                 else:
@@ -220,7 +223,8 @@ class Lab:
             "skill": skill, "ms": elapsed(start), "nodes": nodes, "tools": ctx.calls, "hits": ctx.hits,
             "planner": planning, "generation": ctx.generation, "prompt": self.profile.model_instructions,
             "context": {"profile": self.profile.id, "before": sorted(before), "after": sorted(memory),
-                        "signals": safe_signals(text, self.profile.signal_terms)}}}
+                        "signals": safe_signals(text, self.profile.signal_terms),
+                        **({"listing": listing} if listing else {})}}}
 
 
 class Question(BaseModel):

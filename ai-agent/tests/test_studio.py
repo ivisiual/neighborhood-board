@@ -1,5 +1,7 @@
 """Independent local workbench and shared-runtime regression cases."""
+from datetime import datetime, timedelta
 from io import BytesIO
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -7,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
@@ -83,12 +86,38 @@ class StudioTest(unittest.TestCase):
         self.chat("记住我不吃辣，我的电话13812345678")
         self.assertEqual(self.client.get(route).json()["values"], [])
 
+    def test_browse_wording_does_not_change_date_or_sources(self):
+        expected = {"idle": {"今天": ["paper", "rack"], "昨天": ["cups"], "前天": ["desk-lamp"]},
+                    "sams": {"今天": [], "昨天": ["fruit"], "前天": ["fruit-banana"]}}
+        days = {"今天": 0, "昨天": 1, "前天": 2}
+        variants = product(("", "麻烦看看", "我想问下", "咱们小区"), days,
+                           ("有啥{}呀", "发了哪些{}？", "的{}给我看一下", "新挂的{}有吗"),
+                           ("闲置", "二手物品", "闲置转让帖", "拼单", "山姆团购"))
+        for index, (prefix, when, template, subject) in enumerate(variants):
+            question = prefix + when + template.format(subject)
+            with self.subTest(question=question):
+                kind = "sams" if subject in ("拼单", "山姆团购") else "idle"
+                day = str(datetime.now(ZoneInfo("Asia/Shanghai")).date() - timedelta(days=days[when]))
+                result = self.chat(question, session=f"browse-{index}")
+                trace, reply = result["trace"], result["reply"]
+                self.assertEqual(trace["intent"], kind)
+                self.assertEqual([item["name"] for item in trace["tools"]], ["visible_posts"])
+                scope = trace["context"]["listing"]
+                self.assertEqual((scope["start"], scope["end"]), (day, day))
+                self.assertIn(day, reply["text"])
+                self.assertEqual([r["postId"] for r in reply.get("postReferences", [])], expected[kind][when])
+
     def test_reports_use_fresh_fixtures(self):
         self.chat("记住我不吃肉")
         for name, total in (("meal_ordering", 40), ("after_sales", 10)):
             path = "/api/"+name+"/"
             report = self.client.post(path+"evaluate").json()
             self.assertEqual(report["passed"], total, [r for r in report["rows"] if r["failed"]])
+            sizes = {"intent_blind": 56, "intent_holdout": 30, "intent_validation": 24}
+            self.assertEqual({k: v["total"] for k, v in report["intents"].items()},
+                             sizes if name == "meal_ordering" else {})
+            for suite in report["intents"].values():
+                self.assertEqual(suite["passed"], suite["total"], [r for r in suite["rows"] if not r["ok"]])
             self.assertEqual(self.client.get(path+"reports").json(), [report])
         self.assertEqual(self.client.get(self.base+"preferences").json()["values"], ["vegetarian"])
 

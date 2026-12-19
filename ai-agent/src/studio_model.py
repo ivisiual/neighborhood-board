@@ -31,7 +31,13 @@ class PopularityLayout(BaseModel):
                        "想知道哪些还能订？可以问「今天有什么饭」。"]
 
 
-def compose_lookup(planner, skill, text, answer, budget, *, popularity=None):
+class BrowseLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    next_step: Literal["想看别的日期，可以接着问「昨天呢」。", "可以点开原帖，先确认物品是否还在。",
+                       "想拼哪一单？请先查看原帖里的时间和参与方式。", "可以点开原帖看详情。"]
+
+
+def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, listing=None):
     """The model arranges placeholders. Only local data can fill them, in tool order."""
     if budget <= 0:
         return "本轮已达到模型调用时限，保留查询结果"
@@ -42,6 +48,10 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None):
         schema = MenuLayout
         payload = {"kind": "offers", "count": len(rows), "slot": meal_slot(text)}
         prompt = "为可订菜单编排简短回复。指定餐次时突出单价和余量，跨餐次时标明餐别。保留占位符。"
+    elif skill == "search_posts" and listing and refs:
+        schema = BrowseLayout
+        payload = {"category": listing["category"], "count": len(refs), "dated": bool(listing["start"])}
+        prompt = "为已列出的邻里帖子选一句最有用的后续建议。idle 是闲置物品，sams 是拼单。只选匹配该类别的建议。"
     elif skill == "search_posts" and refs and body.startswith(POST_LEAD + "\n"):
         schema = PostLayout
         payload = {"kind": "posts", "count": len(refs), "rental": "租" in text}
@@ -56,6 +66,13 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None):
         layout = planner.call_tool("compose_lookup", prompt, payload, schema, budget)
     except ModelUnavailable:
         # The planner recorded this failed request. Preserve the original local response.
+        return None
+    if isinstance(layout, BrowseLayout):
+        suggestion = layout.next_step
+        if (("物品" in suggestion and listing["category"] != "idle")
+                or ("拼" in suggestion and listing["category"] != "sams")):
+            suggestion = "可以点开原帖看详情。"
+        answer["text"] = body + "\n" + suggestion
         return None
     if isinstance(layout, PopularityLayout):
         answer["text"] = layout.layout.format(ranking=body.removesuffix(MENU_HINT).rstrip(), next=layout.next_step)

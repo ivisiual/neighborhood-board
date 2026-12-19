@@ -6,7 +6,7 @@ from unicodedata import normalize
 
 from agenttools import ToolError
 from dialogue import outcome
-from menu_scope import DAY_TOKEN, EXTRA_MEAL, SLOTS, local_today, service_date
+from menu_scope import ANY_SLOT, DAY_TOKEN, EXTRA_MEAL, REPLACEMENT, SLOTS, local_today, positive_scope, service_date
 from planner import Plan, meal_slot
 from popular_posts import meal_post_examples, public_title
 from post_search import SPAN, post_window
@@ -34,7 +34,7 @@ RECENT_MENU = re.compile(
     r"(?:请问|帮我看看|那|咱们|我们|这个|本|小区|社区|里|最近|近期|这几天|这两天|现在|今天|今晚|午餐|晚餐)*"
     r"(?:有(?:什么|啥|哪些)|有没?有)(?:好吃的|吃的|好吃的菜)(?:推荐|可以订|可订|吗|呀|呢|[？?。！!])*"
 )
-FOLLOW = re.compile(r"(?:那|换成|换|改成|看看|再看|只看|的|呢|啊|呀|吧|[?？。！!，,])*")
+FOLLOW = re.compile(rf"(?:那|{REPLACEMENT}|换|改|看看|再看|只看|就看|的|呢|啊|呀|吧|[?？。！!，,])*+")
 LEADER = re.compile(r"(?:那|这个|这道菜|第一名|榜首|第一个|排第一的|最火的|现在|今天|今晚|午餐|晚餐|中午|晚上)*"
                     r"(?:还能订|能订|可订|能不能订|还有|有吗|有卖|多少钱|什么价|还剩几份)(?:吗|呢|啊|[？?。！!])*")
 SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
@@ -44,6 +44,8 @@ MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
 def popularity_route(text, previous, memory, ctx):
     query = re.sub(r"\s+", "", normalize("NFKC", text)).lower()
     query = re.sub(r"((?:最)?近|过去)([一二两三0-9]+)个(月|星期|礼拜)", r"\1\2\3", query)
+    original = query
+    query = positive_scope(query)
     if OTHER.search(query):
         return None
     if RECENT_MENU.fullmatch(query):
@@ -52,10 +54,11 @@ def popularity_route(text, previous, memory, ctx):
         if previous.get("leader"):
             return {"plan": Plan(intent="offers"), "ranked_title": previous["leader"]}
         return outcome("clarify", "这次没有唯一的第一名。想查哪道菜现在能不能订？", memory)
-    slot = meal_slot(query)
+    all_slots = ANY_SLOT.search(query)
+    slot = None if all_slots else meal_slot(query)
     period = SPAN.search(query) or DAY_TOKEN.search(query)
-    short = SLOTS.sub("", DAY_TOKEN.sub("", SPAN.sub("", query)))
-    follow = previous and (slot or period) and FOLLOW.fullmatch(short)
+    short = SLOTS.sub("", DAY_TOKEN.sub("", SPAN.sub("", ANY_SLOT.sub("", query))))
+    follow = previous and (all_slots or SLOTS.search(original) or slot or period) and FOLLOW.fullmatch(short)
     ranking = TREND.search(query)
     food = FOOD.search(query) or slot
     # A generic "which one is popular?" requires an immediately preceding menu or ranking.
@@ -65,6 +68,8 @@ def popularity_route(text, previous, memory, ctx):
             (shared and (food or re.search(r"点(?:的|了)?(?:啥|什么)", query)))):
         return None
     keep = {k: v for k, v in memory.items() if k == "draftId"}
+    if not all_slots and not slot and SLOTS.search(original):
+        return outcome("clarify", "想看午餐还是晚餐的热度？也可以说「餐次不限」。", keep)
     if EXTRA_MEAL.search(query):
         return outcome("clarify", "目前可按午餐或晚餐统计预订热度，想看看哪一餐？", keep)
     today = local_today(ctx)
@@ -81,7 +86,7 @@ def popularity_route(text, previous, memory, ctx):
         start, end = today - timedelta(days=6), today
     if end > today or (end - start).days >= 31:
         return outcome("clarify", "只能统计截至今天、最多 31 天的预订。要看近七天的热门餐食吗？", keep)
-    if follow or (contextual and previous):
+    if not all_slots and (follow or (contextual and previous)):
         slot = slot or previous["slot"]
     return {"popularity": {"start": start.isoformat(), "end": end.isoformat(), "slot": slot}, "memory": keep}
 

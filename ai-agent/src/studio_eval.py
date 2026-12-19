@@ -25,14 +25,43 @@ def check(turn, actual):
             "citation": bool(turn.get("doc")), "tools": tools, "answer": reply["text"]}
 
 
+def evaluate_intents(lab, path):
+    """Run each scenario in a fresh conversation. Check the actual tool, not just the label."""
+    allowed = {"idle": {"visible_posts"}, "sams": {"visible_posts"}, "posts": {"visible_posts"},
+               "orders": {"my_orders"}, "offers": {"offers", "menu_history"},
+               "meal_popularity": {"meal_popularity", "visible_posts"},
+               "rule": {"search_rules", "list_rules"}, "decline": set()}
+    rows = []
+    for index, case in enumerate(json.loads(path.read_text(encoding="utf8"))):
+        read_only = True
+        for message in case["messages"]:
+            answer = lab.chat(message, f"{path.stem.replace('_', '-')}-{index}")
+            read_only &= not answer["reply"].get("draft") and all(
+                call["name"] != "create_draft" for call in answer["trace"]["tools"])
+        trace = answer["trace"]
+        expected, actual = case["expected"], trace["intent"]
+        tools = [call["name"] for call in trace["tools"]]
+        tool_ok = bool(tools) == bool(allowed[expected]) and set(tools) <= allowed[expected]
+        if expected == "meal_popularity":
+            tool_ok &= "meal_popularity" in tools
+        rows.append({"messages": case["messages"], "expected": expected, "actual": actual, "tools": tools,
+                     "readOnly": read_only, "ok": actual == expected and tool_ok and read_only})
+    return {"total": len(rows), "passed": sum(r["ok"] for r in rows), "rows": rows}
+
+
 def evaluate(profile, encoder, *, output=None):
     from studio import Lab, ROOT
     folder = ROOT / "profiles" / profile / "eval"
     scripts = json.loads((folder / "cases.json").read_text(encoding="utf8"))["scripts"]
     rows = []
+    intents = {}
     with tempfile.TemporaryDirectory() as temp:
         item = Lab(Path(temp), profile, encoder)
         try:
+            for suite in ("intent_blind", "intent_holdout", "intent_validation"):
+                path = folder / (suite + ".json")
+                if path.is_file():
+                    intents[suite] = evaluate_intents(item, path)
             for script in scripts:
                 for turn in script["turns"]:
                     session = turn.get("conversation", script["name"])
@@ -55,7 +84,7 @@ def evaluate(profile, encoder, *, output=None):
     result = {"at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds"),
             "backend": "BGE + 词项" if encoder else "词项", "total": len(rows),
             "passed": sum(not r["failed"] for r in rows), "median": round(median(r["ms"] for r in rows), 2),
-            "rows": rows}
+            "rows": rows, "intents": intents}
     if output is not None:
         output.mkdir(parents=True, exist_ok=True, mode=0o700)
         path = output / ("report-" + datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S%f") + ".json")

@@ -189,6 +189,10 @@ def menu_browse_request(text, memory):
         return True
     if NON_MENU_SUBJECT.search(text) or external_reply(text):
         return False
+    if (not re.search(r"帮我订|我要订|来一份|能否|怎么|有人|卖过|拼单|帖子|发过|转让|闲置", question)
+            and re.search(r"(?:有啥|有什么|有哪些|供应?过哪些|供应什么|吃啥|吃什么).{0,8}(?:饭|菜|餐|吃的|能订|预订)|"
+                          r"(?:可预订|能订|可订)的?(?:午餐|晚餐|菜单|菜|饭|餐食)", question)):
+        return True
     browsing = "candidateIds" in memory or "menuScope" in memory or memory.get("menuFilters")
     if browsing and (menu_detail(text, memory) or MORE.fullmatch(text)
                      or (not memory.get("booking") and menu_scope_followup(text))):

@@ -21,6 +21,7 @@ from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
 from post_skill import posts_turn
 from meal_popularity import popularity_route, popularity_turn
+from listing_intent import listing_route
 from planner import (
     BOOKING, CONFIRM, MENU_ORDINAL, ModelUnavailable, MockPlanner, Plan, authoritative_intent, booking_followup,
     gate_intent, is_private_request,
@@ -29,7 +30,8 @@ from agent_profile import load_profile
 
 
 PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(?:没有)?人|邻居|住户|街坊")
-REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod", "mealPopularity")
+REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod",
+                  "mealPopularity", "listing")
 TURN_WINDOW = ChatPromptTemplate.from_messages([
     MessagesPlaceholder("history", n_messages=1),
     ("human", "{question}"),
@@ -48,6 +50,7 @@ class Turn(TurnInput, total=False):
     menu_title: str
     ranked_title: str
     popularity: dict
+    listing: dict
     plan: Plan
     model_deadline: float
     previous_draft: str | None
@@ -125,6 +128,11 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         if ("search_offers" in profile.skills and (MORE.fullmatch(text) or menu_scope_followup(text))
                 and menu_browse_request(text, memory)):
             return {"plan": Plan(intent="offers")}
+        # A dated menu is served by offer history, even if its wording resembles a post search.
+        if ("search_offers" in profile.skills and not PEER_LISTING.search(text) and not ABANDON.search(text)
+                and re.search(r"菜单|供应过哪些|供应过什么", text)
+                and menu_browse_request(text, memory)):
+            return {"plan": Plan(intent="offers")}
         # Post discovery is a local, trained route. Neither resident queries nor published
         # posts are sent to the planning provider, including when no evidence is found.
         if post_request(text, profile):
@@ -168,6 +176,9 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         memory = state["memory"]
         if not text or is_private_request(text):
             return {"plan": Plan(intent="decline"), "memory": memory}
+        text = re.sub(r"([今昨前明])儿(?:个)?", r"\1天", text)
+        text = re.sub(r"([这上本])(?:个)?(?:星期|礼拜)", r"\1周", text)
+        text = re.sub(r"^(?:先)?(?:不管|不看|别看|不查|不问)(?:热度|排名|排行[榜]?|榜单)了?[，,。 ]*", "", text) or text
         preferences = getattr(state["context"], "preferences", None)
         if preferences is not None and "search_offers" in profile.skills:
             message = preferences.command(text)
@@ -180,6 +191,10 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
             if isinstance(topic, Lookup):
                 field = "text" if topic.intent == "posts" else "menu_title"
                 return {"plan": Plan(intent=topic.intent), field: topic.subject}
+        if "search_posts" in profile.skills:
+            browse = listing_route(text, prior.get("listing"), state["context"])
+            if browse is not None:
+                return browse
         if "search_offers" in profile.skills:
             popular = popularity_route(text, prior.get("mealPopularity"), memory, state["context"])
             if popular is not None:

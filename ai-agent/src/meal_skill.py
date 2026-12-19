@@ -23,8 +23,13 @@ FOLLOWUP = re.compile(
     r"[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共 \-]+[吧呀。！!]?"
 )
 ABANDON = re.compile(
+    r"不是(?:要|想|让你|叫你)(?:帮我)?(?:预[订定]|下单|订饭|订餐)|"
     r"(?:先不|不要|不用|不想|(?<!分)(?<!特)别)(?:再|真的?|直接|自动)?(?:你)?(?:(?:帮|替|给)我)?(?:直接|自动)?(?:预[订定]|[订定](?!单)|下单|来(?=[零一二两三四五六七八九十0-9]))|"
     r"(?:这份|这个|那个)?先?不订了|(?:不要|不用|不想)这份|^算了[。！!]?$|^取消(?:预订)?[。！!]?$"
+)
+LIMIT_QUESTION = re.compile(
+    r"(?:最多|最少|一次|一单|每单|每人|一顿|一餐|每餐).{0,8}(?:预?[订定]|下单|买).{0,5}(?:几|多少)份|"
+    r"(?:预订|下单|订餐).{0,6}(?:份数限制|限购|上限|下限)"
 )
 BROWSE_ONLY = re.compile(r"(?:(?:只(?:是)?|就)(?:想|要)?(?:先)?(?:看|浏览)|先看(?:看|一下|一眼))")
 BARE_BROWSE = re.compile(r"(?:我)?(?:(?:只(?:是)?|就)(?:想|要)?(?:先)?|先)看(?:看|一下|一眼)?[吧呀。！!？?\s]*")
@@ -539,6 +544,12 @@ def guard_omitted_booking(omitted_parts):
 def meal_intercept(text, memory, profile):
     active = bool(memory.get("booking") or memory.get("offerId") or memory.get("candidateIds"))
     stop = ABANDON.search(text)
+    if "answer_policy" in profile.skills and not re.search(r"拼单|拼团|团购|闲置|二手", text):
+        limit = LIMIT_QUESTION.search(text)
+        if limit:
+            # Retrieve by the actual question, dropping asides such as a negated booking.
+            question = limit.group().replace("买", "订")
+            return {"plan": Plan(intent="rule"), "text": question, "forget_booking": bool(stop)}
     browse_terms = QUANTITY.sub("", DAY_TOKEN.sub("", text)).strip(" ，,。！!？?、")
     bare_browse = BARE_BROWSE.fullmatch(browse_terms)
     if memory.get("draftId") and bare_browse and not active:
