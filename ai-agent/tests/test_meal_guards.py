@@ -10,8 +10,23 @@ from test_flow import Tools
 
 
 class MealGuardsTest(unittest.TestCase):
+    def test_first_turn_uses_current_dish_and_explicit_slot_and_count(self):
+        flow = build_flow()
+        for question in ("我要晚餐一份番茄牛腩饭", "我要番茄牛腩饭，晚餐一份"):
+            ctx = Tools()
+            answer = flow.invoke({"text": question, "memory": {}, "context": ctx})["reply"]
+            self.assertEqual(answer["kind"], "draft")
+            self.assertEqual(ctx.calls, ["offers", ("draft", "m1", "dinner", 1)])
+        for question in ("我要晚餐一份番茄牛腩饭多少钱？", "我要晚餐一份番茄牛腩饭行不行",
+                         "我要晚餐一份番茄牛腩饭手机壳", "我要查晚餐一份番茄牛腩饭的订单",
+                         "我要晚餐一份番茄牛腩饭两份青菜饭", "我要晚餐一份番茄牛腩饭但还没决定"):
+            ctx = Tools()
+            answer = flow.invoke({"text": question, "memory": {}, "context": ctx})["reply"]
+            self.assertNotIn("draft", answer, question)
+            self.assertFalse(any(isinstance(c, tuple) for c in ctx.calls), question)
+
     def test_declined_quantity_is_not_a_new_booking(self):
-        for veto in ("撤了吧，不订那两份了", "那两份不要了", "这次先不订了", "取消草稿"):
+        for veto in ("撤了吧，不订那两份了", "那两份不要了", "这次先不订了", "取消草稿", "我先不下单了"):
             with self.subTest(veto=veto), tempfile.TemporaryDirectory() as directory:
                 _, stopped, later = play("meal_ordering", [
                     {"text": "今晚想订番茄牛腩饭"}, {"text": veto}, {"text": "两份"},

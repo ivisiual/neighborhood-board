@@ -23,7 +23,7 @@ def order_query(text, previous, ctx):
     explicit = "订单" in text and ("我" in text or "本人" in text)
     if not explicit and previous is None:
         return None
-    if re.fullmatch(r"(?:那|查看|查|看看?|我|的)*(?:全部|所有)的?订单[呢吧吗？?。]*", text):
+    if re.fullmatch(r"(?:那|查看|查|看看?|我|的)*(?:全部|所有|都有哪些)的?订单[呢吧吗？?。]*", text):
         return {"plan": Plan(intent="orders"), "order_scope": {}}
     day = service_date(text, ctx)
     status = STATE.findall(text)

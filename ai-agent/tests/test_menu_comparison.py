@@ -48,6 +48,25 @@ class MenuComparisonTest(unittest.TestCase):
         self.assertNotIn("menuComparison", self.memory)
         self.assertNotIn("offers", self.ask("那第二个呢"))
 
+    def test_reverse_relative_price_respects_original_budget_and_slot(self):
+        self.ctx.menu.append(dict(self.ctx.menu[0], offerId="costly", unitPriceFen=2200))
+        self.ask("今晚20元以内的菜有哪些")
+        self.ask("第二个多少钱")
+        lower = self.ask("有更便宜的吗")
+        self.assertEqual(lower["offers"], [])
+        self.assertNotIn("13.99", lower["text"])
+        higher = self.ask("那贵一点呢")
+        self.assertEqual([o["offerId"] for o in higher["offers"]], ["m1"])
+        self.assertEqual(self.memory["menuScope"]["slot"], "dinner")
+        self.ask("不看价格了")
+        self.assertNotIn("relativePrice", self.memory)
+
+    def test_comparison_preserves_estimated_servings_only_for_reading(self):
+        self.ask("第二个多少钱")
+        self.assertIn("28.00", self.ask("两份多少钱")["text"])
+        self.assertIn("36.00", self.ask("那第一个呢")["text"])
+        self.assertNotIn("booking", self.memory)
+
     def test_total_and_stock_follow_the_visible_dish_without_leaking_other_cards(self):
         self.ask("第二个多少钱")
         for question in ("那两份一共多少钱？", "剩几份"):

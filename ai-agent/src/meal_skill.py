@@ -23,7 +23,8 @@ GENERIC_PIECES = {"米饭", "套餐", "一份", "这个", "午餐", "晚餐", "�
 PRICE = re.compile(r"多少钱|什么价|啥价|几块|卖多少|价格|价钱|单价")
 STOCK = re.compile(r"还(?:有|剩)|剩多少份|几份|余量|库存|售罄|卖光")
 COMPARE_ITEM = re.compile(r"(?:那|换成|再看看?)?(第[一二两三四五六七八九十0-9]+[个道项种款])(?:呢|怎么样|啥价|多少钱|还剩几份)?[？?。!！]*")
-CHEAPER = re.compile(r"(?:那|还有|有没有|有|能不能|再|换个|看看)*(?:比(?:这个|它|这道)更?|更|再)?便宜(?:一?点|些)?的?(?:菜|餐食)?[呢吗么吧？?。!！]*")
+RELATIVE_PRICE = re.compile(r"(?:那|还有|有没有|有|能不能|再|换个|看看)*(?:比(?:这个|它|这道)更?|更|再)?"
+                            r"(便宜|贵)(?:一?点|些)?的?(?:菜|餐食)?[呢吗么吧？?。!！]*")
 FOLLOWUP = re.compile(
     r"(?:我要|就要|来|选|改成|要|那就|订)?"
     r"[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共 \-]+[吧呀。！!]?"
@@ -38,7 +39,7 @@ ABANDON = re.compile(
 _OLD_MEAL = r"(?:这|那|刚才的?)?(?:[零一二两三四五六七八九十0-9]*份|个|次|草稿|预订)"
 _STOP_MEAL = (
     rf"(?:我|帮我)?先?(?:{_OLD_MEAL}先?)?"
-    rf"(?:撤(?:掉|回)?|取消|放弃|算了|不(?:预?[订定](?!单)|要|点)|别订)"
+    rf"(?:撤(?:掉|回)?|取消|放弃|算了|不(?:预?[订定](?!单)|要|点|下单)|别订)"
     rf"(?:{_OLD_MEAL})?[了吧啦啊呀]*"
 )
 STOP_SELECTION = re.compile(rf"{_STOP_MEAL}(?:[，,。\s]+{_STOP_MEAL})?[，,。！!\s]*")
@@ -175,7 +176,11 @@ def foreign_dish(text, rows):
 # 这里检查句子长得像不像一次选菜。能否对应到真实供餐记录，稍后还要查工具。
 def named_menu_reply(text, memory):
     """A quantity and meal slot (or explicit choice) can answer the last menu prompt."""
-    explicit = BOOKING.search(text)
+    # 首句「我要晚餐一份…」没有“订”字。仅接受明确的第一人称选择，后续仍须完整匹配实时菜名。
+    direct = (text.startswith("我要") and meal_slot(text) and len(QUANTITY.findall(text)) == 1
+              and not OTHER_SUBJECT.search(text) and not ABANDON.search(text)
+              and not re.search(r"查|看|问|规则|如果|假如|考虑|能不能|行不行|发[帖布]|订单", text))
+    explicit = BOOKING.search(text) or direct
     if not (memory.get("candidateIds") or explicit) or quantity(text) is None:
         return False
     if not (meal_slot(text) or explicit or re.search(r"我选|就选|选择|我要|就要", text)):
@@ -235,10 +240,12 @@ def slot_label(row):
 
 
 def compare_menu(text, memory):
+    if memory.get("relativePrice") and RELATIVE_PRICE.fullmatch(text):
+        return {"plan": Plan(intent="offers")}
     comparison = memory.get("menuComparison")
     if not comparison:
         return None
-    if CHEAPER.fullmatch(text) and "unitPriceFen" in comparison:
+    if RELATIVE_PRICE.fullmatch(text) and "unitPriceFen" in comparison:
         return {"plan": Plan(intent="offers")}
     item = COMPARE_ITEM.fullmatch(text)
     if item and not PRICE.search(text) and not STOCK.search(text):
@@ -412,7 +419,10 @@ def offers_turn(state, profile):
     update = parse_menu_update(text)
     old_filters = MenuFilters(**previous.get("menuFilters", {}))
     comparison = previous.get("menuComparison", {})
-    cheaper = CHEAPER.fullmatch(text) and "unitPriceFen" in comparison
+    baseline = previous.get("relativePrice")
+    if not baseline and "unitPriceFen" in comparison:
+        baseline = {"price": comparison["unitPriceFen"], "low": old_filters.min_fen, "high": old_filters.max_fen}
+    relative = baseline and RELATIVE_PRICE.fullmatch(text)
     more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous
                                           or previous.get("menuScope") or previous.get("menuFilters")))
     referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
@@ -420,7 +430,7 @@ def offers_turn(state, profile):
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
     ))
     # 只有追问才沿用旧范围。scope 管日期和午晚餐，filters 管预算和饮食条件。
-    continuing = (update.active or more or detail or cheaper or menu_scope_followup(text)
+    continuing = (update.active or more or detail or relative or menu_scope_followup(text)
                   or ("historyOffset" in previous and menu_detail(text, previous)))
     scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
     if reference := state.get("rank_reference"):
@@ -431,16 +441,22 @@ def offers_turn(state, profile):
         return outcome("clarify", "想看哪一天、哪一餐？请告诉我一个有效的供餐日期和餐次。", previous)
     # update.apply 只替换本轮明确指定的部分。全新问题则从空条件起步。
     filters = update.apply(old_filters) if continuing else MenuFilters()
-    if cheaper:
-        # “比这份便宜”相对于上轮实际展示的单价，不能用新报价替换这个基准。
-        limit = comparison["unitPriceFen"] - 1
-        if limit < (filters.min_fen or 0):
-            return outcome("offers", "已到价格下限了。想换个预算或餐次吗？", previous, offers=[])
-        filters = MenuFilters(filters.min_fen, limit, filters.diet)
+    if relative:
+        # 连续比较以原单价为准，切换方向时恢复比较之前的预算，避免把临时上限当成用户预算。
+        price, low, high = baseline["price"], baseline["low"], baseline["high"]
+        if relative[1] == "便宜":
+            high = min(high, price - 1) if high is not None else price - 1
+        else:
+            low = max(low or 0, price + 1)
+        if high is not None and high < (low or 0):
+            return outcome("offers", "这个预算里没法再比较了。想换个预算或餐次吗？", previous, offers=[])
+        filters = MenuFilters(low, high, filters.diet)
     if (filters.active or old_filters.active) and not (detail and previous.get("booking")):
         # A new shortlist supersedes any unfinished choice; an existing quote
         # remains independently confirmable from its original card.
         memory = {"draftId": previous["draftId"]} if previous.get("draftId") else {}
+    if relative:
+        memory["relativePrice"] = baseline
     if scope:
         memory["menuScope"] = scope
     ctx = state["context"]
@@ -508,7 +524,11 @@ def offers_turn(state, profile):
         # 把本页 ID 按展示顺序写入下一轮记忆。不要将它与用于去重的 menuSeen 混用。
         memory["candidateIds"] = [row["offerId"] for row in shown]
         message = describe_recommendations(filters, shown, scope, local_today(state["context"]), available)
-        if not shown and old_filters.active and (filters.min_fen, filters.max_fen) != (old_filters.min_fen, old_filters.max_fen):
+        if relative:
+            reference = yuan(baseline["price"])
+            message = (f"比每份 {reference} 元更{relative[1]}的有这些。\n{message}" if shown else
+                       f"同样条件下，没找到比每份 {reference} 元更{relative[1]}的菜。要换个预算吗？")
+        elif not shown and old_filters.active and (filters.min_fen, filters.max_fen) != (old_filters.min_fen, old_filters.max_fen):
             price = MenuFilters(min_fen=filters.min_fen, max_fen=filters.max_fen).describe()
             if price:
                 message = f"按每份{price}重新看过了。{message}"
@@ -524,8 +544,10 @@ def offers_turn(state, profile):
     shown = shown[:10]
     if detail or ranked_title:
         # 原列表顺序用于只读比较。可以预订的候选仍限定为这一轮展示的卡片。
+        portions = quantity(text) if PRICE.search(text) and "单价" not in text else None
+        question = f"{portions}份多少钱" if portions else "多少钱"
         memory["menuComparison"] = {"ids": page if detail else [row["offerId"] for row in shown],
-                                    "question": "多少钱" if PRICE.search(text) else "还剩几份"}
+                                    "question": question if PRICE.search(text) else "还剩几份"}
         if len(shown) == 1:
             memory["menuComparison"]["unitPriceFen"] = shown[0]["unitPriceFen"]
     memory["menuTitles"] = [row["title"] for row in shown]

@@ -80,10 +80,14 @@ ALL_SLOTS = re.compile(rf"全天|整天|一整天|午晚餐不限|{ANY_SLOT.patt
 WEEKDAY = re.compile(r"(上|本|这|下)?周([一二三四五六日天])")
 DAY_RANGE = re.compile(rf"({DAY_TOKEN.pattern})(?:到|至|~|—)({DAY_TOKEN.pattern})")
 RANK_ITEM = re.compile(r"(?:排在?|榜上)?第([一二三四五1-9])(?:名|个|道菜?|位)?|榜首|冠军|最火的")
-RANK_LOOKUP = re.compile(r"还?(?:有卖|有|能不能|可以|可|能)(?:预?[订定]|点|买|吃)?(?:到)?|"
+RANK_LOOKUP = re.compile(r"还?(?:有卖|有没(?:有)?|有|能不能|可以|可|能)(?:预?[订定]|点|买|吃)?(?:到)?|"
                          rf"(?:还剩下?|还有|剩下?|库存|余量)(?:几|多少)?份?|{PORTION_PRICE}(?:一份)?|什么价|啥价|价格|单价")
 RANK_SALES = re.compile(r"(?:一共|总共)?(?:(?:卖|售|[订点])(?:出|了|出去)?了?|销量(?:是|有)?)"
                         r"(?:几|多少)份?")
+RANK_GROUP = re.compile(r"(?:销量榜?|榜上|那)?(?:前[两二三四五2-5]名|"
+                        rf"(?:{RANK_ITEM.pattern})(?:和|跟|、)(?:{RANK_ITEM.pattern}))"
+                        r"(?:的|各|各自|分别|都|一共|总共)*(?P<question>.+)")
+PORTION_GUIDE = "要看具体份数，请在「住户服务 → 销量榜」按下单日和餐次查看。"
 RANK_ORDER = re.compile(r"(?:(?:帮我|给我|我想|我要)?(?:来|要|订|点|预订|买))(?:[0-9一二两三四五六七八九十]+份)?")
 SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
 MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
@@ -103,6 +107,14 @@ def _rank_dates(query, today):
 
 def _rank_reference(query, chart, memory, ctx):
     """名次来自上次实际展示的榜单，价格和余量只从重新查询的可订菜单取得。"""
+    keep = {k: v for k, v in memory.items() if k == "draftId"}
+    keep["mealPopularity"] = {k: v for k, v in chart.items() if k not in ("liveScope", "detail")}
+    group = RANK_GROUP.fullmatch(query.rstrip("呢吗啊呀吧?!。,"))
+    if group:
+        if RANK_SALES.fullmatch(group["question"]):
+            return outcome("text", "榜单只显示菜名和名次。" + PORTION_GUIDE, keep)
+        if RANK_LOOKUP.fullmatch(group["question"]):
+            return outcome("clarify", "要先查哪一道？可以问「第一名多少钱」或「第二名还有几份」。", keep)
     item = RANK_ITEM.search(query)
     live = chart.get("liveScope")
     if item:
@@ -111,25 +123,23 @@ def _rank_reference(query, chart, memory, ctx):
     else:
         number, rest = chart.get("focus", "1"), query
     rest = SLOTS.sub("", DAY_TOKEN.sub("", rest))
-    rest = re.sub(r"^(?:那|请问|现在|这个|这道菜|它|的|也|再看|换成|改成|,)+", "", rest).strip("呢吗啊呀吧?!。,")
+    rest = re.sub(r"^(?:那|请问|现在|这个|这道菜|它|的|也|再看|换成|改成|呢,|,)+", "", rest).strip("呢吗啊呀吧?!。,")
     lookup = RANK_LOOKUP.fullmatch(rest) or (item and RANK_ORDER.fullmatch(rest))
     sales = RANK_SALES.fullmatch(rest)
     named = item and rest in ("是什么", "是啥", "是哪道菜", "叫什么", "叫什么名字", "是什么菜")
     # 单说“那晚餐呢”在榜单上改统计餐次，在询价后改查同一道菜的供餐餐次。
-    if not (lookup or sales or named or (not rest and (item or (live is not None and
-            (DAY_TOKEN.search(query) or SLOTS.search(query)))))):
+    change_scope = live is not None and (DAY_TOKEN.search(query) or SLOTS.search(query))
+    if not (lookup or sales or named or (not rest and (item or change_scope))):
         return None
     titles = chart.get("ranks", {}).get(number, [])
     if not titles and number == "1" and chart.get("leader"):
         titles = [chart["leader"]]
-    keep = {k: v for k, v in memory.items() if k == "draftId"}
-    keep["mealPopularity"] = {k: v for k, v in chart.items() if k not in ("liveScope", "detail")}
     if not titles:
         return outcome("clarify", f"刚才的榜单没有第 {number} 名。想看榜上的哪道菜？", keep)
     keep["mealPopularity"]["focus"] = number
     label = f"第 {number} 名是" + "、".join(titles)
     if sales:
-        return outcome("text", f"刚才的榜单{label}。要看具体份数，请在「住户服务 → 销量榜」按下单日和餐次查看。", keep)
+        return outcome("text", f"刚才的榜单{label}。" + PORTION_GUIDE, keep)
     if len(titles) > 1:
         return outcome("clarify", f"并列{label}。想查哪一道？请告诉我菜名。", keep)
     if named or (not lookup and live is None):

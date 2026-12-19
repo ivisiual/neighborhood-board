@@ -63,6 +63,14 @@ class RankReferenceTest(unittest.TestCase):
         self.assertEqual([o["offerId"] for o in self.ask("那第一名呢")["offers"]], ["m1"])
         self.ctx.offers.assert_called_with(day="2026-12-02", slot="dinner")
 
+    def test_multi_rank_question_never_uses_inventory_for_sales(self):
+        self.assertIn("销量榜", self.ask("销量前两名各卖了几份？")["text"])
+        self.assertEqual("clarify", self.ask("第一和第二分别多少钱？")["kind"])
+        self.ctx.offers.assert_not_called()
+        self.assertIn("青菜饭", self.ask("第二名是什么")["text"])
+        self.assertEqual([o["offerId"] for o in self.ask("它呢，今天还有没")["offers"]], ["m2"])
+        self.ctx.offers.assert_called_with(day="2026-12-02", slot=None)
+
     def test_recheck_stock_and_price_without_mistaking_sales_for_inventory(self):
         sold = self.ask("第一名卖了多少份")["text"]
         self.assertIn("销量榜", sold)

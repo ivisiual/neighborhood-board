@@ -61,6 +61,8 @@ class OrderFollowups(TestCase):
             dict(orderId="no-zone", createdAt="2026-12-02T08:00:00", totalFen=1200)])
         self.check("查一下我今天的订单", "late", "big")
         self.check("看看全部订单", "past", "late", "big", "no-date", "no-zone")
+        self.check("只看已完成的", "past")
+        self.check("都有哪些订单", "past", "late", "big", "no-date", "no-zone")
 
     def test_privacy_and_rules_are_not_order_filters(self):
         self.check("我的订单", "past", "late", "big")

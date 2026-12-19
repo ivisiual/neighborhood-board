@@ -165,7 +165,7 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         # An explicit selection or a price/stock question about the displayed menu
         # refers to its live offer IDs. Revalidate those IDs in the meal workflow.
         # candidateIds 是刚展示过的菜品编号。例如“第二个多少钱”需要参照原来的展示顺序。
-        if memory.get("candidateIds") and not ABANDON.search(text) and not PEER_LISTING.search(text):
+        if (memory.get("candidateIds") or memory.get("relativePrice")) and not ABANDON.search(text) and not PEER_LISTING.search(text):
             if "search_offers" in profile.skills and (compare := compare_menu(text, memory)):
                 return compare
             if "search_offers" in profile.skills and menu_detail(text, memory):
