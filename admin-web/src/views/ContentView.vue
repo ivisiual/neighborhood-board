@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { StaleResponse } from '../api/client'
 import { can } from '../session/session'
@@ -57,12 +58,18 @@ function applyFilters() {
   })
 }
 function switchTab(next: Tab) {
+  // Switching tabs on a phone restores the last query, not an unsubmitted draft.
+  if (window.matchMedia('(max-width: 600px)').matches) {
+    if (next === 'posts') Object.assign(postFilters, posts.applied)
+    else Object.assign(commentFilters, comments.applied)
+  }
   tab.value = next
   void applyFilters()
 }
 function showPostComments(row: Post) {
   Object.assign(commentFilters, { q: '', postId: row.postId, hidden: '' })
-  switchTab('comments')
+  tab.value = 'comments'
+  void applyFilters()
 }
 function resetFilters() {
   if (tab.value === 'posts') Object.assign(postFilters, { q: '', category: '', state: '' })
@@ -172,7 +179,8 @@ onBeforeUnmount(() => { ++dialogSequence })
       </div>
     </header>
     <section class="dash-card op-panel">
-      <form class="op-filters" @submit.prevent="applyFilters">
+      <ListFilters :applied="list.applied" :fallback="tab === 'posts' ? '全部帖子' : '全部留言'"
+        :labels="{ category: categoryLabels, state: postStateLabels, hidden: { true: '已隐藏', false: '可见' } }" @apply="applyFilters">
         <template v-if="tab === 'posts'">
           <label>帖子标题<input v-model="postFilters.q" type="search" maxlength="120" placeholder="搜索标题"></label>
           <label>栏目<select v-model="postFilters.category"><option value="">全部栏目</option><option v-for="(label,key) in categoryLabels" :key="key" :value="key">{{ label }}</option></select></label>
@@ -187,7 +195,7 @@ onBeforeUnmount(() => { ++dialogSequence })
           <button type="submit" class="op-btn op-primary">查询</button>
           <button type="button" class="op-btn" @click="resetFilters">重置</button>
         </div>
-      </form>
+      </ListFilters>
       <p v-if="notice" class="op-note" role="status">{{ notice }}</p>
       <p v-if="list.loading" class="op-note" role="status">正在读取{{ tab === 'posts' ? '帖子' : '留言' }}…</p>
       <div v-else-if="list.forbidden || list.error" class="op-error" role="alert">
@@ -196,13 +204,13 @@ onBeforeUnmount(() => { ++dialogSequence })
       </div>
       <p v-else-if="!list.rows.length" class="op-note" role="status">没有符合条件的{{ tab === 'posts' ? '帖子' : '留言' }}。</p>
       <div v-else class="op-table-wrap config-list" role="region" aria-label="内容列表" tabindex="0">
-        <table v-if="tab === 'posts'" class="op-table">
+        <table v-if="tab === 'posts'" class="op-table content-table">
           <thead><tr><th>帖子标题</th><th>栏目</th><th>状态</th><th>发布时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="p in posts.rows" :key="p.postId" :data-row-id="p.postId">
               <td class="content-subject">{{ p.title }} <span v-if="p.pinned" class="op-badge">已置顶</span></td>
               <td data-label="栏目">{{ postCategory(p) }}</td>
-              <td data-label="状态">{{ postStateLabels[p.state] }}</td>
+              <td data-label="状态" :data-state="p.state">{{ postStateLabels[p.state] }}</td>
               <td data-label="发布时间">{{ date(p.createdAt) }}</td>
               <td><div class="op-actions">
                 <button type="button" class="op-btn" @click="open({kind:'post',row:p,action:'detail'})">查看详情</button>
@@ -215,13 +223,13 @@ onBeforeUnmount(() => { ++dialogSequence })
             </tr>
           </tbody>
         </table>
-        <table v-else class="op-table">
+        <table v-else class="op-table content-table">
           <thead><tr><th>留言正文</th><th>公开署名</th><th>可见状态</th><th>发布时间</th><th>操作</th></tr></thead>
           <tbody>
             <tr v-for="c in comments.rows" :key="c.commentId" :data-row-id="c.commentId">
               <td><span class="comment-excerpt">{{ c.body }}</span></td>
               <td data-label="公开署名">{{ publicAuthor(c) }}</td>
-              <td data-label="可见状态">{{ c.hidden ? '已隐藏' : '可见' }}</td>
+              <td data-label="可见状态" :data-state="c.hidden ? 'hidden' : 'open'">{{ c.hidden ? '已隐藏' : '可见' }}</td>
               <td data-label="发布时间">{{ date(c.createdAt) }}</td>
               <td><div class="op-actions">
                 <button type="button" class="op-btn" @click="open({kind:'comment',row:c,action:'detail'})">查看详情</button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { HttpError, read, useCursorList, write } from '../operations/client'
@@ -40,7 +41,7 @@ const time = new Intl.DateTimeFormat('zh-CN', {
 const filtered = ref(false)
 const query = ref('')
 const status = ref<Status | ''>('')
-const { rows, loading, error, search, reload, page, prev, next, hasNext } = useCursorList<Knowledge>(base)
+const { rows, applied, loading, error, search, reload, page, prev, next, hasNext } = useCursorList<Knowledge>(base)
 const panel = ref<HTMLDialogElement>()
 const mode = ref<Mode>('preview')
 const doc = shallowRef<Knowledge | null>(null)
@@ -230,12 +231,13 @@ onBeforeUnmount(() => { generation++ })
     </header>
     <p class="rules-help">客服仅引用本小区已发布且当前对住户可见的规则。住户可点击回答中的引用，查看对应版本的原文。</p>
     <section class="op-panel config-list">
-      <form class="op-filters" @submit.prevent="applyFilters">
+      <ListFilters :applied="applied" fallback="全部规则"
+        :labels="{ status: states }" @apply="applyFilters">
         <label>规则标题<input v-model="query" type="search" maxlength="120" placeholder="搜索规则标题"></label>
         <label>发布状态<select v-model="status"><option value="">全部状态</option><option v-for="(label, value) in states" :key="value" :value="value">{{ label }}</option></select></label>
         <button type="submit" class="op-btn">查询</button>
         <button v-if="filtered" type="button" class="op-btn" @click="resetFilters()">清除筛选</button>
-      </form>
+      </ListFilters>
       <p v-if="notice" role="status" class="op-note">{{ notice }}</p>
       <p v-if="loading" role="status" class="op-note">正在读取知识条目…</p>
       <p v-else-if="error" role="alert" class="op-error">{{ error }} <button type="button" class="op-btn" @click="reload">重试</button></p>

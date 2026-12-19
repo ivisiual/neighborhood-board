@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { StaleResponse } from '../api/client'
@@ -29,7 +30,7 @@ interface OrderDetail extends Order {
 }
 
 const base = '/api/v1/admin/orders'
-const { rows, page, hasNext, loading, error, search, reload, next, prev } = useCursorList<Order>(base)
+const { rows, applied, page, hasNext, loading, error, search, reload, next, prev } = useCursorList<Order>(base)
 const route = useRoute()
 const filters = reactive({ term: '', ...orderFilters(undefined, undefined) })
 const validation = ref('')
@@ -59,6 +60,11 @@ function query() {
   const key = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(term.trim()) ? 'orderId' : 'q'
   notice.value = ''
   return search({ [key]: term.trim(), status, source, from, to: through ? shiftDay(through, 1) : '' })
+}
+
+function resetFilters() {
+  Object.assign(filters, { term: '', status: '', source: '', from: '', through: '' })
+  void query()
 }
 
 function close() {
@@ -142,7 +148,8 @@ onBeforeUnmount(() => { selection++ })
   <section class="ops-page">
     <header class="page-toolbar"><h1>订单履约</h1></header>
     <section class="op-panel">
-      <form class="op-filters" @submit.prevent="query">
+      <ListFilters :applied="applied" fallback="全部订单"
+        :labels="{ status: statusLabels, source: { manual: '手动下单', agent: '智能下单' } }" @apply="query">
         <label>订单号或菜品<input v-model="filters.term" type="search" maxlength="120" placeholder="完整订单号或菜名"></label>
         <label>订单状态<select id="order-status" v-model="filters.status">
           <option value="">全部状态</option><option v-for="(label, key) in statusLabels" :key="key" :value="key">{{ label }}</option>
@@ -151,7 +158,8 @@ onBeforeUnmount(() => { selection++ })
         <label>提交起日<input v-model="filters.from" type="date" :max="filters.through || undefined"></label>
         <label>提交止日<input v-model="filters.through" type="date" :min="filters.from || undefined"></label>
         <button class="op-btn op-primary" type="submit">查询</button>
-      </form>
+        <button type="button" class="op-btn phone-reset" @click="resetFilters">重置</button>
+      </ListFilters>
       <p v-if="validation" class="op-error" role="alert">{{ validation }}</p>
       <p v-if="notice" class="op-note" role="status">{{ notice }}</p>
       <p v-if="loading" class="op-note" role="status">正在读取订单…</p>
@@ -165,10 +173,10 @@ onBeforeUnmount(() => { selection++ })
               <td data-label="供餐日期">{{ row.serviceDate }} · {{ slotLabel(row.slot) }}</td>
               <td data-label="份数 / 金额">{{ row.qty }} 份 · {{ currency.format(row.totalFen / 100) }}</td>
               <td data-label="下单来源">{{ sourceLabel(row.source) }}</td>
-              <td data-label="状态"><span class="op-badge">{{ statusLabels[row.status] }}</span></td>
+              <td data-label="状态"><span class="op-badge" :data-state="row.status">{{ statusLabels[row.status] }}</span></td>
               <td><div class="op-actions">
                 <button class="op-btn" @click="openOrder(row.orderId)">详情</button>
-                <button v-if="row.status === 'SUBMITTED' && can('orders.complete')" class="op-btn" @click="openOrder(row.orderId, true)">确认交接</button>
+                <button v-if="row.status === 'SUBMITTED' && can('orders.complete')" class="op-btn handover" @click="openOrder(row.orderId, true)">确认交接</button>
               </div></td>
             </tr></tbody>
           </table>

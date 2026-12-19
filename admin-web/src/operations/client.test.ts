@@ -22,6 +22,7 @@ describe('operations requests', () => {
       resolveOld(json({ items: ['old'], nextCursor: 'stale' }))
       await old
       expect(list.rows.value).toEqual(['new'])
+      expect(list.applied.value).toEqual({ q: '新筛选' })
       await list.next()
       const url = new URL(String(fetcher.mock.calls[2][0]), 'http://localhost')
       expect(url.searchParams.get('cursor')).toBe('current+/=')
@@ -29,6 +30,7 @@ describe('operations requests', () => {
       expect(list.page.value).toBe(2)
       expect(list.hasNext.value).toBe(false)
       expect(list.rows.value).toEqual(['second'])
+      expect(list.applied.value).toEqual({ q: '新筛选' })
     } finally {
       scope.stop()
     }

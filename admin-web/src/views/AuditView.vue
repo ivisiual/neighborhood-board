@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { onMounted, reactive, ref, shallowRef } from 'vue'
 import { shanghaiClock, shanghaiDay, shiftDay } from '../metrics/range'
 import { useCursorList } from '../operations/client'
@@ -35,7 +36,7 @@ const selected = shallowRef<Audit | null>(null)
 const dialog = ref<HTMLDialogElement>()
 const filters = reactive({ actorId: '', objectType: '', objectId: '', action: '', from: '', through: '' })
 const validation = ref('')
-const { rows, page, hasNext, loading, error, forbidden, search, reload, prev, next } = useCursorList<Audit>('/api/v1/admin/audit')
+const { rows, applied, page, hasNext, loading, error, forbidden, search, reload, prev, next } = useCursorList<Audit>('/api/v1/admin/audit')
 
 function query() {
   const { from, through, actorId, action, objectType, objectId } = filters
@@ -72,7 +73,8 @@ onMounted(query)
   <section class="ops-page">
     <header class="page-toolbar"><h1>操作审计</h1></header>
     <section class="op-panel">
-      <form class="op-filters" @submit.prevent="query">
+      <ListFilters :applied="applied" fallback="全部操作"
+        :labels="{ action: actions, objectType: objects }" @apply="query">
         <label>操作动作<select v-model="filters.action"><option value="">全部动作</option>
           <option v-for="(label, code) in actions" :key="code" :value="code">{{ label }}</option>
         </select></label>
@@ -84,7 +86,7 @@ onMounted(query)
         <label>开始日期<input v-model="filters.from" type="date" :max="filters.through || undefined"></label>
         <label>结束日期<input v-model="filters.through" type="date" :min="filters.from || undefined"></label>
         <div class="op-actions"><button class="op-btn op-primary" type="submit">查询</button><button class="op-btn" type="button" @click="reset">重置</button></div>
-      </form>
+      </ListFilters>
       <p v-if="validation" class="op-error" role="alert">{{ validation }}</p>
       <p v-if="loading" class="op-note" role="status">正在读取审计记录…</p>
       <div v-else-if="error" class="op-error" role="alert">{{ error }} <button v-if="!forbidden" class="op-btn" @click="reload">重试</button></div>

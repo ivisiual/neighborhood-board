@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import type { AdminRole } from '../api/types'
@@ -28,11 +29,12 @@ interface Change {
 const base = '/api/v1/admin/accounts'
 const accounts = useCursorList<Account>(base)
 const matrix = useCursorList<PresetRole>('/api/v1/admin/roles')
-const { rows, page, hasNext, loading, error } = accounts
+const { rows, applied, page, hasNext, loading, error } = accounts
 const presets = matrix.rows
 const tab = ref<'accounts' | 'roles'>(can('accounts.read') ? 'accounts' : 'roles')
 const filters = reactive({ q: '', role: '', enabled: '' })
 const roleCodes: AdminRole[] = ['super', 'ops', 'viewer']
+const roleNames = Object.fromEntries(roleCodes.map(code => [code, roleLabel(code)]))
 const permissionLabels: Record<string, string> = {
   'metrics.read': '查看运营看板', 'events.read': '查看每日明细',
   'orders.read': '查询订单', 'orders.complete': '登记交接',
@@ -65,7 +67,12 @@ function search() {
   return accounts.search({ ...filters })
 }
 function showAccounts() {
+  if (window.matchMedia('(max-width: 600px)').matches) Object.assign(filters, applied.value)
   tab.value = 'accounts'
+  void search()
+}
+function resetFilters() {
+  Object.assign(filters, { q: '', role: '', enabled: '' })
   void search()
 }
 function showRoles() {
@@ -148,14 +155,16 @@ async function submit() {
       </div>
     </header>
     <section v-if="tab === 'accounts' && can('accounts.read')" class="op-panel">
-      <form class="op-filters" @submit.prevent="search">
+      <ListFilters :applied="applied" fallback="全部管理账号"
+        :labels="{ role: roleNames, enabled: { true: '已启用', false: '已停用' } }" @apply="search">
         <label>账号名称<input v-model="filters.q" name="query" type="search" maxlength="120" placeholder="搜索登录名"></label>
         <label>角色<select v-model="filters.role" name="roleFilter"><option value="">全部角色</option>
           <option v-for="code in roleCodes" :key="code" :value="code">{{ roleLabel(code) }}</option></select></label>
         <label>账号状态<select v-model="filters.enabled" name="statusFilter"><option value="">全部状态</option>
           <option value="true">已启用</option><option value="false">已停用</option></select></label>
         <button type="submit" class="op-primary">查询</button>
-      </form>
+        <button type="button" class="op-btn phone-reset" @click="resetFilters">重置</button>
+      </ListFilters>
       <p v-if="notice" class="op-note" role="status">{{ notice }}</p>
       <div v-if="error" class="op-error" role="alert">{{ error }} <button type="button" class="op-btn" @click="accounts.reload">重试</button></div>
       <p v-else-if="loading" class="op-note" role="status">正在读取管理账号…</p>

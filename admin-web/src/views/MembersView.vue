@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../components/ListFilters.vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { StaleResponse } from '../api/client'
 import { can } from '../session/session'
@@ -19,7 +20,7 @@ interface Member {
 }
 
 const base = '/api/v1/admin/members'
-const { rows, page, hasNext, loading, forbidden, error, search, next, prev, reload } = useCursorList<Member>(base)
+const { rows, applied, page, hasNext, loading, forbidden, error, search, next, prev, reload } = useCursorList<Member>(base)
 const status = ref<MemberStatus | ''>('pending')
 const query = ref('')
 const notice = ref('')
@@ -51,6 +52,11 @@ const needsReason = computed(() => decision.value === 'reject' || decision.value
 function applyFilters() {
   notice.value = ''
   return search({ q: query.value.trim(), status: status.value })
+}
+function resetFilters() {
+  query.value = ''
+  status.value = ''
+  void applyFilters()
 }
 onMounted(applyFilters)
 onBeforeUnmount(() => { selection++ })
@@ -152,14 +158,16 @@ async function confirmReview() {
   <section class="ops-page">
     <div class="page-toolbar"><h1 tabindex="-1">住户审核</h1></div>
     <section class="dash-card op-panel" aria-label="入区申请">
-      <form class="op-filters" @submit.prevent="applyFilters">
+      <ListFilters :applied="applied" fallback="全部住户"
+        :labels="{ status: statusLabels }" @apply="applyFilters">
         <label>住户昵称<input v-model="query" type="search" maxlength="120" placeholder="搜索昵称" /></label>
         <label>申请状态<select v-model="status">
           <option value="">全部状态</option>
           <option v-for="(label, value) in statusLabels" :key="value" :value="value">{{ label }}</option>
         </select></label>
         <button class="op-btn" type="submit">查询</button>
-      </form>
+        <button type="button" class="op-btn phone-reset" @click="resetFilters">重置</button>
+      </ListFilters>
       <p v-if="notice" class="op-note" role="status">{{ notice }}</p>
       <p v-if="forbidden" class="op-error" role="alert">缺少查看住户的权限。</p>
       <div v-else-if="error" class="op-error" role="alert">{{ error }} <button type="button" class="op-btn" @click="reload">重试</button></div>
@@ -167,7 +175,7 @@ async function confirmReview() {
       <template v-else>
         <p v-if="!rows.length" class="op-note" role="status">暂无符合条件的住户申请</p>
         <div v-else class="op-table-wrap config-list" tabindex="0" role="region" aria-label="住户审核列表">
-          <table class="op-table" aria-label="住户审核列表">
+          <table class="op-table members-table" aria-label="住户审核列表">
             <thead><tr><th>昵称</th><th>申请状态</th><th>入区来源</th><th>申请时间</th><th>操作</th></tr></thead>
             <tbody>
               <tr v-for="member in rows" :key="member.memberId" :data-row-id="member.memberId">
@@ -177,7 +185,7 @@ async function confirmReview() {
                 <td data-label="申请时间">{{ timestamp(member.createdAt) }}</td>
                 <td><div class="op-actions">
                   <button class="op-btn" type="button" @click="openMember(member.memberId)">查看</button>
-                  <button v-for="action in actions(member.status)" :key="action" class="op-btn" type="button" @click="openMember(member.memberId, action)">{{ decisionLabels[action] }}</button>
+                  <button v-for="action in actions(member.status)" :key="action" class="op-btn" :data-decision="action" type="button" @click="openMember(member.memberId, action)">{{ decisionLabels[action] }}</button>
                 </div></td>
               </tr>
             </tbody>

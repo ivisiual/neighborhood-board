@@ -70,7 +70,12 @@ function select(range?: RangeSelection) {
               <dt :title="card.note">{{ card.label }}</dt>
               <dd><span class="kpi-value">{{ card.value }}</span><small v-if="card.unit">{{ card.unit }}</small></dd>
             </dl>
-            <span class="dash-note">{{ card.note }}</span>
+            <span class="dash-note" :class="{ 'conversion-note': card.key === 'draftConversion' }">{{ card.note }}</span>
+            <span v-if="card.key === 'draftConversion'" class="dash-note conversion-short">
+              提交 {{ formatCount(board.convertedDrafts) }} / 草稿 {{ formatCount(board.createdDrafts) }}
+            </span>
+            <RouterLink v-if="card.key === 'pendingMembers' && can('members.read')" class="pending-link"
+              :to="{ name: 'members' }" aria-label="查看待审核住户">›</RouterLink>
           </article>
         </div>
         <div class="dash-split">

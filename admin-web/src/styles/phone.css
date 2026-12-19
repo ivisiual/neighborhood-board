@@ -1,0 +1,153 @@
+/* Keep the existing tablet/desktop layout and the same controls at every width. */
+.quick-nav { display: contents }
+.quick-nav > a, #menu-toggle span, .mobile-mark, .filter-toggle, .phone-reset, .pending-link, .conversion-short { display: none }
+
+@media (max-width: 600px) {
+  :root {
+    --dock: calc(62px + env(safe-area-inset-bottom, 0px));
+    --panel-border: 1px solid #dce6df;
+    --panel-shadow: 0 2px 5px #173e3406;
+    scroll-padding-bottom: calc(var(--dock) + 12px);
+  }
+  .ops-layout { background: #f3f6f3 }
+  .ops-main { padding: 14px 14px calc(var(--dock) + 22px) }
+  .ops-top { background: white; padding-inline: 14px 8px; gap: 6px }
+  .ops-crumbs { min-width: 0; gap: 9px }
+  .ops-crumbs strong, .ops-crumbs .crumb-slash { display: none }
+  .mobile-mark { flex: none; display: grid; place-items: center; background: var(--pine); color: #f6e0ad; border-radius: 9px; width: 31px; height: 31px; font: bold 19px "Songti SC", serif }
+  #current-crumb { display: block; font-size: clamp(16px, 4.8vw, 19px); font-weight: 700; color: #163d32; line-height: 1.25 }
+  .ops-account { gap: 4px; flex: none }
+  .role-tag { font-size: 12px; gap: 4px; color: #486859; padding: 4px 8px; background: #eef4ef; border-radius: 16px }
+  .role-dot svg { width: 15px; height: 15px }
+  #logout { padding: 0 6px; border: 0; color: #566b60; font-size: 13px }
+  .ops-page > .page-toolbar { margin-bottom: 12px }
+  .ops-page > .page-toolbar > h1 {
+    position: absolute; clip-path: inset(50%); white-space: nowrap; overflow: hidden;
+    margin: 0; width: 1px; height: 1px;
+  }
+  .ops-page > .page-toolbar:has(h1:only-child) { margin: 0 }
+  .ops-page > .page-toolbar > .range-pick { width: 100%; padding: 4px; border: 0; background: #e5ece4; border-radius: 12px }
+  .ops-page > .page-toolbar > .range-pick button { font-size: 14px; flex: 1; min-height: 40px }
+  .ops-page > .page-toolbar > .op-actions { width: 100%; justify-content: space-between }
+
+  /* Frequent destinations are derived from the same permission list as the full menu. */
+  .quick-nav {
+    position: fixed; inset: auto 0 0; display: flex; height: var(--dock); padding: 3px 6px env(safe-area-inset-bottom, 0px);
+    background: white; border-top: var(--panel-border); box-shadow: 0 -4px 18px #163b3008;
+  }
+  .quick-nav > a, .quick-nav #menu-toggle {
+    display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    height: auto; border: 0; padding: 0; font-size: 12px; font-weight: 500; color: #5e7369;
+  }
+  #menu-toggle span { display: inline }
+  .quick-nav .shell-icon { width: 23px; height: 23px; padding: 3px 11px; box-sizing: content-box; border-radius: 16px }
+  .quick-nav #menu-toggle.selected, .ops-layout:not(.menu-open) .quick-nav a[aria-current] { color: var(--deep); font-weight: 700 }
+  #menu-toggle.selected .shell-icon, .ops-layout:not(.menu-open) .quick-nav a[aria-current] .shell-icon { background: #dcefe4 }
+  .ops-sidebar {
+    top: auto; bottom: var(--dock); padding: 18px 14px 12px; border-radius: 20px 20px 0 0;
+    max-height: calc(100dvh - var(--dock) - 60px); background: white; color: var(--deep);
+  }
+  #ops-nav { margin: 0; gap: 14px }
+  .nav-set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+  .nav-set:has(a:nth-of-type(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .nav-set:has(a:nth-of-type(4):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)) }
+  .nav-set h2 { grid-column: 1 / -1; margin: 0 2px 2px; font-size: 13px; color: #607168; letter-spacing: 0 }
+  .nav-set a { margin: 0; justify-content: center; text-align: center; flex-direction: column; gap: 5px; padding: 9px 4px; background: #f4f7f3; color: var(--deep); font-size: 13px; border-radius: 11px }
+  .nav-set a[aria-current="page"] { background: var(--pine); color: white }
+  .nav-set a { text-wrap: balance }
+  .nav-set a[href$="/knowledge"]:nth-of-type(5) { grid-column: span 2 }
+  .ops-sidebar .role-help { margin: 14px 0 0; padding: 10px 2px 0; border-color: var(--line) }
+  .ops-sidebar .role-help :is(h2, small) { color: var(--muted) }
+  .ops-sidebar .role-help a { display: flex; align-items: center; gap: 8px; min-height: 42px }
+
+  /* The summary stays visible while editing, and only reflects submitted values. */
+  .filter-toggle {
+    width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left;
+    background: white; min-height: 48px; padding: 9px 14px; border: var(--panel-border); border-radius: 13px;
+    margin: 0 0 12px; box-shadow: var(--panel-shadow);
+  }
+  .filter-toggle span { overflow-wrap: anywhere; font-size: 14px; font-weight: 600; line-height: 1.5; color: #264538 }
+  .filter-toggle strong { display: flex; gap: 6px; align-items: center; color: var(--pine); flex: none; padding-left: 14px; border-left: 1px solid var(--line) }
+  .filter-toggle[aria-expanded="false"] + .op-filters { display: none }
+  .filter-toggle[aria-expanded="true"] { margin: 0; border-radius: 13px 13px 0 0; box-shadow: none }
+  .filter-toggle + .op-filters {
+    margin: 0 0 14px; padding: 14px; background: white; border: var(--panel-border); border-top: 0;
+    border-radius: 0 0 13px 13px; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 10px;
+  }
+  .op-filters label:has(input[type=search]:only-child):first-child,
+  .op-filters > .op-actions, .op-filters > button:only-of-type { grid-column: 1 / -1 }
+  .op-filters :is(select, input) { width: 100%; font-weight: 400; padding-inline: 7px }
+  .op-filters .op-actions > button { flex: 1 }
+  .op-filters .phone-reset { display: block }
+  .op-filters button[type=submit] { background: var(--pine); border-color: var(--pine); color: white }
+  .op-panel:has(> .filter-toggle) { background: none; padding: 0; border: none; margin: 0 }
+  .op-panel .op-table-wrap.config-list, .op-panel.config-list .op-table-wrap { margin: 0 }
+  .op-panel .config-list tbody, .op-panel.config-list tbody { display: grid; gap: 12px }
+  .op-panel .op-table-wrap.config-list tr, .op-panel.config-list .op-table-wrap tr {
+    background: white; border: var(--panel-border); box-shadow: var(--panel-shadow);
+    border-radius: 15px; padding: 14px; gap: 6px; min-width: 0; align-items: center;
+  }
+  .config-list .op-table td:first-child { color: #183c30; font-size: 16px; font-weight: 700 }
+  .config-list .op-table td .op-actions { justify-content: flex-end; gap: 8px; margin-top: 5px }
+  .config-list .op-actions button { font-size: 14px; min-height: 42px; padding: 6px 12px; border-radius: 10px }
+  .config-list .op-table .op-badge { padding: 4px 9px; border-radius: 16px; font-size: 12px; color: #236140; background: #e5f4e9 }
+  .config-list .op-table :is([data-state=pending],[data-state=SUBMITTED]) { color: #8a5004; background: #fff1d7 }
+  .config-list .op-table :is([data-state=CANCELLED],[data-state=revoked],.op-badge.off,.op-badge.disabled) { color: #616861; background: #eff1ee }
+  .config-list .op-table [data-state=rejected] { color: #983e30; background: #ffede6 }
+  .op-pager { justify-content: space-between }
+  .op-pager .op-btn { min-width: 84px; font-size: 14px }
+  .op-panel .op-note, .op-panel .op-error { line-height: 1.65 }
+  .op-panel .op-note[role=status] { padding: 18px 12px; text-align: center; background: white; border-radius: 12px }
+
+  /* Order, member and post cards keep related fields together. */
+  .config-list :is(.orders-table, .members-table, .content-table) tr {
+    grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "name status" "meta meta" "actions actions";
+  }
+  .config-list .orders-table tr { grid-template-areas: "name status" "meta price" "source price" "actions actions" }
+  .config-list :is(.orders-table, .members-table, .content-table) td:first-child { grid-area: name }
+  .config-list :is(.orders-table, .members-table, .content-table) td[data-label] { display: block; color: #5c6c62 }
+  .config-list :is(.orders-table, .members-table, .content-table) td::before { display: none }
+  .config-list :is(.orders-table,.members-table,.content-table) td:last-child { grid-area: actions }
+  .orders-table td:nth-child(5), .members-table td:nth-child(2), .content-table td:nth-child(3) { grid-area: status; justify-self: end }
+  .orders-table td:nth-child(2) { grid-area: meta }
+  .orders-table td:nth-child(4) { grid-area: source }
+  .config-list .orders-table td[data-label]:nth-child(3) { grid-area: price; justify-self: end; font-weight: 650; font-size: 15px; color: var(--deep) }
+  .config-list :is(.content-table, .members-table) tr { grid-template-areas: "name status" "meta time" "actions actions" }
+  .members-table td:nth-child(3), .content-table td:nth-child(2) { grid-area: meta }
+  .members-table td:nth-child(4), .content-table td:nth-child(4) { grid-area: time; text-align: right }
+  .config-list .content-table td[data-label]:nth-child(3) { font-weight: 600; color: var(--pine) }
+  .config-list .content-table td[data-state=closed]:nth-child(3) { color: var(--muted) }
+  .config-list .content-table td[data-state=hidden]:nth-child(3) { color: #983e30 }
+  .content-table .comment-excerpt { min-width: 0 }
+  .config-list .content-table .op-actions { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) }
+  .config-list .content-table .op-actions button { padding: 6px 3px; font-size: 13px }
+  .config-list :is(.handover,[data-decision=approve]) { background: var(--pine); color: white; border-color: var(--pine) }
+  .config-list :is(.handover,[data-decision=approve]):hover:enabled { background: var(--deep) }
+  .config-list :is([data-decision=reject],[data-decision=revoke]) { color: #9f392c; border-color: #ead4cc; background: #fff9f6 }
+  .config-list [data-decision=approve] { order: 1 }
+  .config-list :is(.orders-table,.members-table) .op-actions button:first-child { margin-right: auto }
+  .ops-page .dash-kpi { border-radius: 15px; box-shadow: var(--panel-shadow) }
+  .dash-kpi:has(.pending-link) { position: relative }
+  .pending-link { position: absolute; inset: 0; display: block; padding: 6px 12px; text-align: right; color: var(--pine); font-size: 21px; border-radius: inherit }
+  .ops-page .dash-kpi dt { font-size: 14px }
+  .ops-page .dash-kpi dd { font-weight: 700 }
+  .ops-page .dash-kpis { margin: 12px 0; gap: 10px }
+  .ops-page .dash-card:not(.op-panel) { box-shadow: var(--panel-shadow); border-radius: 15px }
+  .auth-card .auth-form { padding: 22px 20px }
+  .auth-picks { gap: 6px }
+  .auth-picks button { flex: 1; padding-inline: 2px; min-height: 42px; font-size: 13px }
+  .auth-picks button[aria-pressed="true"] { background: #e0eee4; color: var(--deep); font-weight: 650 }
+  .auth-form #login { font-size: 16px; min-height: 46px; border-radius: 10px }
+}
+@media (max-width: 365px) {
+  .nav-set a { font-size: 12px; padding-inline: 2px }
+  .conversion-note { display: none }
+  .conversion-short { display: block }
+  .role-dot { display: none }
+  .ops-crumbs { gap: 6px }
+  .role-tag { padding-inline: 4px }
+  .filter-toggle + .op-filters label:has(input[type=date]) { grid-column: 1 / -1 }
+  .config-list .content-table .op-actions { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .config-list .op-actions button { padding-inline: 9px }
+}

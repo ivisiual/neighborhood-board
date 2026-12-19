@@ -6,6 +6,7 @@ import { customRange, shiftDay, type DateRange, type RangeSelection, type Window
 const props = defineProps<{ selection: RangeSelection; displayed: DateRange | null; source: OrderSource }>()
 const emit = defineEmits<{ select: [range: RangeSelection]; source: [value: OrderSource] }>()
 const expanded = ref(typeof props.selection !== 'number')
+const customButton = ref<HTMLButtonElement | null>(null)
 const from = ref('')
 const through = ref('')
 const error = ref('')
@@ -39,6 +40,10 @@ function apply() {
   try {
     const range = customRange(from.value, through.value)
     error.value = ''
+    if (window.matchMedia('(max-width: 600px)').matches) {
+      expanded.value = false
+      customButton.value?.focus({ preventScroll: true })
+    }
     emit('select', range)
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : '日期无效。'
@@ -49,7 +54,7 @@ function apply() {
 <template>
   <div class="metrics-range">
     <div class="metrics-picks">
-      <label class="order-source">订单来源
+      <label class="order-source"><span>订单来源</span>
         <select name="orderSource" :value="source" @change="changeSource">
           <option value="">全部来源</option><option value="manual">手动下单</option><option value="agent">智能下单</option>
         </select>
@@ -57,7 +62,7 @@ function apply() {
       <div class="range-pick" role="group" aria-label="统计区间">
         <button type="button" data-range="7" :aria-pressed="selection === 7" @click="preset(7)">近 7 天</button>
         <button type="button" data-range="30" :aria-pressed="selection === 30" @click="preset(30)">近 30 天</button>
-        <button type="button" data-range="custom" :aria-pressed="typeof selection !== 'number'"
+        <button ref="customButton" type="button" data-range="custom" :aria-pressed="typeof selection !== 'number'"
           :aria-expanded="expanded" aria-controls="custom-dates" @click="toggle">自选日期</button>
       </div>
     </div>
@@ -80,15 +85,25 @@ function apply() {
 #custom-dates input { max-width: 100%; min-height: 36px; }
 #custom-dates p { width: 100%; margin: 0; color: #903b2b; font-size: 13px; }
 @media (max-width: 600px) {
-  :global(.metrics-toolbar) { flex-wrap: wrap; }
-  .metrics-range { width: 100%; justify-items: start; }
-  .metrics-picks { width: 100%; gap: 4px; justify-content: space-between }
-  .order-source { gap: 4px }
-  .order-source select { padding: 4px; min-height: 42px }
-  .range-pick { flex: 1 }
-  .range-pick button { flex: 1; padding-inline: 6px }
-  #custom-dates { width: 100%; justify-content: flex-start; }
-  #custom-dates label { flex: 1 1 145px; grid-template-columns: minmax(0, 1fr); }
-  #custom-dates input { width: 100%; min-height: 42px; }
+  :global(.metrics-toolbar) { flex-wrap: wrap; margin-bottom: 12px }
+  .metrics-range { width: 100%; grid-template-columns: minmax(0, 1fr); justify-items: stretch }
+  .metrics-picks { display: grid; grid-template-columns: clamp(96px, 28vw, 128px) minmax(0, 1fr); gap: 8px }
+  .order-source span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .order-source select { width: 100%; padding: 4px 6px; min-height: 46px; border-radius: 9px }
+  .range-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px }
+  .range-pick button { min-height: 38px; font-size: 13px; padding-inline: 2px }
+  .range-pick button[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--pine) }
+  #custom-dates {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+    background: white; border: 1px solid var(--dash-line); border-radius: 12px; padding: 12px;
+  }
+  #custom-dates label { grid-template-columns: minmax(0, 1fr) }
+  #custom-dates input { width: 100%; min-height: 42px; padding-inline: 6px }
+  #custom-dates :is(button,p) { grid-column: 1 / -1 }
+}
+@media (max-width: 359px) {
+  .range-pick button { font-size: 12px }
+  #custom-dates { grid-template-columns: minmax(0, 1fr) }
+  #custom-dates label { grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center }
 }
 </style>

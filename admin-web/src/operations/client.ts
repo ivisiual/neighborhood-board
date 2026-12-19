@@ -41,7 +41,8 @@ export function useCursorList<T>(path: string) {
   const loading = ref(false)
   const forbidden = ref(false)
   const error = ref('')
-  let filters: Record<string, string> = {}
+  // A collapsed filter bar must describe the submitted query, never the draft being edited.
+  const applied = shallowRef<Record<string, string>>({})
   let cursors = ['']
   let sequence = 0
   onScopeDispose(() => { sequence++ })
@@ -54,7 +55,7 @@ export function useCursorList<T>(path: string) {
     rows.value = []
     nextCursor.value = null
     const params = new URLSearchParams({ limit: '20' })
-    for (const [key, value] of Object.entries(filters)) {
+    for (const [key, value] of Object.entries(applied.value)) {
       if (value.trim()) params.set(key, value.trim())
     }
     const cursor = cursors[page.value - 1]
@@ -74,7 +75,7 @@ export function useCursorList<T>(path: string) {
   }
 
   function search(values: Record<string, string>) {
-    filters = { ...values }
+    applied.value = { ...values }
     cursors = ['']
     page.value = 1
     return load()
@@ -93,6 +94,6 @@ export function useCursorList<T>(path: string) {
     await load()
   }
 
-  return { rows, page, hasNext: computed(() => Boolean(nextCursor.value)), loading, forbidden, error,
+  return { rows, applied, page, hasNext: computed(() => Boolean(nextCursor.value)), loading, forbidden, error,
     search, reload: load, next, prev }
 }

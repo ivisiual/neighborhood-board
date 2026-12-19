@@ -34,4 +34,10 @@ function select(code: keyof typeof types) {
 .dict-picker button { display: grid; gap: 4px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: white; color: var(--fg); text-align: left; cursor: pointer }
 .dict-picker button[aria-pressed="true"] { border-color: #35704d; background: #edf5ea; box-shadow: inset 3px 0 #35704d }
 .dict-picker span { color: var(--muted); font-size: 14px; font-weight: 400 }
+@media (max-width: 600px) {
+  .dict-picker { grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #e5ece4; margin-bottom: 14px; border-radius: 12px }
+  .dict-picker button { border: 0; padding: 6px; min-height: 40px; background: none; text-align: center; align-items: center; color: var(--muted) }
+  .dict-picker button[aria-pressed="true"] { color: var(--pine); background: white; box-shadow: 0 1px 4px #1c3f291c }
+  .dict-picker span { display: none }
+}
 </style>

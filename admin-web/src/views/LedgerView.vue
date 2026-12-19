@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import MetricScroller from '../components/MetricScroller.vue'
 import RangePicker from '../components/RangePicker.vue'
 import { formatCount, sourceLabel } from '../metrics/format'
 import { columns, ledgerCsv, useOrderLedger, yuan } from '../metrics/ledger'
-import { customRange, periodLabel, shiftDay, type RangeSelection } from '../metrics/range'
+import { customRange, periodLabel, shanghaiClock, shiftDay, type RangeSelection } from '../metrics/range'
 import type { OrderSource } from '../metrics/window'
 import { can } from '../session/session'
 
@@ -72,7 +73,11 @@ function download() {
     <div v-else-if="loading || !result" class="dash-state" role="status">正在核对订单…</div>
     <div v-else id="order-ledger" :data-from="result.report.from" :data-to="result.report.to" :data-order-source="result.source">
       <div class="ledger-actions">
-        <p class="dash-period">{{ period }} <span>· {{ sourceLabel(result.source) || '全部来源' }}</span></p>
+        <p class="dash-period ledger-period">{{ period }} <span>· {{ sourceLabel(result.source) || '全部来源' }}</span></p>
+        <p class="dash-period ledger-mobile-period">
+          {{ result.report.from }} 至 {{ shiftDay(result.report.to, -1) }}
+          <time :datetime="result.report.asOf">北京时间 {{ shanghaiClock(result.report.asOf) }} 更新</time>
+        </p>
         <div class="op-actions">
           <button type="button" class="op-btn" @click="refresh">刷新</button>
           <button type="button" class="op-primary" @click="download">导出 CSV</button>
@@ -91,10 +96,10 @@ function download() {
       <section class="dash-card">
         <div class="dash-head">
           <h2>每日对账</h2>
-          <span class="dash-note">金额单位为元 · 点击日期查看当天订单<span class="scroll-help">，左右滑动查看全部状态</span></span>
+          <span class="dash-note">金额单位为元 · 点击日期查看当天订单</span>
         </div>
         <p v-if="!result.total.submitted.orders" class="dash-note" role="status">所选区间和来源暂无订单。</p>
-        <div class="dash-table-scroll" tabindex="0" role="region" aria-label="每日订单金额、单量及份数">
+        <MetricScroller label="每日订单金额、单量及份数" :groups="['全部 / 已交接', '待交接 / 已取消']">
           <table>
             <thead>
               <tr>
@@ -124,7 +129,7 @@ function download() {
               </tr>
             </tfoot>
           </table>
-        </div>
+        </MetricScroller>
       </section>
     </div>
   </section>
@@ -135,6 +140,7 @@ function download() {
 .ledger .page-toolbar { margin-bottom: 12px }
 .ledger-actions p, .ledger h2 { margin: 0 }
 .ledger-actions .dash-period span { white-space: nowrap }
+.ledger-mobile-period { display: none }
 .ledger .dash-kpi dd { font-size: clamp(20px, 2vw, 32px); overflow-wrap: anywhere }
 .ledger .dash-kpi { min-height: 114px }
 .ledger .dash-kpi:last-child dt::before { background: #b5725e }
@@ -142,8 +148,7 @@ function download() {
 .basis { line-height: 1.6; color: #536659; margin: 12px 0 18px }
 .ledger h2 { font-size: 18px }
 .ledger .dash-head { align-items: center }
-.ledger .dash-table-scroll { max-height: 60vh }
-.scroll-help { display: none }
+.ledger :deep(.dash-table-scroll) { max-height: 60vh }
 .ledger table { min-width: 520px; font-size: 14px; border-collapse: separate; border-spacing: 0 }
 .ledger :is(th,td) { text-align: right; padding: 10px 12px; font-weight: 550 }
 .ledger thead th { background: #f1f5ef; font-size: 13px; z-index: 1 }
@@ -157,9 +162,24 @@ function download() {
 .ledger th a { display: inline-block; color: var(--pine); padding-block: 8px; font-weight: 650 }
 .ledger th a:hover { text-decoration: underline }
 @media (max-width: 600px) {
+  .metric-scroller { --date-width: 100px }
+  .ledger-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px }
+  .ledger-actions .op-actions { gap: 6px }
+  .ledger-actions button { padding-inline: 9px; font-size: 13px }
   .ledger .dash-period { font-size: 12px }
-  .scroll-help { display: inline }
-  .ledger :is(th,td) { padding: 8px 6px; font-size: 13px }
+  .ledger .dash-period time { display: block }
+  .ledger-period { display: none }
+  .ledger-mobile-period { display: block }
+  .ledger .basis { font-size: 12px; margin: 10px 0 14px }
+  .ledger .dash-head { gap: 4px 8px }
+  .ledger .dash-note { font-size: 12px }
+  .ledger :is(th,td) { padding: 8px 4px; font-size: 13px }
+  .ledger th a { font-size: 12px }
   .ledger .dash-kpi { min-height: 96px }
+}
+@media (max-width: 350px) {
+  .ledger-actions { display: flex }
+  .ledger-actions .op-actions { width: 100% }
+  .ledger-actions button { flex: 1 }
 }
 </style>

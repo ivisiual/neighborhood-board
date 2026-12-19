@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ListFilters from '../ListFilters.vue'
 import { onMounted, reactive, ref } from 'vue'
 import ConfigEditor from './ConfigEditor.vue'
 import { useCursorList } from '../../operations/client'
@@ -93,12 +94,13 @@ function togglePreview() {
     </header>
     <p v-if="can('dictionaries.write')" class="op-note">点击「编辑」可改名称和排序。数字小的排在前面，相同时按业务编码排列。停用只影响新选择。</p>
     <p v-else class="op-note">当前账号仅可查看字典项。</p>
-    <form class="op-filters" @submit.prevent="search">
+    <ListFilters :applied="items.applied" fallback="全部字典项"
+      :labels="{ enabled: { true: '已启用', false: '已停用' } }" @apply="search">
       <label>名称或编码<input v-model="filters.q" type="search" maxlength="120"></label>
       <label>状态<select v-model="filters.enabled"><option value="">全部状态</option><option value="true">已启用</option><option value="false">已停用</option></select></label>
       <button type="submit" class="op-btn">查询</button>
       <button v-if="filtered" type="button" class="op-btn" @click="resetFilters">清除筛选</button>
-    </form>
+    </ListFilters>
     <p v-if="notice" class="op-note" role="status">
       {{ notice }}
       <button v-if="savedCode && !items.loading && !items.rows.some(row => row.code === savedCode)" class="op-btn" type="button" @click="showSaved">按编码查找此项</button>

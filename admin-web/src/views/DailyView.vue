@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import ActivityPanel from '../components/ActivityPanel.vue'
+import MetricScroller from '../components/MetricScroller.vue'
 import RangePicker from '../components/RangePicker.vue'
 import { formatCount, formatRate } from '../metrics/format'
 import { periodLabel, type RangeSelection } from '../metrics/range'
@@ -76,9 +77,9 @@ function select(range?: RangeSelection) {
         <section class="dash-card">
           <div class="dash-head">
             <h3>逐日明细</h3>
-            <span class="dash-note">订单和份数按来源筛选，住户活跃和规则咨询按全小区统计。<span class="scroll-help">左右滑动查看全部指标。</span></span>
+            <span class="dash-note">订单和份数按来源筛选，住户活跃和规则咨询按全小区统计。</span>
           </div>
-          <div class="dash-table-scroll" tabindex="0" role="region" aria-label="逐日明细">
+          <MetricScroller label="逐日明细" :groups="['订单与活跃', '规则问答']">
             <table id="daily-table" aria-label="逐日明细">
               <thead>
                 <tr>
@@ -105,7 +106,7 @@ function select(range?: RangeSelection) {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </MetricScroller>
         </section>
         <ActivityPanel tables-open />
       </template>
@@ -119,8 +120,12 @@ function select(range?: RangeSelection) {
 #daily-table th:first-child { position: sticky; left: 0; background: white }
 #daily-table thead th:first-child { z-index: 2 }
 #daily-table tbody th { top: auto; color: inherit; font-weight: inherit }
-.scroll-help { display: none }
 @media (max-width: 600px) {
-  .scroll-help { display: inline }
+  .metric-scroller { --date-width: 80px }
+  #daily .dash-period { margin: 0 0 10px; text-wrap: balance }
+  #daily-table :is(th,td) { padding: 10px 3px; text-align: right }
+  #daily-table thead th { background: #f1f5ef }
+  #daily-table th:first-child { text-align: left }
+  #daily-table td { font-size: 13px }
 }
 </style>

@@ -5,6 +5,7 @@ import { pageQuery } from './nav/items'
 import { bindRouter } from './session/session'
 import './metrics/window'
 import './styles/admin.css'
+import './styles/phone.css'
 
 bindRouter(() => {
   const current = router.currentRoute.value
