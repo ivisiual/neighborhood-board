@@ -18,6 +18,11 @@
 .board-tools {min-height:42px;margin:8px 0 4px}
 .section-title {font-size:16px;font-weight:650}
 .board .plain-action {margin:0;padding:8px 2px;background:transparent;color:#426449;line-height:1.4;font-size:13px}
+.board .rank-link {display:flex;align-items:center;gap:5px;width:auto;margin:0;padding:8px 10px;background:#faeacb;color:#79511c;border-radius:10px;font-size:13px;line-height:1.5;font-weight:600}
+.rank-icon {display:flex;align-items:flex-end;gap:2px}
+.rank-icon view {width:3px;height:8px;border-radius:1px;background:currentColor}
+.rank-icon view:nth-child(2) {height:13px}
+.rank-icon view:nth-child(3) {height:5px}
 .service-note {padding:7px 12px;margin-bottom:9px;background:#edf0e7;border-radius:10px;color:#526454;font-size:13px;line-height:1.5}
 .service-note text {flex:1}
 .feed-card {display:flex;align-items:flex-start;gap:12px;padding:14px;margin-bottom:9px;border:1px solid #dce1d3;border-radius:13px;background:#fffefa}

@@ -121,6 +121,10 @@ Page({
     this.setData({servicesOpen:!this.data.servicesOpen, pickupOpen:false, pickup:[], pickupNext:''});
   },
   openAccount() { if (!this.data.preview) wx.navigateTo({url:'/pages/account/index'}); },
+  openRankings() {
+    if (!this.data.preview && this.data.status === 'approved' && java.isLoggedIn())
+      wx.navigateTo({url:'/pages/rankings/index'});
+  },
   openBoard() {
     const pages = getCurrentPages();
     if (pages[pages.length - 2]?.route === 'pages/board/index') wx.navigateBack();

@@ -40,7 +40,7 @@ Page({
         wx.reLaunch({ url: config.env ? '/pages/gate/index' : '/pages/resident/index?source=' + this.source });
         return;
       }
-      this.setData({admin:!!profile.admin, admitted:true, showAccount:!config.env, testMember:java.identity()?.method === 'dev',
+      this.setData({admin:!!profile.admin, admitted:true, javaMode:!config.env, testMember:java.identity()?.method === 'dev',
         canChat:!config.env && (profile.allowedActions || []).includes('chat.send')});
       await this.fetchPage(v, '');
       if (v === this.version && this.viewEvent === 'pending' && !this.data.mine && !config.env
@@ -212,6 +212,10 @@ Page({
   openResident() { wx.navigateTo({ url: '/pages/resident/index' }); },
   openOrders() {
     if (this.data.admitted && !this.data.sample) wx.navigateTo({ url: '/pages/orders/index' });
+  },
+  openRankings() {
+    if (this.data.admitted && !this.data.sample && !config.env && java.isLoggedIn())
+      wx.navigateTo({url:'/pages/rankings/index'});
   },
   openHelper() {
     if (this.data.sample || (this.data.admitted && this.data.canChat))

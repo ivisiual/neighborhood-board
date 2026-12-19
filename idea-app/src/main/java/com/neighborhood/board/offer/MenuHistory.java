@@ -3,6 +3,7 @@ package com.neighborhood.board.offer;
 import com.neighborhood.board.admin.AdminModels.ItemPage;
 import com.neighborhood.board.chat.DelegationActor;
 import com.neighborhood.board.security.ApiException;
+import com.neighborhood.board.security.MemberPrincipal;
 import com.neighborhood.board.security.TokenHasher;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -16,6 +17,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
 
 /** Read-only evidence for past menus. Never return booking identifiers, even in cursors. */
 @Service
@@ -64,21 +66,33 @@ public class MenuHistory {
         return new ItemPage<>(rows.stream().limit(limit).map(Row::meal).toList(), next);
     }
 
-    /** Rank public dishes by portions booked. No order, buyer or quantity leaves the database. */
+    /** The delegated tool only receives rank and title, never counts or individual orders. */
     public ItemPage<RankedMeal> popularity(DelegationActor actor, String fromDate, String toDate, String slot) {
         if (actor == null) throw ApiException.unauthorized();
-        var from = parseDay(fromDate);
-        var to = parseDay(toDate);
+        var meals = rankings(actor.communityId(), actor.memberId(), parseDay(fromDate), parseDay(toDate), slot);
+        return new ItemPage<>(meals.stream().map(m -> new RankedMeal(m.title(), m.rank())).toList(), null);
+    }
+
+    public DailyRanking daily(MemberPrincipal viewer, String date, String slot) {
+        if (viewer == null) throw ApiException.unauthorized();
+        OfferService.requireApproved(viewer.status());
+        var day = parseDay(date);
+        return new DailyRanking(day, slot, rankings(viewer.communityId(), viewer.memberId(), day, day, slot));
+    }
+
+    /** Both clients rank by the Shanghai submission day, even for meals served the following day. */
+    private List<DishSales> rankings(UUID community, UUID member, LocalDate from, LocalDate to, String slot) {
         var now = OffsetDateTime.now(clock.withZone(OfferRepository.SHANGHAI));
         if (from.isAfter(to) || to.isAfter(from.plusDays(30)) || to.isAfter(now.toLocalDate())
                 || (slot != null && !"lunch".equals(slot) && !"dinner".equals(slot))) throw invalid();
-        var params = new MapSqlParameterSource("community", actor.communityId())
-                .addValue("member", actor.memberId()).addValue("now", now)
+        var params = new MapSqlParameterSource("community", community)
+                .addValue("member", member).addValue("now", now)
                 .addValue("start", from.atStartOfDay(OfferRepository.SHANGHAI).toOffsetDateTime())
                 .addValue("end", to.plusDays(1).atStartOfDay(OfferRepository.SHANGHAI).toOffsetDateTime())
                 .addValue("slot", slot, Types.VARCHAR);
-        var meals = jdbc.query("""
-                SELECT trim(p.title) AS title, dense_rank() OVER (ORDER BY sum(r.qty) DESC) AS rank
+        return jdbc.query("""
+                SELECT trim(p.title) AS title, dense_rank() OVER (ORDER BY sum(r.qty) DESC) AS rank,
+                       sum(r.qty) AS portions
                   FROM board.meal_order r
                   JOIN board.meal_offer o ON o.community_id=r.community_id AND o.id=r.offer_id
                   JOIN board.post p ON p.community_id=o.community_id AND p.id=o.post_id
@@ -91,8 +105,7 @@ public class MenuHistory {
                    AND seller.status='approved' AND viewer.status='approved'
                  GROUP BY trim(p.title)
                  ORDER BY rank, trim(p.title) COLLATE "C" LIMIT 3
-                """, params, (rs, i) -> new RankedMeal(rs.getString("title"), rs.getInt("rank")));
-        return new ItemPage<>(meals, null);
+                """, params, (rs, i) -> new DishSales(rs.getString("title"), rs.getInt("rank"), rs.getLong("portions")));
     }
 
     private static LocalDate parseDay(String value) {
@@ -122,4 +135,6 @@ public class MenuHistory {
     private record Row(byte[] position, Meal meal) {}
     public record Meal(String title, LocalDate serviceDate, List<String> slots, int unitPriceFen) {}
     public record RankedMeal(String title, int rank) {}
+    public record DishSales(String title, int rank, long portions) {}
+    public record DailyRanking(LocalDate date, String slot, List<DishSales> items) {}
 }

@@ -1017,6 +1017,26 @@ class IntelligentServiceIT {
         assertEquals(empty, tool("GET", path + "&slot=lunch", null, null, resident).json);
         // Over the past week the two orders straddling the daily boundaries count too.
         var session = insertSession(VISITOR, "popularity-" + UUID.randomUUID());
+        String daily = "/api/v1/meal-rankings?date=" + target;
+        var ranked = JSON.readTree("""
+                {"date":"%s","slot":null,"items":[
+                  {"title":"香菇鸡饭","rank":1,"portions":4},
+                  {"title":"鱼香肉丝饭","rank":1,"portions":4},
+                  {"title":"时蔬饭","rank":2,"portions":3}]}
+                """.formatted(target));
+        assertEquals(401, exchange("GET", daily, null, null, null, null, null).status);
+        String pending = insertSession(PENDING, "waiting-" + UUID.randomUUID());
+        assertEquals(403, exchange("GET", daily, null, pending, null, null, null).status);
+        for (String invalid : List.of("", "?date=2026-02-30", "?date=" + day.plusDays(1),
+                "?date=" + day + "&slot=breakfast", "?date=" + day + "&slot=")) {
+            assertEquals(400, exchange("GET", "/api/v1/meal-rankings" + invalid, null, session, null, null, null).status);
+        }
+        assertEquals(ranked, exchange("GET", daily, null, session, null, null, null).json);
+        assertEquals(((ObjectNode) ranked).put("slot", "dinner"),
+                exchange("GET", daily + "&slot=dinner", null, session, null, null, null).json);
+        assertEquals(JSON.readTree("""
+                {"date":"%s","slot":"lunch","items":[]}
+                """.formatted(target)), exchange("GET", daily + "&slot=lunch", null, session, null, null, null).json);
         var result = chat(session, chatBody(null, UUID.randomUUID(), "最近小区里什么吃的最火"));
         assertEquals(200, result.status, result.body);
         assertEquals("text", result.json.path("kind").asText(), result.body);
@@ -1027,6 +1047,7 @@ class IntelligentServiceIT {
         jdbc().update("UPDATE board.member SET status='revoked' WHERE id=?", seller);
         try {
             assertEquals(empty, tool("GET", dinner, null, null, resident).json);
+            assertEquals(0, exchange("GET", daily, null, session, null, null, null).json.required("items").size());
         } finally {
             jdbc().update("UPDATE board.member SET status='approved' WHERE id=?", seller);
         }

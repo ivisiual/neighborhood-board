@@ -4,7 +4,7 @@
   <view wx:if="{{!mine}}" class="board-hero">
     <view class="hero-art"><image class="hero-cat" src="/assets/board-cat.jpg" mode="aspectFill" aria-hidden="true"/></view>
     <view class="hero-content"><view class="title">小区信息板</view>
-      <button wx:if="{{showAccount && admitted && !sample}}" class="account-entry" bindtap="openAccount">{{testMember?'测试住户 · ':''}}账号管理 ›</button>
+      <button wx:if="{{javaMode && admitted && !sample}}" class="account-entry" bindtap="openAccount">{{testMember?'测试住户 · ':''}}账号管理 ›</button>
     </view>
   </view>
   <view wx:else class="mine-heading"><view class="title">我的发布</view></view>
@@ -25,6 +25,9 @@
     </view>
     <view class="row">
       <text wx:if="{{sample}}" class="meta">本地演示</text>
+      <button wx:if="{{javaMode && admitted && !mine && !sample && (!category || category==='meal')}}" class="rank-link" bindtap="openRankings">
+        <view class="rank-icon" aria-hidden="true"><view></view><view></view><view></view></view>餐食销量榜
+      </button>
       <button wx:if="{{admitted && !sample && !mine}}" size="mini" class="plain-action" open-type="share">邀请邻居</button>
       <button wx:if="{{admitted && (admin || sample)}}" size="mini" class="plain-action" bindtap="manage">{{sample?'管理员体验':'住户管理'}}</button>
     </view>

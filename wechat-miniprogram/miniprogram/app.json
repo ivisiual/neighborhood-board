@@ -4,6 +4,7 @@
     "pages/login/index",
     "pages/account/index",
     "pages/resident/index",
+    "pages/rankings/index",
     "pages/orders/index",
     "pages/board/index",
     "pages/compose/index",

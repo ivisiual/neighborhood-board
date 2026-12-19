@@ -1,0 +1,42 @@
+<view class="wrap reading-page rankings">
+  <view class="scope">
+    <view class="heading">本小区餐食</view>
+    <button wx:if="{{date && date!==today}}" class="today" bindtap="goToday">回到今天</button>
+  </view>
+  <view class="calendar">
+    <button class="day-step" aria-label="前一天" disabled="{{date==='0001-01-01'}}" data-step="-1" bindtap="stepDay">‹ {{date===today?'昨天':'前一天'}}</button>
+    <picker class="day-picker" mode="date" value="{{date}}" end="{{today}}" aria-label="选择下单日期，当前{{date}}" bindchange="selectDate">
+      <view class="date">{{date}} <text class="caret" aria-hidden="true">▾</text></view>
+      <view class="meta">{{dayName ? dayName+' · ' : ''}}{{weekday}}</view>
+    </picker>
+    <button class="day-step" aria-label="后一天" disabled="{{date===today}}" data-step="1" bindtap="stepDay">后一天 ›</button>
+  </view>
+  <view class="choice-row slots">
+    <button wx:for="{{slots}}" wx:key="id" class="chip {{item.id===slot?'selected':''}}" data-slot="{{item.id}}" aria-pressed="{{item.id===slot}}" bindtap="selectSlot">{{item.label}}</button>
+  </view>
+  <view class="card ranking">
+    <view wx:if="{{busy}}" class="feedback">正在查询销量榜…</view>
+    <view wx:elif="{{restricted || error}}" class="feedback" role="alert">
+      <text>{{restricted?'通过本小区住户审核后才能查看销量榜。':error}}</text>
+      <button class="compact" bindtap="reload">{{restricted?'刷新资格':'重新加载'}}</button>
+    </view>
+    <view wx:elif="{{!items.length}}" class="feedback">
+      <view>这一天{{slot==='lunch'?'午餐':slot==='dinner'?'晚餐':''}}还没有有效预订</view>
+      <view class="meta">换个日期或餐次看看吧</view>
+    </view>
+    <block wx:else>
+      <view class="between meta"><text>餐食排名</text><text>有效预订</text></view>
+      <view wx:for="{{items}}" wx:key="title" class="dish {{item.rank===1?'leader':''}}">
+        <view class="rank">{{item.rank}}</view>
+        <view class="details">
+          <view class="dish-line">
+            <view class="dish-name"><text wx:if="{{item.tied}}" class="tie">并列</text>{{item.title}}</view>
+            <view class="count"><text>{{item.portions}}</text> 份</view>
+          </view>
+          <view class="track" aria-hidden="true"><view style="width:{{item.width}}%"></view></view>
+        </view>
+      </view>
+    </block>
+  </view>
+  <view class="meta note">按北京时间的下单日期统计，已排除取消订单。同名餐食合并计算，展示预订份数最多的三道。</view>
+</view>

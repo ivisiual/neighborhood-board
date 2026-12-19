@@ -4,6 +4,7 @@ import com.neighborhood.board.api.EditTermsRequest;
 import com.neighborhood.board.api.OfferPageResponse;
 import com.neighborhood.board.api.OfferResponse;
 import com.neighborhood.board.offer.OfferService;
+import com.neighborhood.board.offer.MenuHistory;
 import com.neighborhood.board.offer.MealOfferWriter;
 import com.neighborhood.board.post.PostWrite.OfferTerms;
 import jakarta.validation.Valid;
@@ -32,9 +33,20 @@ public class OfferController {
 
     private final MealOfferWriter writer;
 
-    public OfferController(OfferService offers, MealOfferWriter writer) {
+    private final MenuHistory history;
+
+    public OfferController(OfferService offers, MealOfferWriter writer, MenuHistory history) {
         this.offers = offers;
         this.writer = writer;
+        this.history = history;
+    }
+
+    @Operation(operationId = "dailyMealRankings", summary = "本小区按上海下单日和餐次统计的前三道餐食")
+    @GetMapping(value = "/api/v1/meal-rankings", produces = MediaType.APPLICATION_JSON_VALUE)
+    public MenuHistory.DailyRanking daily(@RequestParam(required = false) String date,
+                                         @RequestParam(required = false) String slot,
+                                         @AuthenticationPrincipal MemberPrincipal principal) {
+        return history.daily(principal, date, slot);
     }
 
     @Operation(operationId = "enableExistingMealOffer")

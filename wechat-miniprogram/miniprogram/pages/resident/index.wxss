@@ -6,6 +6,7 @@
 .resident-menu button {box-sizing:border-box}
 .resident-menu .orders-link,.resident-menu .quiet-action {width:auto;margin:0;padding:9px 4px;font-size:13px;line-height:1.5;color:#335d42;background:transparent}
 .resident-menu .orders-link {padding:9px 12px;border-radius:10px;background:#e9eee2;font-weight:600}
+.resident-menu .rankings {background:#faeacb;color:#79511c}
 .menu-tools {justify-content:flex-start;gap:4px 9px;margin-bottom:12px}
 .menu-tools .tools-toggle {margin-left:auto}
 .day-choice {min-width:0}

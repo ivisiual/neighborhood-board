@@ -31,7 +31,10 @@
         <view class="title">{{singleOffer?'餐食详情':'餐食菜单'}}</view>
         <view class="meta">{{preview?'只读菜单预览':localTestResident?'已审核 · 本机测试住户 D001':'已审核住户'}}</view>
       </view>
-      <button wx:if="{{!preview}}" class="orders-link" bindtap="openOrders">我的订单 ›</button>
+      <view wx:if="{{!preview}}" class="row">
+        <button wx:if="{{!singleOffer}}" class="orders-link rankings" bindtap="openRankings">销量榜 ›</button>
+        <button class="orders-link" bindtap="openOrders">我的订单 ›</button>
+      </view>
     </view>
     <view class="menu-tools">
       <button wx:if="{{singleOffer}}" class="quiet-action" disabled="{{busy}}" bindtap="showMenu">查看完整菜单</button>

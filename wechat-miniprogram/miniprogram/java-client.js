@@ -295,6 +295,10 @@ function collectionPath(path, cursor, serviceDate) {
 function listOffers(cursor, serviceDate) {
   return request('GET', collectionPath('/api/v1/offers', cursor, serviceDate));
 }
+function mealRankings(date, slot) {
+  return request('GET', '/api/v1/meal-rankings?date=' + encodeURIComponent(date)
+    + (slot ? '&slot=' + encodeURIComponent(slot) : ''));
+}
 function listPickup(cursor) {
   return request('GET', collectionPath('/api/v1/form-options/pickup', cursor));
 }
@@ -373,5 +377,5 @@ function knowledge(docId, revision) {
 
 module.exports = {
   loginWechat, loginPhone, loginDev, cancelLogin, identity, isLoggedIn, logout, changePassword, validPassword, sessionVersion, showLogin, requestPreview, consumePreview,
-  request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, getOrder, cancelOrder, completeOrder, createDraft, knowledge
+  request, reset, setTransport, ensureSession, getMe, eventSession, applyMembership, listOffers, mealRankings, listPickup, canPreview, usingLocalTestResident, openPreview, sendMessage, confirmDraft, listOrders, listSellerOrders, getOrder, cancelOrder, completeOrder, createDraft, knowledge
 };

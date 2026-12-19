@@ -1,0 +1,38 @@
+.scope,.calendar,.dish,.dish-line {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.scope {min-height:42px}
+.scope .heading {margin:0;font-size:22px}
+.rankings button.today,.rankings button.day-step {box-sizing:border-box;margin:0;padding:8px 4px;min-height:42px;width:auto;font-size:14px;line-height:1.5;background:transparent;color:#315a40}
+.calendar {margin:9px 0 15px;padding:8px;border-radius:14px;border:1px solid #dce1d3;background:#fffefa}
+.rankings button.day-step {flex:none;min-width:68px;background:#eff2e8;border-radius:10px}
+.rankings button.day-step[disabled] {color:#8a9588;background:#f7f7f1}
+.day-picker {flex:1;min-width:0;text-align:center;padding:3px 0}
+.date {line-height:1.55;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+.caret {font-size:13px;color:#426449}
+.slots {background:#e9ece1;padding:3px;border-radius:12px;gap:4px}
+.slots button.chip {font-size:14px;border:0;background:transparent}
+.slots button.chip.selected {background:#2c563e}
+.rankings .ranking {margin:16px 0 12px;padding:16px}
+.dish {gap:12px;padding:18px 0}
+.dish+.dish {border-top:1px solid #e8ebdf}
+.dish:last-child {padding-bottom:6px}
+.rank {flex:none;width:32px;height:32px;border-radius:10px;line-height:32px;text-align:center;font-size:17px;font-weight:700;color:#375e46;background:#e9efe4}
+.leader .rank {background:#fae5b9;color:#81520c}
+.details {flex:1;min-width:0}
+.dish-line {align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.dish-name {flex:1 1 110px;min-width:0;overflow-wrap:anywhere;font-weight:600;line-height:1.5;font-size:16px}
+.tie {display:inline-block;margin-right:6px;color:#41604b;font-size:12px;font-weight:500}
+.count {flex:none;margin-left:auto;font-size:13px;color:#315940}
+.count text {font-size:19px;font-weight:650;font-variant-numeric:tabular-nums}
+.track,.track view {height:6px;border-radius:4px;background:#edf0e8}
+.track {margin-top:9px}
+.track view {min-width:3px;background:#7e9e80}
+.leader .track view {background:#315c43}
+.feedback {padding:32px 0;text-align:center;color:#395642;font-size:15px;line-height:1.6}
+.feedback .meta {margin-top:6px}
+.feedback button.compact {margin:12px auto 0;min-height:42px}
+.rankings .note {padding:0 5px;font-size:13px;line-height:1.7}
+@media (max-width:350px) {
+  .calendar {gap:3px;padding:5px}
+  .date {font-size:15px}
+  .rankings button.day-step {min-width:61px;font-size:13px}
+}
