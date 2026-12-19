@@ -39,6 +39,22 @@ class IdleGroupsTest(TestCase):
         self.assertEqual(self.titles("前天有哪些二手家具"), ["闲置转让换鞋凳"])
         self.assertEqual(self.titles("前天的拼单呢"), ["冰箱拼单"])
 
+    def test_short_more_does_not_widen_an_empty_day_without_consent(self):
+        self.assertEqual(self.titles("今天有什么闲置"), [])
+        self.ctx.visible_posts.reset_mock()
+        self.assertEqual(self.titles("还有吗？"), [])
+        self.ctx.visible_posts.assert_not_called()
+        self.assertEqual(self.memory["listing"]["suggested"], "最近七天")
+        first = self.titles("好")
+        self.assertEqual(len(first), 3)
+        second = self.titles("还有没有")
+        self.assertTrue(second)
+        self.assertTrue(set(first).isdisjoint(second))
+        self.ctx.visible_posts.reset_mock()
+        self.assertEqual(self.titles("还有吗"), [])
+        self.ctx.visible_posts.assert_not_called()
+        self.assertEqual(self.memory["listing"]["category"], "idle")
+
     def test_group_and_specific_product_are_different(self):
         self.assertEqual(self.titles("前天有哪些闲置的小家电"), ["闲置转让电饭煲"])
         self.assertEqual(self.titles("前天有闲置电饭煲吗"), ["闲置转让电饭煲"])

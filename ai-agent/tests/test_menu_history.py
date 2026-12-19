@@ -113,7 +113,7 @@ class HistoryTest(unittest.TestCase):
             client.menu_history("2026-12-01")
 
     def test_no_other_choice_at_dinner_keeps_live_or_closed_scope(self):
-        for more in ("没别的了", "没有其他的了吗？", "就这些吗", "还有别的菜吗", "没别的了吗"):
+        for more in ("没别的了", "没有其他的了吗？", "就这些吗", "还有别的菜吗", "没别的了吗", "还有吗", "还有没有？"):
             with self.subTest(more=more):
                 self.memory = {}
                 self.turn("今晚有什么饭")

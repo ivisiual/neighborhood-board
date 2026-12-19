@@ -98,8 +98,11 @@ def listing_route(text, prior, ctx):
         category = prior["category"]
         if prior.get("group"):
             extra["group"] = prior["group"]
-        if MORE.fullmatch(q):
+        if MORE.fullmatch(q) or re.fullmatch(r"(?:再来|再看|再发)(?:几|三|两)条[吧呢?]?", q):
             if not prior["more"]:
+                if prior.get("suggested"):
+                    return outcome("text", f"刚才的范围内没有其他帖子。要改查{prior['suggested']}的吗？",
+                                   {"listing": prior})
                 return outcome("text", "这个范围的帖子已经看完了，可以换个日期再查。", {"listing": prior})
             return {"plan": Plan(intent="posts"), "listing": {**prior, "offset": prior["offset"] + 3}}
         if re.fullmatch(r"(?:那|再|想)?(?:换|改)(?:个|一下)?(?:时间|日期|日子)[吧呢?]?", q):
