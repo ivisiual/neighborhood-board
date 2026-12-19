@@ -29,6 +29,11 @@ class StudioPlanningTest(unittest.TestCase):
         args = {"intent": "rule", "qty": None, "slot": None} if name == "classify_turn" else {"index": 0}
         if name == "compose_lookup":
             schema = json.loads(request.content)["tools"][0]["parameters"]
+            # Match the provider's strict enum validation instead of accepting
+            # payloads locally that would fail with invalid_function_parameters.
+            for prop in schema["properties"].values():
+                if any(set(value) & {"\n", "\r", '"'} for value in prop["enum"]):
+                    raise AssertionError("invalid strict tool enum")
             args = {key: prop["enum"][0] for key, prop in schema["properties"].items()}
         return httpx.Response(200, request=request, json={
             "usage": {"input_tokens": 51, "output_tokens": 10, "total_tokens": 61,
