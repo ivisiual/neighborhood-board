@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { dictionaryQuery, localPage } from '../nav/items'
+import { localPage, pageQuery } from '../nav/items'
 import AdminShell from '../layout/AdminShell.vue'
 import { restore, state } from '../session/session'
 import DailyView from '../views/DailyView.vue'
@@ -17,6 +17,7 @@ export const router = createRouter({
         { path: '', redirect: { name: 'board' } },
         { path: 'board', name: 'board', component: DashboardView, meta: { permission: 'metrics.read', title: '运营看板' } },
         { path: 'orders', name: 'orders', component: () => import('../views/OrdersView.vue'), meta: { title: '订单履约' } },
+        { path: 'ledger', name: 'ledger', component: () => import('../views/LedgerView.vue'), meta: { permission: 'orders.read', title: '订单对账本' } },
         { path: 'members', name: 'members', component: () => import('../views/MembersView.vue'), meta: { title: '住户审核' } },
         { path: 'content', name: 'content', component: () => import('../views/ContentView.vue'), meta: { title: '帖子与留言' } },
         { path: 'rules', redirect: { name: 'knowledge' } },
@@ -40,7 +41,7 @@ router.beforeEach(async (to) => {
   }
   if (state.status !== 'authenticated') {
     const redirect = localPage(to.path) ? to.path : undefined
-    return { name: 'login', query: redirect ? { redirect, ...dictionaryQuery(to.path, to.query.type) } : {} }
+    return { name: 'login', query: redirect ? { redirect, ...pageQuery(to.path, to.query) } : {} }
   }
   return true
 })

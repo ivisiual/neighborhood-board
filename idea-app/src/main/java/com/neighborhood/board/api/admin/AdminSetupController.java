@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.neighborhood.board.admin.AdminModels.KnowledgeEdit;
 import com.neighborhood.board.admin.AdminModels.KnowledgeWrite;
 import com.neighborhood.board.admin.AdminModels.Metrics;
+import com.neighborhood.board.admin.AdminModels.OrderLedger;
 import com.neighborhood.board.admin.AdminModels.VersionRequest;
 import com.neighborhood.board.admin.AdminService;
 import com.neighborhood.board.security.AdminPrincipal;
@@ -179,6 +180,14 @@ public class AdminSetupController {
                            @RequestParam(required = false) String source,
                            @AuthenticationPrincipal AdminPrincipal principal) {
         return admins.metrics(AdminHttp.actor(principal), from, to, source);
+    }
+
+    @Operation(operationId = "getOrderLedger", summary = "按下单日和履约状态对账，金额单位为分")
+    @GetMapping(value = "/api/v1/admin/metrics/order-ledger", produces = MediaType.APPLICATION_JSON_VALUE)
+    public OrderLedger ledger(@RequestParam(required = false) String from, @RequestParam(required = false) String to,
+                              @RequestParam(required = false) String source,
+                              @AuthenticationPrincipal AdminPrincipal principal) {
+        return admins.orderLedger(AdminHttp.actor(principal), from, to, source);
     }
 
     @Operation(operationId = "getEventMetrics")

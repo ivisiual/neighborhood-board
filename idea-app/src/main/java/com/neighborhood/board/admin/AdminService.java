@@ -29,6 +29,9 @@ import com.neighborhood.board.admin.AdminModels.KnowledgeWrite;
 import com.neighborhood.board.admin.AdminModels.MemberReview;
 import com.neighborhood.board.admin.AdminModels.MemberView;
 import com.neighborhood.board.admin.AdminModels.MetricDay;
+import com.neighborhood.board.admin.AdminModels.LedgerDay;
+import com.neighborhood.board.admin.AdminModels.OrderLedger;
+import com.neighborhood.board.admin.AdminModels.OrderTotals;
 import com.neighborhood.board.admin.AdminModels.MetricSource;
 import com.neighborhood.board.admin.AdminModels.Metrics;
 import com.neighborhood.board.admin.AdminModels.ModerateRequest;
@@ -751,6 +754,19 @@ public class AdminService {
                 admins.pendingMembers(actor.communityId()), daily, List.of(
                 new MetricSource("manual", (int) summary.manualOrders(), rate(summary.manualOrders(), total)),
                 new MetricSource("agent", (int) summary.agentOrders(), rate(summary.agentOrders(), total))));
+    }
+
+    public OrderLedger orderLedger(AdminPrincipal principal, String from, String to, String source) {
+        var actor = AdminAccess.require(principal, "orders.read");
+        var useSource = oneOf(source, Set.of("manual", "agent"));
+        var range = range(from, to, false);
+        Map<LocalDate, Map<String, OrderTotals>> groups = new LinkedHashMap<>();
+        for (var row : admins.ledger(actor.communityId(), range.start(), range.end(), range.asOf(), useSource)) {
+            groups.computeIfAbsent(row.day(), unused -> new LinkedHashMap<>()).put(row.status(), row.totals());
+        }
+        var days = range.from().datesUntil(range.to())
+                .map(day -> LedgerDay.from(day, groups.getOrDefault(day, Map.of()))).toList();
+        return new OrderLedger(range.from(), range.to(), "Asia/Shanghai", range.asOf(), days);
     }
 
     public EventMetrics events(AdminPrincipal principal, String from, String to) {

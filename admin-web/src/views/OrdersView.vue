@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { StaleResponse } from '../api/client'
 import { sourceLabel } from '../metrics/format'
+import { orderFilters } from '../metrics/ledger'
 import { isFutureShanghaiDay, shanghaiClock, shanghaiDay, shiftDay } from '../metrics/range'
 import { HttpError, read, useCursorList, write } from '../operations/client'
 import { can } from '../session/session'
@@ -28,7 +30,8 @@ interface OrderDetail extends Order {
 
 const base = '/api/v1/admin/orders'
 const { rows, page, hasNext, loading, error, search, reload, next, prev } = useCursorList<Order>(base)
-const filters = reactive({ term: '', status: 'SUBMITTED', source: '', from: '', through: '' })
+const route = useRoute()
+const filters = reactive({ term: '', ...orderFilters(undefined, undefined) })
 const validation = ref('')
 const notice = ref('')
 const dialog = ref<HTMLDialogElement | null>(null)
@@ -127,7 +130,11 @@ async function complete() {
   }
 }
 
-onMounted(query)
+watch(() => route.fullPath, () => {
+  if (route.name !== 'orders') return
+  Object.assign(filters, { term:'' }, orderFilters(route.query.day, route.query.source))
+  void query()
+}, { immediate: true })
 onBeforeUnmount(() => { selection++ })
 </script>
 

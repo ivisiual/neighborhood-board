@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { dictionaryQuery, localPage } from '../nav/items'
+import { localPage, pageQuery } from '../nav/items'
 import { login, state, type LoginFailure } from '../session/session'
 
 const route = useRoute()
 const router = useRouter()
 const target = route.query.redirect
-const username = ref(target === '/dictionaries' ? 'demo-super' : target === '/knowledge' ? 'demo-ops' : 'demo-viewer')
+const username = ref(target === '/dictionaries' ? 'demo-super' : target === '/knowledge' || target === '/ledger' ? 'demo-ops' : 'demo-viewer')
 const password = ref('')
 const pending = ref(false)
 const message = ref('')
@@ -30,7 +30,7 @@ const failureText: Record<Exclude<LoginFailure, 'stale'>, string> = {
 function safeRedirect() {
   const redirect = route.query.redirect
   if (typeof redirect === 'string' && localPage(redirect)) {
-    return { path: redirect, query: dictionaryQuery(redirect, route.query.type) }
+    return { path: redirect, query: pageQuery(redirect, route.query) }
   }
   return '/board'
 }
@@ -85,6 +85,7 @@ async function submit() {
         </div>
         <p v-if="target === '/dictionaries'" class="auth-role-help">数据字典仅限超级管理员。登录后将返回{{ route.query.type === 'pickup' ? '公共取餐点' : '内容处置原因' }}。</p>
         <p v-else-if="target === '/knowledge'" class="auth-role-help">登录后将返回社区规则与客服知识。请选择运营员或超级管理员。</p>
+        <p v-else-if="target === '/ledger'" class="auth-role-help">登录后将返回订单对账本。请选择运营员或超级管理员。</p>
         <p v-else class="auth-role-help">观察员查看统计。运营员可维护社区规则与客服知识。管理数据字典、功能开关和账号，请选择超级管理员。</p>
         <label for="password">密码
           <input id="password" v-model="password" type="password" autocomplete="current-password" required>

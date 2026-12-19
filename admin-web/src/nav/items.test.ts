@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dictionaryQuery, localPage, visibleNav } from './items'
+import { dictionaryQuery, localPage, pageQuery, visibleNav } from './items'
 
 describe('navigation', () => {
   it('shows the summary pages for an observer', () => {
@@ -10,6 +10,21 @@ describe('navigation', () => {
     expect(visibleNav(['metrics.read']).map(item => item.name)).toEqual(['board'])
     expect(visibleNav(['events.read']).map(item => item.name)).toEqual(['daily'])
     expect(visibleNav([])).toEqual([])
+  })
+
+  it('requires orders.read for both reconciliation and fulfillment', () => {
+    expect(visibleNav(['orders.read']).map(item => item.name)).toEqual(['orders', 'ledger'])
+    expect(visibleNav(['orders.complete'])).toEqual([])
+    expect(localPage('/ledger')).toBe(true)
+  })
+
+  it('round-trips only whitelisted ledger filters through login and keeps dictionary filters separate', () => {
+    const filters = { from: '2026-12-01', through: '2026-12-18', source: 'agent' }
+    const login = { redirect: '/ledger', ...pageQuery('/ledger', { ...filters, type:'pickup', private:'secret' }) }
+    expect(pageQuery(login.redirect, login)).toEqual(filters)
+    expect(pageQuery('/ledger', { days:'30', source:'manual', type:'pickup' })).toEqual({ days:'30', source:'manual' })
+    expect(pageQuery('/ledger', { ...filters, through:'2026-12-32', source:['agent'] })).toEqual({})
+    expect(pageQuery('/dictionaries', { ...filters, type:'reason' })).toEqual({ type:'reason' })
   })
 
   it('keeps rule and dictionary navigation independent of write privileges', () => {
@@ -33,7 +48,7 @@ describe('navigation', () => {
       'metrics.read', 'events.read', 'orders.read', 'members.read', 'posts.read',
       'comments.read', 'accounts.read', 'roles.read', 'audit.read', 'knowledge.read', 'flags.read', 'dictionaries.read',
     ]).map(item => item.label)
-    expect(labels).toEqual(['运营看板', '每日明细', '订单履约', '住户审核', '帖子与留言', '社区规则与客服知识', '账号与权限', '数据字典', '功能开关', '操作审计'])
+    expect(labels).toEqual(['运营看板', '每日明细', '订单履约', '订单对账本', '住户审核', '帖子与留言', '社区规则与客服知识', '账号与权限', '数据字典', '功能开关', '操作审计'])
     expect(visibleNav(['comments.read']).map(item => item.name)).toEqual(['content'])
     expect(visibleNav(['posts.read']).map(item => item.name)).toEqual(['content'])
   })

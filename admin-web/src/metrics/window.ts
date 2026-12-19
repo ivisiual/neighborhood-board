@@ -48,7 +48,7 @@ function resetWindow(): void {
 
 onEpochChange(resetWindow)
 
-function metricsQuery(range?: DateRange, source: OrderSource = ''): string {
+export function metricsQuery(range?: DateRange, source: OrderSource = ''): string {
   const params = new URLSearchParams()
   if (range) {
     params.set('from', range.from)

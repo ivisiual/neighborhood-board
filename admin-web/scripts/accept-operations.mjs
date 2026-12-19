@@ -52,16 +52,18 @@ async function verifyViewer(browser, webUrl) {
     await login(page, webUrl, 'viewer')
     const requests = []
     page.on('request', req => {
-      if (/\/api\/v1\/admin\/(orders|members|posts|comments)(?:\/|\?|$)/.test(req.url())) requests.push(req.url())
+      if (/\/api\/v1\/admin\/(orders|metrics\/order-ledger|members|posts|comments)(?:\/|\?|$)/.test(req.url())) requests.push(req.url())
     })
     const navigation = await page.$eval('#ops-nav', n => n.innerText)
-    for (const label of ['订单履约', '住户审核', '帖子与留言']) assert.ok(!navigation.includes(label))
-    for (const route of ['orders','members','content']) {
+    for (const label of ['订单履约', '订单对账本', '住户审核', '帖子与留言']) assert.ok(!navigation.includes(label))
+    for (const route of ['orders','ledger','members','content']) {
       await page.goto(webUrl + '/admin/' + route)
       await page.waitForSelector('#role-label')
       assert.equal(await page.$$eval('tr[data-id], tr[data-row-id]', nodes => nodes.length), 0)
     }
     assert.deepEqual(requests, [])
+    const code = await page.evaluate(() => fetch('/api/v1/admin/metrics/order-ledger').then(r => r.status))
+    assert.equal(code, 403)
     for (const route of ['orders','members','posts','comments']) {
       const status = await page.evaluate(path => fetch('/api/v1/admin/' + path + '?limit=1').then(r => r.status), route)
       assert.equal(status, 403)
@@ -101,6 +103,38 @@ async function verifyOrders(page, webUrl, data) {
   const cancelled = 'tr[data-id="' + data.cancelled + '"]'
   await textAppears(page, cancelled, '已取消')
   assert.ok(!(await page.$eval(cancelled,n => n.innerText)).includes('确认交接'))
+}
+
+async function verifyLedger(page, webUrl, env, data) {
+  const date = env.sql(`SELECT (submitted_at AT TIME ZONE 'Asia/Shanghai')::date FROM board.meal_order WHERE id='${data.order}';`)
+  await page.goto(webUrl + '/admin/ledger')
+  await page.waitForSelector('#order-ledger')
+  assert.equal(await page.$$eval('#order-ledger tbody tr', rows => rows.length), 7)
+  await page.select('[name=orderSource]', 'manual')
+  await page.waitForSelector('#order-ledger[data-order-source="manual"]')
+  await page.click('[data-range="30"]')
+  await page.waitForFunction(() => document.querySelectorAll('#order-ledger tbody tr').length === 30)
+  const cells = await page.$$eval('#order-ledger tfoot td', nodes => nodes.map(n => n.firstChild.textContent.trim()))
+  assert.deepEqual(cells, ['54.00', '36.00', '0.00', '18.00'])
+  await shot(page, 'order-ledger.png')
+  await page.setViewport({width:375,height:812})
+  const narrow = await page.$eval('#order-ledger .dash-table-scroll', box => {
+    const left = () => box.querySelector('tbody th').getBoundingClientRect().left
+    const before = left()
+    box.scrollLeft = box.scrollWidth
+    const fits = document.documentElement.scrollWidth <= window.innerWidth
+    return fits && box.scrollLeft > 0 && Math.abs(left() - before) < 1
+  })
+  assert.ok(narrow, '窄屏仅表格横向滚动，日期列应保持可见')
+  await shot(page, 'order-ledger-mobile.png')
+  await page.setViewport({width:1360,height:900})
+  await page.click('#order-ledger a[href*="day=' + date + '"]')
+  await page.waitForSelector('tr[data-id="' + data.order + '"]')
+  await page.waitForSelector('tr[data-id="' + data.cancelled + '"]')
+  assert.deepEqual(await page.$$eval('.op-filters select', nodes => nodes.map(node => node.value)), ['', 'manual'])
+  assert.deepEqual(await page.$$eval('.op-filters input[type=date]', nodes => nodes.map(node => node.value)), [date, date])
+  await page.goBack()
+  await page.waitForFunction(() => document.querySelectorAll('#order-ledger[data-order-source="manual"] tbody tr').length === 30)
 }
 
 async function verifyMembers(page, webUrl, env, data) {
@@ -247,15 +281,24 @@ async function run(env) {
     page.on('pageerror', e => exceptions.push(e.message))
     page.setDefaultTimeout(10000)
     await page.setViewport({width:1360,height:900})
-    await login(page,webUrl,'ops')
+    await page.goto(webUrl + '/admin/ledger?days=30&source=manual')
+    await page.waitForSelector('#username')
+    assert.equal(await page.$eval('#username', n => n.value), 'demo-ops')
+    await page.type('#password', 'demo-local-only')
+    await page.click('#login')
+    await page.waitForFunction(() => document.querySelectorAll('#order-ledger[data-order-source="manual"] tbody tr').length === 30)
+    assert.equal(new URL(page.url()).pathname, '/admin/ledger')
+    console.log('未登录直达对账本，登录后恢复原区间和来源通过')
     const target = await page.evaluate(async keyword => {
       const response = await fetch('/api/v1/admin/posts?q=' + encodeURIComponent(keyword))
       return response.ok ? (await response.json()).items.map(i=>i.title) : []
     }, marker)
     assert.deepEqual(target,[marker],'Vite 必须代理到本轮专用 Java 服务，已中止写操作')
-    console.log('观察员菜单、直达权限、Java 的四类读取授权及隔离代理通过')
+    console.log('观察员菜单、直达权限、Java 读取授权及隔离代理通过')
     await verifyOrders(page,webUrl,data)
     console.log('订单交接、列表筛选与终态通过')
+    await verifyLedger(page,webUrl,env,data)
+    console.log('订单对账区间、金额、来源及逐日查单通过')
     await verifyMembers(page,webUrl,env,data)
     console.log('住户分页、详情、过期版本、通过、拒绝与撤权通过')
     await verifyContent(page,webUrl,env,data)

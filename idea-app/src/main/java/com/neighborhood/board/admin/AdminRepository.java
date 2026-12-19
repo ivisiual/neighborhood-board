@@ -800,6 +800,26 @@ public class AdminRepository {
                 rs.getObject("day", LocalDate.class), rs.getLong("submitted"), rs.getLong("portions")));
     }
 
+    public record LedgerRow(LocalDate day, String status, AdminModels.OrderTotals totals) {}
+
+    public List<LedgerRow> ledger(UUID communityId, OffsetDateTime start, OffsetDateTime until,
+                                  OffsetDateTime asOf, String source) {
+        // Keep the original submission day. A transition after the snapshot still counts as pending.
+        return jdbc.query("""
+                SELECT (submitted_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+                       CASE WHEN cancelled_at <= :asOf THEN 'CANCELLED'
+                            WHEN completed_at <= :asOf THEN 'COMPLETED' ELSE 'SUBMITTED' END AS bucket,
+                       count(*) AS orders, sum(qty) AS portions, sum(total_fen) AS fen
+                  FROM board.meal_order
+                 WHERE community_id = :communityId
+                   AND submitted_at >= :startTime AND submitted_at < :until AND submitted_at <= :asOf
+                   AND (CAST(:source AS text) IS NULL OR source = :source)
+                 GROUP BY 1, 2
+                """, bounds(communityId, start, until, asOf).addValue("source", source, Types.VARCHAR),
+                (rs, i) -> new LedgerRow(rs.getObject("day", LocalDate.class), rs.getString("bucket"),
+                        new AdminModels.OrderTotals(rs.getLong("orders"), rs.getLong("portions"), rs.getLong("fen"))));
+    }
+
     public List<DayEvents> dailyEvents(UUID communityId, OffsetDateTime start, OffsetDateTime until, OffsetDateTime asOf) {
         return jdbc.query("""
                 SELECT (occurred_at AT TIME ZONE 'Asia/Shanghai')::date AS day,

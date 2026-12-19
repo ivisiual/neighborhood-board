@@ -362,7 +362,7 @@ async function main() {
         assert(roleText === account.label, `角色名 ${roleText}`)
         const nav = await page.$$eval('#ops-nav a', nodes => nodes.map(node => node.textContent.trim()))
         const expectedNav = ['运营看板', '每日明细']
-        if (account.role !== 'viewer') expectedNav.push('订单履约', '住户审核', '帖子与留言', '社区规则与客服知识')
+        if (account.role !== 'viewer') expectedNav.push('订单履约', '订单对账本', '住户审核', '帖子与留言', '社区规则与客服知识')
         if (account.role === 'super') expectedNav.push('账号与权限', '数据字典', '功能开关', '操作审计')
         assert(JSON.stringify(nav) === JSON.stringify(expectedNav), `导航 ${nav.join(',')}`)
         const visibleCookie = await page.evaluate(() => document.cookie)

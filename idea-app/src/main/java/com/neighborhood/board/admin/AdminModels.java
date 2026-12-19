@@ -156,6 +156,28 @@ public final class AdminModels {
                             Long publishedVersion, String indexStatus, OffsetDateTime updatedAt) {
     }
 
+    /** All amounts are order snapshots in fen, not payment or bank records. */
+    public record OrderTotals(long orders, long qty, long fen) {
+        static final OrderTotals ZERO = new OrderTotals(0, 0, 0);
+
+        OrderTotals plus(OrderTotals other) {
+            return new OrderTotals(Math.addExact(orders, other.orders), Math.addExact(qty, other.qty),
+                    Math.addExact(fen, other.fen));
+        }
+    }
+
+    public record LedgerDay(LocalDate day, OrderTotals submitted, OrderTotals cancelled, OrderTotals completed,
+                            OrderTotals pending) {
+        static LedgerDay from(LocalDate day, Map<String, OrderTotals> byStatus) {
+            var cancelled = byStatus.getOrDefault("CANCELLED", OrderTotals.ZERO);
+            var completed = byStatus.getOrDefault("COMPLETED", OrderTotals.ZERO);
+            var pending = byStatus.getOrDefault("SUBMITTED", OrderTotals.ZERO);
+            return new LedgerDay(day, cancelled.plus(completed).plus(pending), cancelled, completed, pending);
+        }
+    }
+
+    public record OrderLedger(LocalDate from, LocalDate to, String timezone, OffsetDateTime asOf, List<LedgerDay> daily) {}
+
     public record MetricDay(LocalDate day, int submittedOrders, int submittedQty) {
     }
 

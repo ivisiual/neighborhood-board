@@ -119,6 +119,12 @@ Java 启动环境需要以下三个值。本机 IDEA 的 BoardApplication 从 Gi
 
 `GET /api/v1/comments/{id}` 在留言和所属帖子可见时返回上下文。留言者和帖主可见 `privateAuthor` 的昵称以及该留言自行填写的楼栋、房号，其他住户响应中省略此字段。历史私密留言仅对原有范围开放；隐藏留言、已下架帖子及跨区资源返回 404。本机验收可在此目录运行 `./mvnw -Dit.test=ResidentMediaIT verify`，测试会创建隔离的 PostgreSQL 与图片目录。
 
+## 每日销量和订单对账
+
+- 已审核住户使用 `GET /api/v1/meal-rankings?date=2026-12-18&slot=dinner`。必填下单日，不能晚于上海今天。省略 slot 查询全天，可选 lunch 或 dinner。返回 date、slot 和 items，每道餐食含 title、rank、portions。仅统计本区公开、启用的供餐和有效订单，按去除首尾空格的菜名合并，份数降序，同份数同名次并按菜名稳定排序，最多返回三道。Agent 的统计工具复用同一查询，仅返回名次和菜名。
+- 有 `orders.read` 权限的管理员使用 `GET /api/v1/admin/metrics/order-ledger?from=2026-12-01&to=2026-12-20`。与看板采用相同的下单时间窗口，含起始日、不含结束日。默认近 7 天，最多 366 天。可选 source 为 manual 或 agent。daily 按日补零，submitted 汇总所有提交，另按快照时刻的状态分为 pending、completed、cancelled。每组返回 orders、qty 和 fen，分别是单数、份数和订单金额（分）。使用订单快照，不代表实际收款。
+- [本机开发订单准备与复测](scripts/demo-orders.md)。运行 `./mvnw -o -B -Dit.test=DemoOrdersIT,IntelligentServiceIT,AdminOperationsIT verify` 可在临时数据库复测。
+
 ## 查询示例
 
 健康检查：

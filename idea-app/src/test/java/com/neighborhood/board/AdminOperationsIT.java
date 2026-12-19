@@ -193,6 +193,26 @@ class AdminOperationsIT {
         assertRate(edge.json.path("draftConversion"), "0.6667");
         JsonNode edgeDay = day(edge.json.path("daily"), "2026-12-02");
         assertEquals(2, edgeDay.path("submittedOrders").asInt(), edge.body);
+        String ledger = "/api/v1/admin/metrics/order-ledger";
+        String dates = "?from=2026-12-01&to=2026-12-03";
+        assertEquals(403, call("GET", ledger, null, viewerDesk, null, null).status);
+        assertEquals(400, call("GET", ledger + "?from=2026-12-02", null, opsDesk, null, null).status);
+        assertEquals(400, call("GET", ledger + "?source=other", null, opsDesk, null, null).status);
+        var snapshot = call("GET", ledger + dates, null, opsDesk, null, null);
+        assertEquals(200, snapshot.status, snapshot.body);
+        assertEquals(edge.json.path("asOf"), snapshot.json.path("asOf"));
+        JsonNode dailyLedger = snapshot.json.required("daily");
+        assertEquals(2, dailyLedger.size());
+        assertEquals(0, day(dailyLedger, "2026-12-01").required("submitted").required("fen").asLong());
+        assertEquals(JSON.readTree("""
+                {"day":"2026-12-02","submitted":{"orders":2,"qty":3,"fen":5400},
+                 "cancelled":{"orders":1,"qty":2,"fen":3600},"completed":{"orders":0,"qty":0,"fen":0},
+                 "pending":{"orders":1,"qty":1,"fen":1800}}
+                """), day(dailyLedger, "2026-12-02"));
+        assertEquals(dailyLedger, call("GET", ledger + dates + "&source=manual",
+                null, superDesk, null, null).json.required("daily"));
+        var agent = call("GET", ledger + dates + "&source=agent", null, superDesk, null, null);
+        assertEquals(0, day(agent.json.required("daily"), "2026-12-02").required("submitted").required("orders").asLong());
         assertEquals(3, edgeDay.path("submittedQty").asInt(), edge.body);
         HttpResult edgeEvents = call("GET", "/api/v1/admin/metrics/events?from=2026-12-01&to=2026-12-03", null, viewerDesk, null, null);
         assertEquals(2, day(edgeEvents.json.path("daily"), "2026-12-02").path("activeMembers").asInt(), edgeEvents.body);
