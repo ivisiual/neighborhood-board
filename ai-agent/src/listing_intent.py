@@ -4,7 +4,7 @@ import re
 from unicodedata import normalize
 
 from dialogue import outcome
-from listing_browse import listing_filter
+from listing_browse import excluded_by, listing_filter
 from menu_filters import is_filter_followup, parse_menu_update
 from menu_scope import DAY_TOKEN, MORE, local_today, service_date
 from planner import Plan
@@ -32,7 +32,7 @@ BROWSE_WORDS = re.compile(
     r"发布|出售|出手|出掉|转手|转出|挂(?:出来|出|上)?|参加|参团|跟团|加入|上车|"
     r"好物|物品|东西|商品|货品|物件|用品|[帖贴]子?|信息|消息|动态|列表|专区|区|市场|货|"
     # Reference words, unqualified browsing and discourse particles.
-    r"换成|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|只|随便|挨个|不挑|不限|[这那一]批|几个?|全部|所有|一下|"
+    r"换成|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|只要?|随便|挨个|不挑|不限|[这那一]批|几个?|全部|所有|一下|"
     r"[有没啥还人新发卖出拼组开跟凑团转上带给能想来下件个样条先再那也就在都的了过吗么呢嘛吧呀啊啦呗点些,.?!、。~]"
 )
 GROUP_MOTIVE = re.compile(r"(?:一个人|自己|我)?(?:买|吃|用)(?:不了|不完|太多|不划算)")
@@ -44,18 +44,54 @@ BACKGROUND = re.compile(r".{0,20}(?:先?不(?:找|看|查|买)了|已经.{0,8}�
 ACCEPT = re.compile(r"(?:那|嗯|好(?:的)?[,。]?)?(?:好的?|行|可以|嗯|看看?|要|放宽|扩大)(?:范围|看看?)?[吧呀啊,.?!。]*")
 ASK_PREFIX = re.compile(r"^(?:你好[,。]?)?(?:我|麻烦你?)?(?:就是|只是)?(?:想|要)?(?:请问|问问?|咨询|打听|了解)(?:一下|下)?[,。]?")
 FOCUS_PREFIX = re.compile(
-    r"^(?:那|的|再|这批|里面|其中|只|就|换成|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|"
-    r"帮我|请|查|看|找|搜|一下|下|还有|有没有|有没|有哪些|有什么|有啥|有|,)*+"
+    r"^(?:那|的|再|这批里?|里面|其中|只要|只|就|换成|换个|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|"
+    r"我?想要?|帮我|给我|请|查|看|找|搜|一下|下|还有|有没有|有没|有哪些|有什么|有啥|有|,)*+"
 )
 CLEAR_FILTER = re.compile(r"(?:不限(?:品类|分类|类别)|全部|所有|都看)(?:,|全部|都|看|查|一下|吧|呢|的|[?。!])*")
 CURRENT = re.compile(r"现在|目前|当前|最新|刚刚")
+AVAILABLE = re.compile(r"还?(?:没(?:有)?(?:卖掉|卖出|售出|拼满|结束|截单)|(?<!人)在(?:出售|卖|售|拼)|"
+                       r"(?:能|可以)(?:买到?|拼单?|参加|加入)|拼得上|开放中?)")
+REVISED_DAY = re.compile(rf"(?:不是|不看|不查|不要)(?:{DAY_TOKEN.pattern})的?了?,?(?:而?是)?(?={DAY_TOKEN.pattern}|现在)")
+REJECT = re.compile(
+    r"(?:先)?(?:(?:别|不要)(?:给我)?推荐?|不是|不要看?|不想[看要]|不看|别看|排除|除了?)"
+    r"(?P<name>[\w、]{1,20}?)(?:了|之外|以外)?(?=$|[,。?!]|还有|换成|改看|只[看要])|"
+    r"(?P<before>\w{1,12}?)(?:就算了|算了|先?不要了?|先不看了)(?=$|[,。?!])"
+)
+
+
+def exclusions(question, prior):
+    """Remove only recognized negative clauses. Do not turn a rejected noun into a search term."""
+    omit = []
+    incomplete = False
+
+    def reject(match):
+        nonlocal incomplete
+        name = match["name"] or match["before"]
+        if name in ("这个", "那个", "这件", "这个东西"):
+            name = prior.get("item") or prior.get("group") or ""
+        targets = [listing_filter(noun, prior["category"]) for noun in re.split(r"和|、|以及", name)]
+        if not all(targets):
+            incomplete |= any(targets)
+            return match[0]
+        omit.extend(target.get("item") or target["group"] for target in targets)
+        return ""
+
+    text = REJECT.sub(reject, question).strip(",")
+    if incomplete:
+        return None, []
+    if omit:
+        text = re.sub(r"^(?:而?是|剩下的|其他的?|别的|还有(?:什么|啥|别的|其他的))*+", "", text)
+        text = re.sub(r"^都(?:行|可以)[吧呢?!。]*$", "", text)
+    return text, omit
 
 
 def item_filter(rest, category):
     # 只去掉问句两头的衔接词。不能像栏目浏览那样在词中间删字，例如“沙发”中的“发”。
     noun = (IDLE if category == "idle" else SAMS).sub("", rest)
     noun = FOCUS_PREFIX.sub("", noun).rstrip("的吗呢呀啊吧?!。")
-    noun = re.sub(r"(?:的?[帖贴]子?|类|有)$", "", noun)
+    action = "卖" if category == "idle" else "拼"
+    noun = re.sub(rf"^人?在?{action}|(?:还有|有)人?{action}$", "", noun)
+    noun = re.sub(r"(?:的?[帖贴]子?|类|还有|有哪些|有)$", "", noun)
     if re.fullmatch(r"家具[/、和或]?家电|家电[/、和或]?家具", noun):
         noun = "家具家电"
     return listing_filter(noun, category)
@@ -83,16 +119,32 @@ def listing_route(text, prior, ctx):
         q = following
     if prior:
         q = SAME_FILTERS.sub("", q)
-    q = re.sub(r"^(?:不要|不看|不查|不找|先不看)(?:闲置|二手|拼单|山姆)(?:物品|帖|了)*,?(?:改|换|只|就)?(?:看|查|找)", "", q)
+        q = re.sub(r"^都不要了,(?=.*(?:闲置|二手|拼单|山姆))", "", q)
+        q = re.sub(r"^(?:不对,?|我说的?是?|我指的?是?)+", "", REVISED_DAY.sub("", q))
+    q = re.sub(r"^(?:先)?(?:不要|不看|不查|不找)(?:闲置|二手|拼单|山姆)(?:物品|帖|了)*,?"
+               r"(?:(?:改|换|只|就)?(?:看|查|找)|换成|改成|切换?到)", "", q)
+    scope = prior
+    if IDLE.search(q):
+        scope = {"category": "idle"}
+    elif SAMS.search(q):
+        scope = {"category": "sams"}
+    if prior and scope["category"] == prior["category"]:
+        scope = prior
+    q, omitted = exclusions(q, scope) if scope else (q, [])
+    if q is None:
+        return outcome("clarify", "有些物品我还不能准确排除。可以直接说想看哪种商品吗？",
+                       {"listing": prior} if prior else {})
+    available = bool(AVAILABLE.search(q))
+    current = available or CURRENT.search(q)
     idle, sams = IDLE.search(q), SAMS.search(q)
     shift = DAY_SHIFT.search(q)
     q = DAY_SHIFT.sub("", q)
     period = SPAN.search(q) or DAY_TOKEN.search(q)
-    rest = DAY_TOKEN.sub("", SPAN.sub("", q))
+    rest = CURRENT.sub("", AVAILABLE.sub("", DAY_TOKEN.sub("", SPAN.sub("", q))))
     # 同时提到两个栏目时不在这里替用户任选一个。返回 None 让后续路由继续处理。
     if idle and sams:
         return None
-    retain_dates = prior and not (period or shift or CURRENT.search(q))
+    retain_dates = prior and not (period or shift or current)
     if idle or sams:
         category = "idle" if idle else "sams"
         # “有哪些闲置”和“闲置塑料杯”不同。指定物品时要按主题找，不应随便列出几条最新闲置。
@@ -107,7 +159,8 @@ def listing_route(text, prior, ctx):
             item = r"(?:二手|闲置)的?\w{1,12}"
             specific = re.fullmatch(rf"{item}[?]?", lookup) or re.fullmatch(
                 rf"有(?:没有|没|哪些|什么|啥)?(?:人|邻居)?{item}[?]?", SPAN.sub("", lookup))
-            direct = specific and not shift and (not prior or period) and not re.search(
+            direct = specific and not (shift or omitted or available or (prior and prior.get("excluded"))) and (
+                not prior or period) and not re.search(
                 r"能|可|要|是否|为啥|发|买卖|平台|交易|意思|算|价格|多少钱|是什么|有哪些要求", lookup)
             # 主题检索中“今天”可能指当前在售。只有原检索支持相同的日期限制时才可委托。
             if direct and (not period or post_window(q, local_today(ctx))[0] is not None):
@@ -122,7 +175,7 @@ def listing_route(text, prior, ctx):
         narrowed = bool(extra) or CLEAR_FILTER.fullmatch(rest)
         if not narrowed:
             extra = {k: prior[k] for k in ("group", "item") if k in prior}
-        if MORE.fullmatch(q) or re.fullmatch(r"(?:再来|再看|再发)(?:几|三|两)条[吧呢?]?", q):
+        if not (omitted or shift) and (MORE.fullmatch(q) or re.fullmatch(r"(?:再来|再看|再发)(?:几|三|两)条[吧呢?]?", q)):
             if not prior["more"]:
                 if prior.get("suggested"):
                     return outcome("text", f"刚才的范围内没有其他帖子。要改查{prior['suggested']}的吗？",
@@ -131,14 +184,28 @@ def listing_route(text, prior, ctx):
             return {"plan": Plan(intent="posts"), "listing": {**prior, "offset": prior["offset"] + 3}}
         if re.fullmatch(r"(?:那|再|想)?(?:换|改)(?:个|一下)?(?:时间|日期|日子)[吧呢?]?", q):
             return outcome("clarify", "想看哪天发布的帖子？可以说「昨天」或「最近七天」。", {"listing": prior})
-        if not shift and prior.get("suggested") and ACCEPT.fullmatch(q):
+        if not (shift or omitted or current) and prior.get("suggested") and ACCEPT.fullmatch(q):
             q = prior["suggested"]
             retain_dates = False
-        elif not (narrowed or (period or shift) and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
+        elif not (narrowed or (period or shift or current or omitted)
+                  and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
             return None
     else:
         return None
 
+    # 排除条件只在本轮栏目中延续。切换栏目或主动恢复全部时清除，不把任意原话存进状态。
+    same_category = prior and prior["category"] == category
+    if (same_category or omitted) and not CLEAR_FILTER.fullmatch(rest):
+        selected = extra.get("item") or extra.get("group")
+        previous = prior.get("excluded", ()) if same_category else ()
+        excluded = [name for name in previous if not selected or not excluded_by(selected, name)]
+        excluded = list(dict.fromkeys([*excluded, *omitted]))
+        if selected and any(excluded_by(selected, name) for name in omitted):
+            extra = {}
+        if excluded:
+            extra["excluded"] = excluded
+    if (available and (period or shift)) or (same_category and prior.get("openOnly") and not current):
+        extra["openOnly"] = True
     # 切换栏目、物品和分类只重置翻页。只有明确换日期、改看当前开放或接受扩大范围时重算时间。
     if retain_dates:
         return {"plan": Plan(intent="posts"), "listing": {

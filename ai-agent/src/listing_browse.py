@@ -9,7 +9,7 @@ from popular_posts import public_title
 from post_search import (
     APPLIANCES, DIGITAL_ITEMS, FOUND, FURNITURE, GIFT_SEEKER, GROCERIES, INVITE, LOST, OFFERED_GIFT,
     RECIPE, REPAIR, RETIRED, ROOM, SHANGHAI, SMALL_APPLIANCES, SPACE, WANT, _accessory_listing, _norm,
-    _public_clauses, _role_supported,
+    _MEMORY_OBJECT, _public_clauses, _role_supported,
 )
 
 
@@ -39,11 +39,18 @@ def listing_filter(subject, category):
         name = {"电器": "家电", "数码产品": "数码", "电子产品": "数码"}.get(name, name)
         if name in IDLE_GROUPS:
             return {"group": name}
-        if _GOODS.fullmatch(name) or any(group.fullmatch(name) for group in IDLE_GROUPS.values()):
+        nouns = [name]
+        if _MEMORY_OBJECT.fullmatch(name):
+            nouns.append(re.sub(r"^(?:折叠|便携|迷你|实木|儿童|厨房)", "", name))
+        if any(_GOODS.fullmatch(noun) or any(group.fullmatch(noun) for group in IDLE_GROUPS.values()) for noun in nouns):
             return {"item": name}
     elif category == "sams" and re.fullmatch(GROCERIES, name):
         return {"item": name}
     return {}
+
+
+def excluded_by(title, name):
+    return bool(IDLE_GROUPS[name].search(title)) if name in IDLE_GROUPS else name in title
 
 
 def _is_item_offer(title, body):
@@ -69,11 +76,16 @@ class ListingPage(NamedTuple):
 
 
 # 列表的一页最多展示三项。它和后端工具的网络分页独立，后者要先把授权范围内的记录读完整。
-def browse_listings(ctx, category: str, start: date | None, end: date, *, offset=0, group=None, item=None) -> ListingPage:
+def browse_listings(ctx, category: str, start: date | None, end: date, *, offset=0, group=None,
+                    item=None, excluded=(), open_only=False) -> ListingPage:
     """Page over authorized, deduplicated rows in Shanghai publication order."""
     label = "闲置" + group if group else _LABEL[category]
     if item:
         label += f"「{item}」"
+    if excluded:
+        label += "（已排除指定物品）"
+    if open_only and start:
+        label += "（仅看仍开放的帖子）"
     # 有起始日就按发布历史查，没有则要求当前仍开放。这个区别也会影响下方如何处理已关闭帖子。
     historical = start is not None
     if not historical:
@@ -115,6 +127,10 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
             continue
         if category == "idle" and not _is_item_offer(title, body):
             continue
+        if excluded:
+            full_title = _norm(title)
+            if any(excluded_by(full_title, name) for name in excluded):
+                continue
         if group or item:
             subject = _norm(re.split(r"附带|赠送|附赠|配有", title, maxsplit=1)[0] or title)
             if group and not IDLE_GROUPS[group].search(subject):
@@ -128,7 +144,7 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
         full = title + " " + body
         # 标记关闭既看状态也看撤下、结束等文字。历史页可以展示，但要明确标出“已关闭”。
         closed = row["state"] == "closed" or RETIRED.search(full) or _FINISHED.search(full)
-        if closed and not historical:
+        if closed and (not historical or open_only):
             continue
         quote = next((c for c in _public_clauses(body) if public_title(c)), title)
         ref = {"postId": post_id, "title": title, "createdAt": row["createdAt"], "quote": quote}

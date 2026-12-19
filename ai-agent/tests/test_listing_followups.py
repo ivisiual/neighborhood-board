@@ -92,6 +92,69 @@ class MarketFollowupsTest(TestCase):
         self.ctx.visible_posts.assert_called_once_with(history=False, since=None)
         self.assertEqual([item["postId"] for item in reply["postReferences"]], ["today", "same", "sams"])
 
+    def test_excluded_appliance_never_reappears_on_date_edits_or_current_page(self):
+        for phrase in ("不要微波炉", "除了微波炉还有别的吗", "微波炉就算了，还有别的吗",
+                       "不想要微波炉", "微波炉不要", "别推荐微波炉", "不要微波炉，别的都行"):
+            with self.subTest(phrase=phrase):
+                self.memory = {}
+                self.check_posts("昨天的闲置", "2026-12-01", "part", "oven", "table")
+                self.check_posts(phrase, "2026-12-01", "table")
+                self.check_posts("今天呢", "2026-12-02")
+                self.ctx.visible_posts.reset_mock()
+                reply = self.turn("换成现在的")
+                self.ctx.visible_posts.assert_called_once_with(history=False, since=None)
+                self.assertEqual([r["postId"] for r in reply["postReferences"]], ["table", "fridge", "chair"])
+                self.check_posts("只看昨天的微波炉", "2026-12-01", "oven")
+                self.assertNotIn("excluded", self.memory["listing"])
+
+    def test_replace_item_and_change_original_publication_day(self):
+        self.check_posts("昨天有什么闲置", "2026-12-01", "part", "oven", "table")
+        self.check_posts("这批里有没有书桌", "2026-12-01", "table")
+        self.check_posts("不是书桌，是微波炉", "2026-12-01", "oven")
+        self.check_posts("不看这个了，换成折叠书桌", "2026-12-01", "table")
+        self.check_posts("不是昨天，是前天", "2026-11-30")
+        self.check_posts("我说的是冰箱", "2026-11-30", "fridge")
+        self.check_posts("不看家电，换成家具", "2026-11-30", "chair")
+        self.check_posts("切回拼单", "2026-11-30", "sams")
+        self.assertNotIn("excluded", self.memory["listing"])
+
+    def test_live_pool_excludes_closed_and_finished_posts_even_on_a_specific_day(self):
+        rows = self.ctx.visible_posts.return_value
+        rows.extend([{**rows[-2], "postId": "finished", "title": "牛奶拼单，已拼满", "category": "sams"},
+                     {**rows[-1], "postId": "closed", "state": "closed"}])
+        self.check_posts("昨天有什么拼单", "2026-12-01", "same")
+        self.check_posts("有没有人在拼牛奶", "2026-12-01")
+        self.ctx.visible_posts.reset_mock()
+        reply = self.turn("现在还可以拼吗")
+        self.ctx.visible_posts.assert_called_once_with(history=False, since=None)
+        self.assertEqual([r["postId"] for r in reply["postReferences"]], ["today", "sams"])
+        self.check_posts("只看今天发的还没拼满的", "2026-12-02", "today")
+        self.check_posts("不看牛奶，改看蓝莓", "2026-12-02")
+        self.check_posts("换到前天", "2026-11-30")
+        self.check_posts("不限品类，全部看看", "2026-11-30", "sams")
+
+    def test_live_idle_item_keeps_the_filter_without_a_date_cutoff(self):
+        self.check_posts("前天的闲置", "2026-11-30", "fridge", "chair")
+        self.check_posts("我想找冰箱", "2026-11-30", "fridge")
+        self.ctx.visible_posts.reset_mock()
+        reply = self.turn("只要没卖掉的")
+        self.ctx.visible_posts.assert_called_once_with(history=False, since=None)
+        self.assertEqual([r["postId"] for r in reply["postReferences"]], ["fridge"])
+        self.assertNotIn("postQuery", self.memory)
+
+    def test_multiple_exclusions_apply_before_pagination_and_stay_local_to_category(self):
+        self.check_posts("昨天的闲置，不要微波炉和冰箱", "2026-12-01", "table")
+        self.check_posts("换成前天", "2026-11-30", "chair")
+        self.check_posts("先不看闲置了，换成拼单", "2026-11-30", "sams")
+        self.assertNotIn("excluded", self.memory["listing"])
+        self.check_posts("回到二手", "2026-11-30", "fridge", "chair")
+        self.check_posts("不要家电，别的都行", "2026-11-30", "chair")
+        self.check_posts("昨天呢", "2026-12-01", "table")
+        self.ctx.visible_posts.reset_mock()
+        self.assertEqual(self.turn("排除微波炉和电蒸炉")["kind"], "clarify")
+        self.ctx.visible_posts.assert_not_called()
+        self.assertNotIn("电蒸炉", str(self.memory))
+
     def test_negative_questions_do_not_read_idle_or_reuse_category_data(self):
         for text in ("怎么发布二手家具", "给我卖冰箱的电话", "我的订单", "昨天吃的什么卖得最好",
                      "微波炉可以带到取餐点吗", "我想出售旧冰箱", "怎么清洁空调", "今天有什么午餐"):
