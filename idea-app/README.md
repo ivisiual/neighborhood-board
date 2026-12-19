@@ -98,6 +98,21 @@ Java 启动环境需要以下三个值。本机 IDEA 的 BoardApplication 从 Gi
 
 ## 住户图片与留言详情
 
+### 给本机演示帖补封面
+
+先按上文补齐 D001 演示帖并启动 Java 开发服务。下列命令在 `idea-app` 目录执行，使用邻里助手已有的 Python 环境（含 psycopg 和 httpx）。脚本固定连接本机 `neighborhood_dev`，沿用 libpq 的 `PGPORT`、`PGUSER` 和本机密码文件，默认用户为 `board`。Java 端口可加 `--port 8081` 指定。
+
+```sh
+../ai-agent/.venv/bin/python -B scripts/seed-demo-photos.py
+../ai-agent/.venv/bin/python -B scripts/seed-demo-photos.py --apply
+```
+
+第一个命令只列出待补图帖子。第二个命令为已审核的演示供餐人上传 `scripts/demo-photos` 中的 AI 生成样图，核对原图和缩略图后，将每张图绑定到对应帖子的首位。会匹配保温杯、换鞋凳、芝士面包拼单，以及已有演示菜单里的韭菜鸡蛋水饺和白灼虾仁西兰花饭。同一菜名跨日期可命中多条。只处理初始版本、仍开放且未截止的指定开发种子。已配图的帖子原样保留，未匹配的图片不会创建新帖。
+
+图片使用下方私有存储和读取权限。异常时整批绑定回滚，未绑定的临时文件由后端按暂存到期时间清理。运行 `./mvnw -o -B -Dit.test=DemoPhotosIT,ResidentMediaIT verify` 可在隔离数据库和临时图片目录验证补图、重复导入和跨小区访问限制。
+
+### 上传和读取
+
 已审核住户通过 `POST /api/v1/photos` 上传单个名为 `file` 的 multipart 文件，并携带 `Idempotency-Key`。返回 `201 {"photoId":"…"}`。后端按文件实际内容读取 JPEG、PNG 或 WebP，单张最多 8 MiB、2400 万像素且最长边不超过 16384 像素。上传内容不同须换用新键。原件和长边最多 320 像素的 JPEG 缩略图保存在 Java 私有目录；可用 `PHOTO_STORAGE_ROOT` 指定。默认目录为 `~/.neighborhood-board/private-photos`，应与数据库一同备份。
 
 `GET /api/v1/photos/{id}` 默认返回缩略图，`?variant=original` 返回原文件。未绑定图片仅上传者在 24 小时内能读，发布绑定后按小区及原帖可见性读取。图片响应禁止客户端缓存。Java 后台定期分批清理到期未绑定的文件。上传、绑定和图片读取均需使用同一小区的有效住户身份。
