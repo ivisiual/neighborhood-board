@@ -4,7 +4,8 @@ import re
 from unicodedata import normalize
 
 from dialogue import outcome
-from listing_browse import IDLE_GROUPS
+from listing_browse import listing_filter
+from menu_filters import is_filter_followup, parse_menu_update
 from menu_scope import DAY_TOKEN, MORE, local_today, service_date
 from planner import Plan
 from post_intent import OUTSIDE_SEARCH, PRIVATE_FIELDS, PUBLISH_COMMAND
@@ -31,7 +32,7 @@ BROWSE_WORDS = re.compile(
     r"发布|出售|出手|出掉|转手|转出|挂(?:出来|出|上)?|参加|参团|跟团|加入|上车|"
     r"好物|物品|东西|商品|货品|物件|用品|[帖贴]子?|信息|消息|动态|列表|专区|区|市场|货|"
     # Reference words, unqualified browsing and discourse particles.
-    r"换成|改成|改查|改看|换到|随便|挨个|不挑|不限|[这那一]批|几个?|全部|所有|一下|"
+    r"换成|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|只|随便|挨个|不挑|不限|[这那一]批|几个?|全部|所有|一下|"
     r"[有没啥还人新发卖出拼组开跟凑团转上带给能想来下件个样条先再那也就在都的了过吗么呢嘛吧呀啊啦呗点些,.?!、。~]"
 )
 GROUP_MOTIVE = re.compile(r"(?:一个人|自己|我)?(?:买|吃|用)(?:不了|不完|太多|不划算)")
@@ -42,6 +43,22 @@ BACKGROUND = re.compile(r".{0,20}(?:先?不(?:找|看|查|买)了|已经.{0,8}�
                         r"(?:去|逛)山姆的?人(?:多|少)(?:不多|吗|么)?")
 ACCEPT = re.compile(r"(?:那|嗯|好(?:的)?[,。]?)?(?:好的?|行|可以|嗯|看看?|要|放宽|扩大)(?:范围|看看?)?[吧呀啊,.?!。]*")
 ASK_PREFIX = re.compile(r"^(?:你好[,。]?)?(?:我|麻烦你?)?(?:就是|只是)?(?:想|要)?(?:请问|问问?|咨询|打听|了解)(?:一下|下)?[,。]?")
+FOCUS_PREFIX = re.compile(
+    r"^(?:那|的|再|这批|里面|其中|只|就|换成|改成|改查|改看|换到|换回|切换到?|切到|切回|回到|返回|"
+    r"帮我|请|查|看|找|搜|一下|下|还有|有没有|有没|有哪些|有什么|有啥|有|,)*+"
+)
+CLEAR_FILTER = re.compile(r"(?:不限(?:品类|分类|类别)|全部|所有|都看)(?:,|全部|都|看|查|一下|吧|呢|的|[?。!])*")
+CURRENT = re.compile(r"现在|目前|当前|最新|刚刚")
+
+
+def item_filter(rest, category):
+    # 只去掉问句两头的衔接词。不能像栏目浏览那样在词中间删字，例如“沙发”中的“发”。
+    noun = (IDLE if category == "idle" else SAMS).sub("", rest)
+    noun = FOCUS_PREFIX.sub("", noun).rstrip("的吗呢呀啊吧?!。")
+    noun = re.sub(r"(?:的?[帖贴]子?|类|有)$", "", noun)
+    if re.fullmatch(r"家具[/、和或]?家电|家电[/、和或]?家具", noun):
+        noun = "家具家电"
+    return listing_filter(noun, category)
 
 
 def directed_subject(rest, category):
@@ -59,6 +76,11 @@ def listing_route(text, prior, ctx):
     if PRIVATE_FIELDS.search(q) or PUBLISH_COMMAND.search(q) or OUTSIDE_SEARCH.search(q) or PROCEDURE.search(q):
         return None
     q = ASK_PREFIX.sub("", q)
+    # 前半句仅撤掉原菜单预算时，按后半句明确指定的新栏目查帖。
+    prefix, _, following = q.partition(",")
+    if ((IDLE.search(following) or SAMS.search(following)) and is_filter_followup(prefix)
+            and parse_menu_update(prefix).clear_price):
+        q = following
     if prior:
         q = SAME_FILTERS.sub("", q)
     q = re.sub(r"^(?:不要|不看|不查|不找|先不看)(?:闲置|二手|拼单|山姆)(?:物品|帖|了)*,?(?:改|换|只|就)?(?:看|查|找)", "", q)
@@ -70,34 +92,36 @@ def listing_route(text, prior, ctx):
     # 同时提到两个栏目时不在这里替用户任选一个。返回 None 让后续路由继续处理。
     if idle and sams:
         return None
-    extra = {}
+    retain_dates = prior and not (period or shift or CURRENT.search(q))
     if idle or sams:
         category = "idle" if idle else "sams"
         # “有哪些闲置”和“闲置塑料杯”不同。指定物品时要按主题找，不应随便列出几条最新闲置。
         subject = directed_subject(rest, category)
-        subject = {"电器": "家电", "数码产品": "数码", "电子产品": "数码"}.get(subject, subject)
-        if category == "idle" and subject in IDLE_GROUPS:
-            extra["group"] = subject
-        elif subject:
-            if shift:
-                return outcome("clarify", "要找哪天发布的物品？请说出日期和物品名称。", {})
+        extra = item_filter(rest, category)
+        if not extra:
+            fallback = listing_filter(subject, category)
+            extra = fallback if "group" in fallback else {}
+        if subject and "group" not in extra:
             # 时间、礼貌用语与“有……吗”不影响具体物品检索。避免分类模型把“电饭煲”当成餐食。
-            lookup = re.sub(r"^(?:请|麻烦)?(?:帮我)?(?:查|搜|看|找)(?:一下|下)?", "", q)
+            lookup = re.sub(r"^(?:请|麻烦)?(?:帮我)?(?:查查?|搜搜?|看看?|找找?)(?:一下|下)?", "", q)
             item = r"(?:二手|闲置)的?\w{1,12}"
             specific = re.fullmatch(rf"{item}[?]?", lookup) or re.fullmatch(
                 rf"有(?:没有|没|哪些|什么|啥)?(?:人|邻居)?{item}[?]?", SPAN.sub("", lookup))
-            if specific and not re.search(
-                    r"能|可|要|是否|为啥|发|买卖|平台|交易|意思|算|价格|多少钱|是什么|有哪些要求", lookup):
+            direct = specific and not shift and (not prior or period) and not re.search(
+                r"能|可|要|是否|为啥|发|买卖|平台|交易|意思|算|价格|多少钱|是什么|有哪些要求", lookup)
+            # 主题检索中“今天”可能指当前在售。只有原检索支持相同的日期限制时才可委托。
+            if direct and (not period or post_window(q, local_today(ctx))[0] is not None):
                 return {"plan": Plan(intent="posts"), "text": lookup}
-            return None
-        # 只改栏目且没有改时间时，可以沿用原先的日期窗口。切换后从新栏目的开头读。
-        if prior and not (period or shift) and re.search(r"(?:那边|呢|换成|改成)", q):
-            return {"plan": Plan(intent="posts"), "listing": {
-                "category": category, "start": prior["start"], "end": prior["end"], "offset": 0, **extra}}
+            if not extra:
+                if shift:
+                    return outcome("clarify", "要找哪天发布的物品？请说出日期和物品名称。", {})
+                return None
     elif prior:
         category = prior["category"]
-        if prior.get("group"):
-            extra["group"] = prior["group"]
+        extra = item_filter(rest, category)
+        narrowed = bool(extra) or CLEAR_FILTER.fullmatch(rest)
+        if not narrowed:
+            extra = {k: prior[k] for k in ("group", "item") if k in prior}
         if MORE.fullmatch(q) or re.fullmatch(r"(?:再来|再看|再发)(?:几|三|两)条[吧呢?]?", q):
             if not prior["more"]:
                 if prior.get("suggested"):
@@ -109,11 +133,16 @@ def listing_route(text, prior, ctx):
             return outcome("clarify", "想看哪天发布的帖子？可以说「昨天」或「最近七天」。", {"listing": prior})
         if not shift and prior.get("suggested") and ACCEPT.fullmatch(q):
             q = prior["suggested"]
-        elif not ((period or shift) and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
+            retain_dates = False
+        elif not (narrowed or (period or shift) and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
             return None
     else:
         return None
 
+    # 切换栏目、物品和分类只重置翻页。只有明确换日期、改看当前开放或接受扩大范围时重算时间。
+    if retain_dates:
+        return {"plan": Plan(intent="posts"), "listing": {
+            "category": category, "start": prior["start"], "end": prior["end"], "offset": 0, **extra}}
     today = local_today(ctx)
     day = service_date(q, ctx)
     # 在读取工具前确认日期有效。未来还没发生的发帖记录不能当作已经可检索的资料。
