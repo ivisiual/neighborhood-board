@@ -44,6 +44,7 @@ FORMAT = {"type":"object", "properties":{"answer":{"type":"string"}},
           "required":["answer"], "additionalProperties":False}
 
 
+# 先看 parts 的输出。每次 yield 交出一对值，分别是原文片段和允许替换的说法。None 表示必须保留。
 def parts(quote):
     start = 0
     for match in SURFACE.finditer(quote):
@@ -57,10 +58,12 @@ def parts(quote):
 def allowed(answer, quote):
     if not quote or not isinstance(answer, str):
         return False
+    # re.escape 把原文中的括号、加号等当普通文字处理，避免它们改变校验规则。
     pattern = "".join("(?:" + re.escape(text) + "|" + re.escape(reword) + ")"
                       if reword else re.escape(text) for text, reword in parts(quote))
     # Breaks between sentences only. Keep the legacy lead for existing clients.
     compact = re.sub(r"(?<=。)\n{1,2}(?!\n)", "", answer)
+    # fullmatch 要求完整答案符合拼出的模式。即使包含正确原句，也不能在后面自行补一条收费规定。
     return any(compact.startswith(lead) and re.fullmatch(pattern, compact[len(lead):])
                for lead in ("", "你可以这样做："))
 
@@ -69,6 +72,7 @@ def model_name():
     return os.environ.get("STUDIO_LOCAL_MODEL", "qwen3:4b")
 
 
+# ready 表示在本机列表里看到了指定模型，enabled 还要结合自动润色开关。
 def model_status():
     name = model_name()
     ready = False
@@ -81,12 +85,15 @@ def model_status():
     return {"model": name, "ready": ready, "enabled": ready and os.getenv("STUDIO_AUTO_PHRASE") == "1"}
 
 
+# 这里收到的是已经选好的证据。润色只能改变允许替换的表达，不能替用户重新选择一份政策。
 def render(quote, signals, trace, *, budget=10.0):
     start = perf_counter()
     trace.clear()
+    # 余下时间不足半秒就直接用原文。trace 供调试时区分跳过、离线、校验拒绝等情况。
     if budget < 0.5:
         trace.update(status="剩余时间不足，直接引用原文", mode="skipped", ms=0)
         return quote
+    # 只取本条原文里确实能替换的短语作为提示。下方请求还会带上问题信号和这段引文。
     edits = {text: alternative for text, alternative in parts(quote) if alternative}
     trace.update(model=model_name(), prompt=PROMPT + "可替换：" + json.dumps(edits, ensure_ascii=False),
                  status="本地模型不可用，使用原文", mode="offline")
@@ -103,6 +110,7 @@ def render(quote, signals, trace, *, budget=10.0):
         counts = [result.get(key) for key in ("prompt_eval_count", "eval_count")]
         if all(type(v) is int and v >= 0 for v in counts):
             trace.update(tokens=sum(counts), inputTokens=counts[0], outputTokens=counts[1])
+        # 即使 HTTP 成功，也先把状态当作未通过。截断、字段不对或改写超出范围都会回到原文。
         trace.update(status="未通过依据校验，使用原文", mode="rejected")
         if result.get("done") is False or result.get("done_reason") == "length":
             return quote
@@ -110,6 +118,7 @@ def render(quote, signals, trace, *, budget=10.0):
         if not isinstance(data, dict) or set(data) != {"answer"} or not isinstance(data["answer"], str):
             return quote
         answer = data["answer"].strip()
+        # 通过文字校验后才处理小屏换行。unchanged 和 rewritten 都表示结果已经通过校验。
         if allowed(answer, quote):
             if len(answer) >= 65 and "\n" not in answer:
                 # Separate the next step from the first one on a small screen.
@@ -123,11 +132,13 @@ def render(quote, signals, trace, *, budget=10.0):
             return answer
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         pass
+    # 无论正常返回还是中途退回原文，finally 都会记录耗时，便于排查哪些步骤拖慢了对话。
     finally:
         trace["ms"] = round((perf_counter()-start)*1000, 2)
     return quote
 
 
+# 闭包把配置和本次追踪字典保留下来。调用方传问题时，实际送去润色的是筛选后的信号和引文。
 def generator(profile, trace):
     def generate(question, quote, *, budget=10.0):
         return render(quote, safe_signals(question, profile.signal_terms), trace, budget=budget)

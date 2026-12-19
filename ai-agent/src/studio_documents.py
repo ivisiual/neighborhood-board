@@ -10,6 +10,7 @@ from knowledge import prepare_document
 MAX_BYTES = 4 * 1024 * 1024
 
 
+# DOCX 正文里的段落和文字分散在多个 XML 节点中。先还原为文本行，再与其他文件格式共用分段步骤。
 def word_lines(root):
     for paragraph in root.iterfind(".//{*}p"):
         text = "".join(t.text or "" for t in paragraph.iterfind(".//{*}t")).strip()
@@ -22,10 +23,12 @@ def word_lines(root):
         yield text
 
 
+# 数据是请求体里的字节。扩展名决定如何提取文字，这一步不会写入知识库。
 def read_text(ext, data):
     if ext in (".md", ".markdown", ".txt"):
         return data.decode("utf-8-sig")
     if ext == ".docx":
+        # DOCX 是压缩包。只读取需要的正文，并在解压之前检查正文声明的大小。
         with ZipFile(BytesIO(data)) as archive:
             if archive.getinfo("word/document.xml").file_size > MAX_BYTES:
                 raise ValueError("Word 正文超过限制")
@@ -41,6 +44,7 @@ def read_text(ext, data):
         if reader.is_encrypted or len(reader.pages) > 60:
             raise ValueError("请上传未加密且不超过 60 页的 PDF")
         pages, length = [], 0
+        # PDF 逐页取文字，自己加上 Markdown 标题保留页码。这样后面可以按页组织章节。
         for i, page in enumerate(reader.pages, 1):
             content = page.extract_text() or ""
             length += len(content)
@@ -51,6 +55,7 @@ def read_text(ext, data):
     raise ValueError("请使用 UTF-8 TXT、Markdown、DOCX 或文字版 PDF")
 
 
+# 章节受下游接口长度限制，检索片段有另外一套更小的长度限制，后者由 knowledge.prepare_document 处理。
 def sections_for(heading, text):
     # Java validation and the editor measure UTF-16 code units, not code points.
     if len(heading.encode("utf-16-le")) > 320:
@@ -59,6 +64,7 @@ def sections_for(heading, text):
         end = min(len(text), 6000)
         # Ignore only a split trailing surrogate. The next section starts at
         # the matching code point in the original string, so no text is lost.
+        # 一个表情可能占两个 UTF-16 单元。按字节截断后再解码，得到可安全切分的 Python 字符数。
         end = len(text[:end].encode("utf-16-le")[:12000].decode("utf-16-le", errors="ignore"))
         if end < len(text):
             boundary = max(text.rfind(ch, end // 2, end) for ch in "。！？；\n ")
@@ -68,6 +74,7 @@ def sections_for(heading, text):
         text = text[end:].lstrip()
 
 
+# 同一份预览逻辑也供服务端导入使用。文件名只用于校验、判断类型和提取标题。
 def preview(filename, data):
     if not data or len(data) > MAX_BYTES:
         raise ValueError("请选择 4 MB 以内的非空文件")
@@ -89,6 +96,7 @@ def preview(filename, data):
         raise ValueError("只接受不超过 10 万字的文本")
     sections, lines, heading = [], [], "正文"
 
+    # 把当前标题下积累的行合并成正文。遇到下一个标题要先处理旧内容，最后一节也要单独收尾。
     def flush():
         body = " ".join(lines).strip()
         sections.extend(sections_for(heading, body))
@@ -104,6 +112,7 @@ def preview(filename, data):
     flush()
     if not sections:
         raise ValueError("没有可提取的文字，扫描件请先做 OCR")
+    # 首次用固定标识计算内容签名，便于识别相同资料。第二次再带上生成的文档号和真实标题生成预览片段。
     _, signature = prepare_document("demo", "preview", 1, "content", sections)
     doc_id = "upload-" + signature
     chunks, _ = prepare_document("demo", doc_id, 1, title, sections)

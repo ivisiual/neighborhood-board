@@ -1,5 +1,8 @@
 """Meal booking workflow. Enabled only when a profile declares it."""
 
+# 跟读路线：先从末尾的 meal_intercept 看“想看看”和“帮我订”怎样分流，再跟到
+# offers_turn（看菜单）或 book_turn（生成报价）。agentflow.py 负责把这些函数接入图。
+# 一条可逐步调试的对话在 tests/test_flow.py 的 test_select_and_complete_draft_across_turns。
 import re
 from dataclasses import asdict
 from datetime import timedelta
@@ -62,17 +65,21 @@ DECLINE_MENU = re.compile(r"(?:那就|那)?(?:不(?:用|要|看|了)|算了|先�
 OTHER_SUBJECT = re.compile(r"取[餐饭]|交接|取消|退款|帖|拼单|拼团|团购|留言|售后|快递|卖过|发过|几点取|配送|怎么做|教程|做法")
 
 
+# 例：“今晚有什么饭”之后的“明天早上呢”。pending 只代表上次尚待回答的建议，
+# 例如要不要改看午餐。这里不能把住户说的早餐直接解释成午餐。
 def menu_period_turn(text, memory, pending, ctx, *, can_search_posts):
     """Only an explicit switch or a reply to our last suggestion may choose an alternative."""
     if pending:
         if DECLINE_MENU.fullmatch(text):
             keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
             return outcome("text", "好，先不查了。", keep)
+        # “好”本身没有指定对象。只有上一轮留下 next 才能还原同意的是查帖还是看另一餐。
         if ACCEPT_MENU.fullmatch(text):
             if pending["next"] == "posts":
                 if not can_search_posts:
                     return None
                 label = PERIOD_LABELS[pending["period"]]
+                # 交给帖子节点的是改写后的检索问题。过去七天的帖子只能说明有人发过什么。
                 return {"plan": Plan(intent="posts"), "text": f"最近七天有人发过{label}帖子吗"}
             return {"plan": Plan(intent="offers"), "text": SLOT_NAME[pending["next"]]}
         if MENU_ORDINAL.fullmatch(text.strip(" ？?！!。")):
@@ -85,12 +92,14 @@ def menu_period_turn(text, memory, pending, ctx, *, can_search_posts):
         return None
     # Changing to an unavailable period ends any partial selection. Only retain
     # the day, the resident's filters and an independently issued confirmation card.
+    # 新日期优先。重新拼一个 keep，避免把昨晚选好的菜和数量带到明早。
     previous_day = memory.get("menuScope", {}).get("date") or memory.get("date")
     day = service_date(text, ctx) or previous_day
     keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
     if day == "invalid":
         return outcome("clarify", "想看哪一天的菜单？请告诉我一个有效的日期。", keep)
     keep["menuScope"] = {"date": day} if day else {}
+    # 用户没提新预算时，尽量保留之前的筛选条件。** 将普通字典按参数名传给构造函数。
     filters = parse_menu_update(text).apply(MenuFilters(**memory.get("menuFilters", {})))
     if filters.active:
         keep["menuFilters"] = asdict(filters)
@@ -100,12 +109,14 @@ def menu_period_turn(text, memory, pending, ctx, *, can_search_posts):
     label = PERIOD_LABELS[period]
     # A second request for the same meal is a reason to offer a different source.
     # Never silently turn today's menu query into a historical listing search.
+    # 只有重复问同一日期、同一餐段，且可查帖又没有菜单筛选条件时，才提出查帖建议。
     if (pending and period == pending["period"] and day == previous_day
             and can_search_posts and not filters.active):
         keep["menuPeriod"] = {"period": period, "next": "posts"}
         return outcome("text", f"你想找的是{when}{label}。预订菜单只列午餐和晚餐，"
                        f"要我找找最近一周邻居发的{label}帖子吗？", keep)
     alternative = "dinner" if period in ("late", "tea") else "lunch"
+    # 在 memory 里存“下次回答好要做什么”。这一轮仍然只返回文字。
     keep["menuPeriod"] = {"period": period, "next": alternative}
     condition = f"按「{filters.describe()}」" if filters.active else ""
     return outcome("text", f"我这边只能查午餐和晚餐，查不到{when}{label}。"
@@ -117,6 +128,7 @@ def visible_offers(rows, slot, day):
             and (not slot or slot in row["slots"]) and (not day or day == row["serviceDate"])]
 
 
+# 先找完整菜名，再放宽到菜名片段。可能有多个同名或相似结果，交给调用方消歧。
 def matching_offers(text, rows):
     exact = [row for row in rows if row["title"] in text or text.strip() == row["offerId"]]
     if exact:
@@ -139,6 +151,7 @@ def foreign_dish(text, rows):
     return len(DISH_FILLER.sub("", DAY_TOKEN.sub("", text))) >= 2
 
 
+# 这里检查句子长得像不像一次选菜。能否对应到真实供餐记录，稍后还要查工具。
 def named_menu_reply(text, memory):
     """A quantity and meal slot (or explicit choice) can answer the last menu prompt."""
     explicit = BOOKING.search(text)
@@ -153,6 +166,8 @@ def named_menu_reply(text, memory):
     return bool(CHOICE_PARTS.sub("", text))
 
 
+# rows 来自这次重新读取的菜单，memory 记录用户当时看到了哪些选项。
+# 返回列表而非一个值，调用方可以区分没找到、唯一命中和需要继续问三种情况。
 def selected_offer(text, rows, memory):
     if named_menu_reply(text, memory):
         # A live row must be one that was actually shown. Similar titles or replacement
@@ -166,14 +181,17 @@ def selected_offer(text, rows, memory):
     match = MENU_ORDINAL.search(text)
     if match:
         token = match[1]
+        # 中文“一”和数字“1”都指第一个选项。用户从 1 数，Python 列表从 0 数。
         index = NUMBERS.get(token, int(token) if token.isdecimal() and len(token) <= 3 else 0)
         ids = memory.get("candidateIds", [])
         if 0 < index <= len(ids):
+            # 用上一页的序号找到稳定 ID，再去新菜单按 ID 查。即便 A 售罄，也不能把 B 当成原来的第一项。
             return [row for row in rows if row["offerId"] == ids[index - 1]]
         return []
     named = matching_offers(text, rows)
     if named:
         return named
+    # “晚餐”只补充餐次。如果明确说了一个当前菜单里没有的菜名，不能偷偷沿用旧菜。
     if memory.get("offerId") and not foreign_dish(text, rows):
         continuing = quantity(text) is not None or meal_slot(text) or re.search(r"改成|改为|换成|换为", text)
         if continuing or FOLLOWUP.fullmatch(text.strip()):
@@ -183,6 +201,7 @@ def selected_offer(text, rows, memory):
     return []
 
 
+# 数据层统一用分，例如 1800。仅在输出给住户时转成带两位小数的 18.00。
 def yuan(amount):
     return f"{amount / 100:.2f}"
 
@@ -191,6 +210,7 @@ def slot_label(row):
     return "、".join(SLOT_NAME.get(slot, slot) for slot in row["slots"])
 
 
+# 询价、问库存和普通浏览共用一次菜单读取。返回的第二项决定本轮展示哪些卡片。
 def describe_offers(text, rows, memory):
     named = matching_offers(text, rows)
     if not named and memory.get("offerId") and re.search(r"这份|这个|这道", text):
@@ -229,6 +249,7 @@ def menu_overview(rows):
     return f"这些餐食当前可订：{names}。可以告诉我菜名、餐别和份数。"
 
 
+# 先看这餐有没有货，再区分饮食条件和价格条件。只有存在可比较的菜，最低价才有意义。
 def empty_menu_reason(filters, available, period, has_scope):
     next_menu = "要看看其他餐次吗？" if has_scope else "等菜单更新后可以再来看看。"
     if not available:
@@ -290,6 +311,7 @@ def menu_exhausted(scope, previous, *, history=False):
     return outcome("text", message, previous) if history else outcome("offers", message, previous, offers=[])
 
 
+# 回看菜单返回纯文字。即使看起来也有菜名、单价和序号，也不能把这页变成待订的候选。
 def history_turn(scope, filters, records, previous, *, today=False, more=False, detail=""):
     # History can be browsed, never reused as the input to a quote.
     memory = {"menuScope": scope}
@@ -300,6 +322,7 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
     slot = scope.get("slot")
     rows = [row for row in records if (not slot or slot in row["slots"]) and filters.matches(row)]
     rows.sort(key=lambda row: "lunch" not in row["slots"])
+    # historyOffset 是本页第一项在过滤后列表中的位置。查详情停在本页，翻页才加 10。
     start = previous.get("historyOffset", 0) if more or detail else 0
     if more:
         start += 10
@@ -312,6 +335,7 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
         period = day + " " + SLOT_NAME.get(slot, "")
         condition = "符合条件的" if filters.active else ""
         return outcome("text", f"{period}没有查到{condition}供餐记录。要换一天看看吗？", memory)
+    # 菜名用于理解“刚才的那道菜”。这里没有填 candidateIds，防止把历史记录当在售记录。
     memory["menuTitles"] = [row["title"] for row in shown]
     if detail:
         match = MENU_ORDINAL.search(detail)
@@ -338,11 +362,14 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
     return outcome("text", "\n".join(lines), memory)
 
 
+# 调试“20 块以内有啥好吃的 → 不要肉，换成晚餐呢”，分别观察两轮的
+# previous、update、scope、filters 和最终 shown。前两项是旧状态和本轮变化。
 def offers_turn(state, profile):
     text = state["text"]
     previous = state["memory"]
     ranked_title = state.get("ranked_title")
     title = ranked_title or state.get("menu_title")
+    # 从榜单等入口点名重新查菜，原来的翻页位置和候选列表不再适用。
     if title:
         previous = {k: v for k, v in previous.items() if k == "draftId"}
     memory = preserved(previous, profile)
@@ -354,11 +381,13 @@ def offers_turn(state, profile):
     detail = referenced_detail or (old_filters.active and not update.active and (
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
     ))
+    # 只有追问才沿用旧范围。scope 管日期和午晚餐，filters 管预算和饮食条件。
     continuing = (update.active or more or detail or menu_scope_followup(text)
                   or ("historyOffset" in previous and menu_detail(text, previous)))
     scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
     if scope is None:
         return outcome("clarify", "想看哪一天、哪一餐？请告诉我一个有效的供餐日期和餐次。", previous)
+    # update.apply 只替换本轮明确指定的部分。全新问题则从空条件起步。
     filters = update.apply(old_filters) if continuing else MenuFilters()
     if (filters.active or old_filters.active) and not (detail and previous.get("booking")):
         # A new shortlist supersedes any unfinished choice; an existing quote
@@ -370,9 +399,11 @@ def offers_turn(state, profile):
     day = scope.get("date")
     today = local_today(ctx).isoformat()
     history_detail = text if "historyOffset" in previous and menu_detail(text, previous) else ""
+    # 昨天直接读供餐记录。今天刚看完历史页又说“下一页”时，也应继续翻历史。
     if day and (day < today or (day == today and "historyOffset" in previous and (more or history_detail))):
         return history_turn(scope, filters, ctx.menu_history(day), previous,
                             more=more, today=day == today, detail=history_detail)
+    # 平时先查可订项。仅当指定今天且对应餐次没有可订项等条件成立时，才考虑补查当天记录。
     rows = visible_offers(ctx.offers(day=day, slot=scope.get("slot")), scope.get("slot"), day)
     if day == today and not rows and not title and not detail:
         records = ctx.menu_history(day)
@@ -388,17 +419,20 @@ def offers_turn(state, profile):
         if not rows:
             return outcome("offers", f"小区当前可订的菜单里没找到“{title}”。", memory, offers=[])
     available = rows
+    # 先按用户这次提出的硬条件筛选。例如一份 1750 分的炒饭不能出现在 15 元以内的列表里。
     if filters.active:
         memory["menuFilters"] = asdict(filters)
         rows = sorted((row for row in available if filters.matches(row)), key=lambda row: row["serviceDate"])
     note = ""
     prefs = getattr(state["context"], "preferences", None)
+    # 个人偏好是额外的一步。主动指定饮食条件、取消忌口或查看具体菜时，尊重当前操作。
     if prefs is not None and rows and not (detail or title or filters.diet or update.clear_diet):
         rows, note = personalize(rows, prefs.read())
         if not rows:
             return outcome("offers", note + "这次没有合适的菜。可以说“查看我的偏好”。", memory, offers=[])
     if detail:
         displayed = previous.get("candidateIds", ())
+        # 详情问题只能在刚才展示的范围内找。商品消失时明确提示，不能临时换一个替代品。
         rows = [row for row in rows if row["offerId"] in displayed]
         if MENU_ORDINAL.search(text) or any(title in text for title in previous.get("menuTitles", ())):
             rows = selected_offer(text, rows, previous)
@@ -407,6 +441,7 @@ def offers_turn(state, profile):
                            previous, offers=[])
     if more:
         # Keep stable IDs across pages even when an offer sells out or the live order changes.
+        # 并集运算符 | 把更早页的 ID 与上一页的 ID 合并。跳过已看项可以应对实时排序变化。
         seen = set(previous.get("menuSeen", ())) | set(previous.get("candidateIds", ()))
         rows = [row for row in rows if row["offerId"] not in seen]
         if not rows:
@@ -415,6 +450,7 @@ def offers_turn(state, profile):
     if filters.active and not detail:
         shown = rows[:10]
         memory["menuTitles"] = [row["title"] for row in shown]
+        # 把本页 ID 按展示顺序写入下一轮记忆。不要将它与用于去重的 menuSeen 混用。
         memory["candidateIds"] = [row["offerId"] for row in shown]
         message = describe_recommendations(filters, shown, scope, local_today(state["context"]), available)
         if not shown and old_filters.active and (filters.min_fen, filters.max_fen) != (old_filters.min_fen, old_filters.max_fen):
@@ -436,6 +472,7 @@ def offers_turn(state, profile):
     return outcome("offers", note + message, memory, offers=shown)
 
 
+# 查单是独立的读操作。订单状态来自工具，不能从曾经生成过报价推测出已成交。
 def orders_turn(state, profile):
     rows = state["context"].my_orders()
     if len(rows) == 1 and rows[0].get("status") in ORDER_STATE:
@@ -447,6 +484,7 @@ def orders_turn(state, profile):
     return outcome("orders", text, preserved(state["memory"], profile), orders=rows)
 
 
+# 这是输入框里打出“确认”的路径。这里只有文字引导，真正提交请跟小程序的确认按钮。
 def confirm_turn(state, profile):
     memory = preserved(state["memory"], profile)
     if memory.get("draftId"):
@@ -460,6 +498,7 @@ def confirm_turn(state, profile):
     return outcome("text", "还没有待确认的预订。想订什么餐？", memory)
 
 
+# 看这里最容易弄懂多轮对话。每次收到一句话都重新进函数，old 来自上一轮保存的 memory。
 def book_turn(state, profile):
     del profile
     text, ctx = state["text"], state["context"]
@@ -469,13 +508,16 @@ def book_turn(state, profile):
     if extra_period(text, browsing=True):
         return outcome("clarify", "目前只能预订午餐或晚餐。请选好餐次再告诉我菜名和份数。")
     # The model cannot invent an order quantity or slot. Require evidence from this turn or memory.
+    # 从原话提取可核对的份数和餐次。plan 只是计划，模型给出的数量若和原文不一致就要追问。
     explicit_qty, explicit_slot = quantity(text), meal_slot(text)
     if plan.qty is not None and explicit_qty != plan.qty:
         return outcome("clarify", "请用「两份」或「2 份」这样的格式告诉我份数。", old)
+    # 显式使用 is not None，连无效的 0 也必须进入后面的范围检查，不能退回旧份数。
     qty = explicit_qty if explicit_qty is not None else old.get("qty")
     scope = old.get("menuScope", {})
     slot = explicit_slot or old.get("slot") or scope.get("slot")
     day = service_date(text, ctx) or old.get("date") or scope.get("date")
+    # 回顾页可能列出了今天已经结束的晚餐。即使日期等于今天，这一页也只能看。
     if day and day != "invalid" and (day < local_today(ctx).isoformat()
                                     or ("historyOffset" in old and day == scope.get("date"))):
         if day == scope.get("date") and "historyOffset" in old:
@@ -484,6 +526,7 @@ def book_turn(state, profile):
         if old.get("draftId"):
             keep["draftId"] = old["draftId"]
         return outcome("text", f"{day} 的这次供餐已结束，不能预订。要看看可订的菜单吗？", keep)
+    # booking=True 说明正在收集信息。这里只保留已知值，后续能继续问缺少的项。
     memory = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
     if "menuFilters" in old:
         memory.update(menuFilters=old["menuFilters"], candidateIds=old.get("candidateIds", []), menuScope=scope)
@@ -494,12 +537,14 @@ def book_turn(state, profile):
     if day == "invalid":
         memory.pop("date", None)
         return outcome("clarify", "请提供有效的供餐日期。", memory)
+    # 在真正生成报价前重新取可售数据。用户阅读菜单期间，库存、价格或供餐状态可能已经改变。
     rows = visible_offers(ctx.offers(day=day, slot=slot), slot, day)
     if "menuFilters" in old:
         # Recheck live price, diet and stock before drafting. A replacement offer
         # or one outside the last ten displayed cards cannot take an ordinal's place.
         filters = MenuFilters(**old["menuFilters"])
         live = {row["offerId"]: row for row in rows if filters.matches(row)}
+        # 用旧 ID 的顺序从新字典取记录，同时要求现在仍符合筛选条件。
         rows = [live[key] for key in old.get("candidateIds", ()) if key in live]
         if not rows:
             memory.pop("booking")
@@ -507,6 +552,7 @@ def book_turn(state, profile):
             return outcome("offers", "上次列出的菜现在都不符合条件了，要调整预算或再看看菜单吗？",
                            memory, offers=[])
     selected = selected_offer(text, rows, old)
+    # 首轮“帮我订两份”缺少菜名。保留 qty=2 和候选 ID，等用户说“第一个”。
     if len(selected) != 1:
         choices = (selected or rows)[:10]
         if not choices:
@@ -514,23 +560,29 @@ def book_turn(state, profile):
         memory["candidateIds"] = [row["offerId"] for row in choices]
         return outcome("clarify", "请选择要预订的菜品，例如回复「第一个」。", memory, offers=choices)
     offer = selected[0]
+    # 确定唯一菜品后，日期取自供餐记录。接着看这道菜是否只有一个可选餐次。
     memory.update(offerId=offer["offerId"], date=offer["serviceDate"])
     if not slot and len(offer["slots"]) == 1:
         slot = offer["slots"][0]
     if slot:
         memory["slot"] = slot
+    # 午餐和晚餐都能选时，先结束这一轮。下一轮说“晚餐”，会从函数顶部重算并补齐 slot。
     if not slot:
         return outcome("clarify", "你要订午餐还是晚餐？", memory)
     if qty is None:
         return outcome("clarify", f"你想订几份{offer['title']}？每单可选 1 至 5 份。", memory)
+    # 库存不足时单独移除份数，住户可以重新说数量，已明确的菜品仍可沿用。
     if qty > offer["remainingQty"]:
         memory.pop("qty", None)
         return outcome("clarify", f"当前还可订 {offer['remainingQty']} 份，请重新选择份数。", memory)
+    # 到这里才调用创建草稿工具。向工具传 ID、餐次、份数，金额和报价编号由工具返回。
     draft = ctx.create_draft(offer["offerId"], slot, qty)
+    # draft 用于画确认卡，memory 只留 draftId。两者用途不同，下一句“确认”不会再次生成草稿。
     return outcome("draft", "请核对以下报价和取餐信息，线下结算。点击小程序确认卡才会提交订单。",
                    {"draftId": draft["draftId"]}, draft=draft)
 
 
+# 混合问句有时会拆成可处理和超出能力的部分。丢掉的那部分若影响预订，不能贸然执行。
 def guard_omitted_booking(omitted_parts):
     """Honor a meal-booking veto even when its condition was removed as out of scope."""
     for part in omitted_parts:
@@ -541,9 +593,11 @@ def guard_omitted_booking(omitted_parts):
     return None
 
 
+# 这是 dialogue.local_turn 调的订餐拦截器。返回 None 表示交给后面的逻辑继续判断。
 def meal_intercept(text, memory, profile):
     active = bool(memory.get("booking") or memory.get("offerId") or memory.get("candidateIds"))
     stop = ABANDON.search(text)
+    # “最多能订几份”需要看规则。问句里出现“订”并不能证明用户此刻要下单。
     if "answer_policy" in profile.skills and not re.search(r"拼单|拼团|团购|闲置|二手", text):
         limit = LIMIT_QUESTION.search(text)
         if limit:
@@ -557,10 +611,12 @@ def meal_intercept(text, memory, profile):
     browsing_meals = BROWSE_ONLY.search(text) and (
         SKILL_ANCHORS["search_offers"].search(text) or (active and bare_browse)
     ) and not re.search(r"我的订单|订单状态|规则|规定|流程|怎么取消", text)
+    # “先别订，只想看看”转到只读菜单，清掉未完成选择，保留已经签发的卡片编号。
     if browsing_meals:
         # Drop any unfinished selection, but browsing a new menu does not cancel a previous quote.
         keep = {"draftId": memory["draftId"]} if memory.get("draftId") else {}
         return {"plan": Plan(intent="offers"), "memory": keep}
+    # 放弃选择后，如果还有独立的查单或问规则请求，就只把那部分交给后续节点。
     if stop:
         # Only an independent, explicit read request may survive a negated booking.
         # Give the downstream tool just that question, not the negated dish and quantity.
@@ -597,6 +653,7 @@ def meal_intercept(text, memory, profile):
     refers_to_dish = re.search(r"帮我|我要|订|预|菜|菜单|饭", text)
     bare_qty = re.fullmatch(r"(?:来|要)?\s*[0-9一二两三四五六七八九十]+\s*份[吧呀。！! ]*", text or "")
     slot_and_qty = quantity(text) is not None and meal_slot(text) and len(text) <= 12
+    # “两份”需要一个有效的选择背景。尤其不能让历史页或已经放弃的选择重新生效。
     if "historyOffset" in memory and (bare_qty or slot_and_qty) and not DAY_TOKEN.search(text):
         return {"plan": Plan(intent="book")}
     if not active and not refers_to_dish and (bare_qty or slot_and_qty):

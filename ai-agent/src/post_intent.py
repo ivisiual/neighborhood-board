@@ -87,6 +87,7 @@ def is_weather_forecast(text):
     return bool(WEATHER_TERMS.search(text)) and not PUBLIC_WEATHER_SOURCE.search(text)
 
 
+# 这一步把一句话变成稀疏字典，供训练脚本与运行时共用。可在调试器里试 features("有人转租吗")。
 def features(text):
     normalized = unicodedata.normalize("NFKC", text).lower()
     # Respect the boundaries between clauses, so punctuation does not glue two
@@ -94,10 +95,12 @@ def features(text):
     tokens = re.findall(r"[a-z0-9\u3400-\u9fff]+", normalized)
     values = {}
     for token in tokens:
+        # 同一字重复出现会写到同一个键，值不会累加。“转租”同时贡献“转”“租”和相邻的“转租”。
         for char in token:
             values[char] = 0.4
         for index in range(len(token) - 1):
             values[token[index:index + 2]] = 0.8
+    # @ 开头的是人工归纳的概念特征，让不同措辞的样本共享信号。具体分类权重还要读训练结果。
     for name, pattern in CONCEPTS.items():
         if pattern.search(normalized):
             values["@" + name] = 1.5
@@ -110,6 +113,7 @@ def features(text):
     return values
 
 
+# 两个版本的参数从本地文件读入。缓存以函数实参为键，避免每次对话都从磁盘加载。
 @lru_cache(maxsize=2)
 def _default_model(version="v2"):
     path = MODEL_PATH if version == "v2" else MODEL_PATH.with_name("post_intent_model.json")
@@ -117,6 +121,7 @@ def _default_model(version="v2"):
 
 
 def _eligible_features(text):
+    # 在打分前排除不适合用帖子回答的请求。不能指望分类器用概率替代隐私判断。
     if (not text.strip() or is_private_request(text) or PRIVATE_FIELDS.search(text)
             or OUTSIDE_SEARCH.search(text) or PUBLISH_COMMAND.search(text) or is_weather_forecast(text)):
         return None
@@ -125,7 +130,9 @@ def _eligible_features(text):
 
 def _score(vector, model):
     weights = model["weights"]
+    # 例如单字特征贡献 0.4 乘它学到的权重。未见过的特征按 0 贡献，最后加偏置 bias。
     margin = model["bias"] + sum(weights.get(token, 0.0) * weight for token, weight in vector.items())
+    # 将总分限制在安全数值范围内再做 sigmoid。这个分数只描述查帖意图，无法说明是否真的有匹配帖子。
     return 1 / (1 + math.exp(-max(-60.0, min(60.0, margin))))
 
 
@@ -144,9 +151,11 @@ def should_search_posts(text: str) -> bool:
     vector = _eligible_features(text)
     if vector is None:
         return False
+    # 有明确借物措辞时有一条直接路径，但押金、退款、账号等内容要排除。
     if re.search(r"能借到|哪里能借|想借一?[个台把件只]", text) and not re.search(
             r"押金|费用|退款|权限|借钱|借款|贷款|能不能发|门禁|钥匙|身份|账号|密码", text):
         return True
+    # 调试时先看版本。显式指定 v1 或 v2 时只用对应版本的词法判定和语义补充。
     version = os.environ.get("AGENT_POST_ROUTER_VERSION", "agreement")
     if version in ("v1", "v2"):
         # Keep the two frozen heads replayable during evaluation and rollback.
@@ -157,9 +166,11 @@ def should_search_posts(text: str) -> bool:
     if explicit_peer_lookup(text):
         return True
 
+    # 默认 agreement 路径分别读取两版参数，各自与自己的阈值比较。只看一份训练报告解释不了所有结果。
     previous, current = _default_model("v1"), _default_model("v2")
     old_vote = _score(vector, previous) >= previous["threshold"]
     new_vote = _score(vector, current) >= current["threshold"]
+    # 两票都同意时 or 右侧不会执行。否则把各自的结论传给 post_semantic，决定是否补充判为查帖。
     return (old_vote and new_vote) or semantic_posts(
         text, version="agreement", old_lexical_vote=old_vote, new_lexical_vote=new_vote
     )

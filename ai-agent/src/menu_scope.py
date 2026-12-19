@@ -71,11 +71,13 @@ def menu_detail(text, memory):
     return DETAIL_FILLER.fullmatch(DETAIL_WORD.sub("", leftover)) is not None
 
 
+# 正式请求按上海日历算今天。测试可以给 ctx 提供一个 today 函数，让相对日期每次都得到相同结果。
 def local_today(ctx):
     clock = getattr(ctx, "today", None)
     return clock() if callable(clock) else datetime.now(ZoneInfo("Asia/Shanghai")).date()
 
 
+# 留意三类返回值。没说日期给 None，明确但无法确定某一天给 "invalid"，有效日期给年-月-日字符串。
 def service_date(text, ctx):
     tokens = DAY_TOKEN.findall(text)
     if not tokens:
@@ -83,6 +85,7 @@ def service_date(text, ctx):
     today = local_today(ctx)
 
     def resolve(token):
+        # 比如“明天”是今天加一天。timedelta 负责处理跨月、跨年，不需要手写月份天数。
         if token in DAY_WORDS:
             return today + timedelta(days=DAY_WORDS[token])
         if "月" in token:
@@ -92,6 +95,7 @@ def service_date(text, ctx):
         return date.fromisoformat(token)
 
     try:
+        # 集合会合并指向同一天的不同说法。若最后还有两天，调用方就要追问具体选哪天。
         days = {resolve(token) for token in tokens}
     except (ValueError, OverflowError):
         return "invalid"
@@ -100,6 +104,7 @@ def service_date(text, ctx):
     return days.pop().isoformat()
 
 
+# 判断“那明晚呢”能否接着之前的菜单聊。把日期、餐次等去掉，再看剩余文字是否只是衔接语。
 def menu_scope_followup(text):
     if not (DAY_TOKEN.search(text) or SLOTS.search(text) or ANY_SLOT.search(text) or ANY_DAY.search(text)):
         return False
@@ -112,12 +117,14 @@ def menu_scope_followup(text):
     return SCOPE_FILLER.fullmatch(text) is not None
 
 
+# 这里检查键是否存在。上一轮即使筛出零道菜，仍可以继续改预算或日期。
 def has_menu_context(memory):
     return any(key in memory for key in ("candidateIds", "menuScope", "menuFilters", "booking"))
 
 
 def extra_period(text, *, browsing, pending=None):
     """Resolve a named meal or a short time edit, never a time attached to an explicit lunch/dinner."""
+    # 先排除被否定的餐段，避免把“不要早餐，改午餐”识别成还要早餐。
     positive = NEGATED.sub("", text)
     meal = EXTRA_MEAL.search(positive)
     if meal:
@@ -130,6 +137,7 @@ def extra_period(text, *, browsing, pending=None):
     if browsing and "下午" in positive and SCOPE_FILLER.fullmatch(
             MEAL_QUESTION.sub("", DAY_TOKEN.sub("", positive.replace("下午", "")))):
         return "afternoon"
+    # 单说“早上”需要前文。“明天早上呢”接在菜单后可以指早餐，换个话题就不能直接这样猜。
     if MORNING.search(positive):
         remainder = CLOCK.sub("", DAY_TOKEN.sub("", MORNING.sub("", positive)))
         if browsing and (SCOPE_FILLER.fullmatch(MEAL_QUESTION.sub("", remainder))
@@ -138,6 +146,7 @@ def extra_period(text, *, browsing, pending=None):
         if QUANTITY.search(remainder) or re.search(
                 r"吃|菜单|餐食|套餐|饭|菜|粥|包子|豆浆|油条|面包|馒头|饺子|几份|[订定]餐|能订(?:啥|什么)", remainder):
             return "breakfast"
+    # 用户只改日期或条件时，可以沿用上一次还在讨论的餐段，再由 meal_skill 决定给什么建议。
     if pending and (menu_scope_followup(text) or is_filter_followup(text)):
         return pending
     return None
@@ -150,10 +159,12 @@ def positive_scope(text):
 
 def apply_scope(text, previous, ctx):
     """Return the revised scope; None means the resident needs to choose a day or slot."""
+    # 复制旧范围后分别更新日期和餐次。比如之前是明天午餐，“换晚餐”只改 slot，日期仍是明天。
     scope = dict(previous)
     positive = positive_scope(text)
     day = service_date(positive, ctx)
     slot = meal_slot(positive)
+    # pop(key, None) 在键不存在时也能安全执行。主动说日期不限与没有提到日期要分别处理。
     if ANY_DAY.search(text):
         scope.pop("date", None)
     elif day == "invalid" or (not day and DAY_TOKEN.search(text)):
@@ -164,6 +175,7 @@ def apply_scope(text, previous, ctx):
         scope.pop("slot", None)
     elif slot:
         scope["slot"] = slot
+    # 看见餐次字样但没解析出唯一选择，返回 None 让上层追问。空字典则代表没有限定范围。
     elif SLOTS.search(text):
         return None
     return scope

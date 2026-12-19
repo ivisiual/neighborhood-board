@@ -13,11 +13,13 @@ from post_search import PRIVATE, SHANGHAI
 _CONTACT = re.compile(r"联系方式?|电话|手机|微\s*信|[wv]x|qq|@|加\s*[微v]|(?:\d\D{0,2}){7}", re.I)
 
 
+# 标题将作为可点开的公开引用。先统一字符形式并排除带联系方式等不宜展示的内容。
 def public_title(title):
     key = normalize("NFKC", title.strip())
     return bool(key and len(title) <= 100 and not PRIVATE.search(key) and not _CONTACT.search(key))
 
 
+# 这里统计同名供餐帖出现的次数。发过三条供餐帖并不代表卖出了三份餐。
 def meal_post_examples(ctx, start: date, end: date, slot=None) -> tuple[str, list[dict]]:
     try:
         rows = ctx.visible_posts(history=True, since=start)
@@ -26,11 +28,13 @@ def meal_post_examples(ctx, start: date, end: date, slot=None) -> tuple[str, lis
             return "", []
         raise
 
+    # counts 按标准化标题计数，newest 留最近的代表帖子，seen 按帖子编号防止同一篇重复计数。
     counts, newest, seen = Counter(), {}, set()
     for row in rows:
         if row.get("category") != "meal" or row.get("state") not in ("open", "closed"):
             continue
         # The current feed omits slots. A publication time cannot establish a meal slot.
+        # 用户限定了午餐或晚餐时，缺少餐次字段就不能采用。发帖在晚上不代表供应晚餐。
         if slot and (not isinstance(row.get("slots"), list) or slot not in row["slots"]):
             continue
         post_id, title = row.get("postId"), row.get("title")
@@ -54,6 +58,7 @@ def meal_post_examples(ctx, start: date, end: date, slot=None) -> tuple[str, lis
 
     if not counts:
         return "", []
+    # 先按次数，再按最新发布时间降序选最多三组。每一组只用一篇原帖作为打开入口。
     keys = sorted(counts, key=lambda key: (counts[key], newest[key][0]), reverse=True)[:3]
     refs = [newest[key][1] for key in keys]
     entries = []

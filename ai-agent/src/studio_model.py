@@ -9,6 +9,7 @@ from planner import ModelUnavailable, meal_slot
 from post_search import POST_LEAD
 
 
+# 这些模型声明允许返回的布局选项。调试编排时让模型选择模板，把填价格和余量的步骤留给本地代码。
 class MenuLayout(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     opening: Literal["现在可以订这几道：", "找到 {count} 个可订选项：", "目前可订的餐食如下："]
@@ -36,6 +37,7 @@ class BrowseLayout(BaseModel):
                        "想拼哪一单？请先查看原帖里的时间和参与方式。", "可以点开原帖看详情。"]
 
 
+# 从 Lab._chat 看调用条件。进入这里时业务工具已经查完，本函数只能调整适合展示的现有回复。
 def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, listing=None):
     """The model arranges placeholders. Only local data can fill them, in tool order."""
     if budget <= 0:
@@ -43,6 +45,7 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, lis
     rows = answer.get("offers")
     refs = answer.get("postReferences")
     body = answer["text"]
+    # 仅对符合预期格式的回答选择模板。保留专门给筛选、空结果等场景编写的提示。
     if skill == "search_offers" and rows and body.endswith(menu_overview(rows)):
         schema = MenuLayout
         payload = {"kind": "offers", "count": len(rows), "slot": meal_slot(text)}
@@ -62,10 +65,12 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, lis
     else:
         return "本轮由本地流程处理，没有需要云端编排的查询结果"
     try:
+        # 传给模型的是选择模板所需的概况。若调用失败则保留先前的本地答复。
         layout = planner.call_tool("compose_lookup", prompt, payload, schema, budget)
     except ModelUnavailable:
         # The planner recorded this failed request. Preserve the original local response.
         return None
+    # 还要检查建议是否符合实际栏目。即使模型返回合法的选项，也可能把拼单建议给了闲置用户。
     if isinstance(layout, BrowseLayout):
         suggestion = layout.next_step
         if (("物品" in suggestion and listing["category"] != "idle")
@@ -75,11 +80,13 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, lis
         return None
     if isinstance(layout, PopularityLayout):
         # Strict tool schemas reject embedded line breaks in enum literals.
+        # 排行文字和换行在本地拼接，既保留已核实的名次，也避免把换行嵌在模型工具的枚举值里。
         answer["text"] = body.removesuffix(MENU_HINT).rstrip() + "\n" + layout.next_step
         return None
     opening = layout.opening.format(count=payload["count"])
     if isinstance(layout, MenuLayout):
         prefix = body.removesuffix(menu_overview(rows))
+        # 按原有卡片顺序填入每份价格、库存和餐别。界面引用的数据与这段文字来自同一组工具结果。
         lines = [layout.item.format(title=row["title"], price=yuan(row["unitPriceFen"]),
                                     stock=row["remainingQty"], slot=slot_label(row)) for row in rows]
         answer["text"] = prefix + "\n".join([opening, *lines, layout.closing])
@@ -88,6 +95,7 @@ def compose_lookup(planner, skill, text, answer, budget, *, popularity=None, lis
     return None
 
 
+# 直接聊天单独解析模型返回。只拼接助手消息的文字部分，未完成或空响应交给上层处理。
 def parse_chat(data):
     if data.get("status") != "completed":
         raise ValueError("Incomplete response")
@@ -101,6 +109,7 @@ def parse_chat(data):
 
 def direct_chat(planner, sessions, session, text):
     """Explicit raw chat. Never mix the agent's context or credentials into the messages."""
+    # 这个模式会发送用户原话和最近的直接聊天记录。调试时用虚构例子，不要填住户资料或凭证。
     previous = sessions.get(session, [])
     messages = [*previous, {"role": "user", "content": text}]
     request = {
@@ -112,6 +121,7 @@ def direct_chat(planner, sessions, session, text):
         reply = planner.run_response("direct_chat", request, {"turns": len(previous) // 2 + 1}, parse_chat)
     except ModelUnavailable:
         return {"kind": "fallback", "text": "模型没有返回完整答复，请查看「模型调用」后重试。", "citations": []}
+    # 成功才保存最近六条消息，也就是最多三轮问答。这份记录与 Agent 的 memory 分开。
     sessions[session] = [*messages, {"role": "assistant", "content": reply}][-6:]
     sessions.move_to_end(session)
     if len(sessions) > 64:

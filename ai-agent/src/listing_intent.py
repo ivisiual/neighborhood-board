@@ -52,6 +52,7 @@ def directed_subject(rest, category):
     return BROWSE_WORDS.sub("", GENERAL.sub("", residual))
 
 
+# 这一层判断要不要按栏目列清单。prior 是上次的浏览条件，ctx 提供统一的本地日期。
 def listing_route(text, prior, ctx):
     q = re.sub(r"\s+", "", normalize("NFKC", text))
     if PRIVATE_FIELDS.search(q) or PUBLISH_COMMAND.search(q) or OUTSIDE_SEARCH.search(q) or PROCEDURE.search(q):
@@ -61,16 +62,19 @@ def listing_route(text, prior, ctx):
     idle, sams = IDLE.search(q), SAMS.search(q)
     period = SPAN.search(q) or DAY_TOKEN.search(q)
     rest = DAY_TOKEN.sub("", SPAN.sub("", q))
+    # 同时提到两个栏目时不在这里替用户任选一个。返回 None 让后续路由继续处理。
     if idle and sams:
         return None
     if idle or sams:
         category = "idle" if idle else "sams"
+        # “有哪些闲置”和“闲置塑料杯”不同。指定物品时要按主题找，不应随便列出几条最新闲置。
         if directed_subject(rest, category):
             # A bare item name after a market category is a directed lookup.
             if re.fullmatch(r"(?:二手|闲置)(?:的)?[\w]{1,12}[?]?", q) and not re.search(
                     r"能|可|要|吗|什么|是否|为啥|哪些|发|买卖|平台|交易|意思|算|价格", q):
                 return {"plan": Plan(intent="posts"), "text": q}
             return None
+        # 只改栏目且没有改时间时，可以沿用原先的日期窗口。切换后从新栏目的开头读。
         if prior and not period and re.search(r"(?:那边|呢|换成|改成)", q):
             return {"plan": Plan(intent="posts"), "listing": {
                 "category": category, "start": prior["start"], "end": prior["end"], "offset": 0}}
@@ -91,6 +95,7 @@ def listing_route(text, prior, ctx):
 
     today = local_today(ctx)
     day = service_date(q, ctx)
+    # 在读取工具前确认日期有效。未来还没发生的发帖记录不能当作已经可检索的资料。
     if day == "invalid" or (day and date.fromisoformat(day) > today):
         prompt = ("想看哪天发布的帖子？可以说「昨天」或「最近七天」。" if day == "invalid"
                   else "只能查已经发布的帖子。想看看今天的吗？")
@@ -103,4 +108,5 @@ def listing_route(text, prior, ctx):
         start, end = post_window(q, today)
     scope = {"category": category, "start": start.isoformat() if start else None,
              "end": end.isoformat(), "offset": 0}
+    # intent 都是 posts。有没有附带 listing 则决定了 post_skill 走栏目浏览还是具体主题检索。
     return {"plan": Plan(intent="posts"), "listing": scope}

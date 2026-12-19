@@ -45,9 +45,11 @@ class ListingPage(NamedTuple):
     suggested: str | None = None
 
 
+# 列表的一页最多展示三项。它和后端工具的网络分页独立，后者要先把授权范围内的记录读完整。
 def browse_listings(ctx, category: str, start: date | None, end: date, *, offset=0) -> ListingPage:
     """Page over authorized, deduplicated rows in Shanghai publication order."""
     label = _LABEL[category]
+    # 有起始日就按发布历史查，没有则要求当前仍开放。这个区别也会影响下方如何处理已关闭帖子。
     historical = start is not None
     if not historical:
         scope = f"截至 {end}，本小区当前开放的{label}"
@@ -61,6 +63,7 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
             raise
         return ListingPage(f"{scope}暂时无法完整读取，请稍后再试。", [])
 
+    # 字典按 postId 去重。相同标题可能来自两个邻居，因此不能用标题当唯一标识。
     listings = {}
     for row in rows:
         if row.get("category") != category or row.get("state") not in ("open", "closed"):
@@ -70,12 +73,14 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
             continue
         title = title.strip()
         # A phone being sold is a product, but a phone number must never become a listing.
+        # 先检查标题能否公开展示。正文也要选出可展示的片段，不能把整篇帖子直接塞进引用。
         if not public_title(_PHONE_PRODUCT.sub("设备", title)):
             continue
         try:
             stamp = datetime.fromisoformat(row.get("createdAt"))
             if stamp.tzinfo is None:
                 continue
+            # 转成上海时间再比较日期，特别留意午夜附近发布的帖子。
             stamp = stamp.astimezone(SHANGHAI)
         except (TypeError, ValueError, OverflowError):
             continue
@@ -86,6 +91,7 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
         if category == "idle" and not _is_item_offer(title, body):
             continue
         full = title + " " + body
+        # 标记关闭既看状态也看撤下、结束等文字。历史页可以展示，但要明确标出“已关闭”。
         closed = row["state"] == "closed" or RETIRED.search(full) or _FINISHED.search(full)
         if closed and not historical:
             continue
@@ -93,11 +99,13 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
         ref = {"postId": post_id, "title": title, "createdAt": row["createdAt"], "quote": quote}
         listings[post_id] = (stamp, ref, bool(closed))
 
+    # 同一时刻发布的记录按 ID 再排一次，确保数据没变时翻页顺序稳定。
     ordered = sorted(listings.values(), key=lambda x: (x[0], x[1]["postId"]), reverse=True)
     page = ordered[offset:offset + 3]
     if not page:
         if offset:
             return ListingPage(f"{scope}没有更多了。可以换个日期看看。", [])
+        # 空结果时建议放宽时间范围。这里只留下建议，等用户同意再查。
         suggestion = "最近七天" if start == end else "最近三十天"
         if start and (end - start).days >= 29:
             suggestion = None
@@ -110,6 +118,7 @@ def browse_listings(ctx, category: str, start: date | None, end: date, *, offset
         when = stamp.strftime("%H:%M" if start == end else "%Y-%m-%d %H:%M")
         lines.append(f"{when} 《{ref['title']}》" + ("（已关闭）" if closed else ""))
         refs.append(ref)
+    # 还有剩余记录才展示翻页提示，more 随结果一起交给 post_skill 供下一轮判断。
     more = len(ordered) > offset + len(page)
     if more:
         lines.append("还有更多，回复「下一页」继续看。")

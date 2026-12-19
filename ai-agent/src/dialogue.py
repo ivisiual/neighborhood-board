@@ -72,6 +72,8 @@ OWN_VISIBILITY = re.compile(
 )
 
 
+# “没勾匿名，别人能看到我的名字吗”问的是可见范围。先把这类问题改成便于检索的规则主题。
+# 改写只负责提问，真正的可见范围仍然要由已发布材料作答。
 def visibility_topic(text):
     def rule_question(match):
         if match["field"] in ("真实昵称", "群昵称", "昵称", "姓名", "名字"):
@@ -93,6 +95,7 @@ def visibility_topic(text):
         elif external_reply(part):
             normalized.append(part)
         else:
+            # 有任何无法安全归类的片段，就把整句交还给后续检查，避免改写时遗漏敏感请求。
             return text
     return "，".join(normalized) if normalized != parts else text
 
@@ -101,16 +104,20 @@ MODEL_FALLBACK = "助手暂时连接不上模型，请稍后再试。"
 NO_RULE = "现有资料里没有找到能回答这个问题的依据，可以查看已发布的说明或联系管理员。"
 
 
+# 全部技能共用的回复骨架。**fields 把具名的可选数据收集到一个字典，例如 offers=菜品列表。
 def reply(kind, text, **fields):
     body = {"kind": kind, "text": text, "citations": []}
+    # update 会按键覆盖默认值，所以知识问答可以在这里带上真正的 citations。
     body.update(fields)
     return body
 
 
+# 图节点同时写两份结果。reply 供界面显示，memory 供下一轮使用。未传记忆时这里给空字典。
 def outcome(kind, text, memory=None, **fields):
     return {"reply": reply(kind, text, **fields), "memory": memory or {}}
 
 
+# 先区分模型暂时不可用和查不到规则。后一种情况才由 no_rule 标记 faq_unanswered。
 def model_fallback(memory=None):
     return outcome("fallback", MODEL_FALLBACK, memory)
 
@@ -121,10 +128,12 @@ def no_rule(memory=None, message=NO_RULE):
 
 def preserved(memory, profile):
     """Keep a booking that is underway. A menu list alone does not survive another topic."""
+    # 插问规则时可以留下独立的草稿编号。只有订餐进行中才额外保留工作流声明的字段。
     allowed = {"draftId"}
     if memory.get("booking") or memory.get("offerId"):
         for name in profile.workflows:
             allowed.update(WORKFLOWS[name]["memory"])
+    # 用白名单重建字典，避免之前浏览的帖子、规则序号或菜单列表被无条件带入新话题。
     return {key: memory[key] for key in allowed if key in memory and memory[key] not in (None, "", [])}
 
 
@@ -161,6 +170,7 @@ def limit_reply(text, profile):
     return None
 
 
+# 自我介绍、能力范围和管理员联系信息取自当前助手配置。可在两个 profile 间对比回答。
 def service_information(text, profile):
     """Describe this assistant or its public contact channel without calling a model."""
     question = text.removeprefix("请问").strip().rstrip("呀啊呢嘛吗哦啦～~ ")
@@ -183,6 +193,7 @@ MENU_OVERVIEW = re.compile(
 NON_MENU_SUBJECT = re.compile(r"订单|罚款|违约|迟到|退款|退订|扣费|配送费|规则|规定|政策|公约|投诉")
 
 
+# 这里决定是否值得查菜单。价格范围解析和对真实菜品的过滤分别发生在 menu_filters 和 meal_skill。
 def menu_browse_request(text, memory):
     question = text.strip().rstrip("？?。！!呢呀啊吧 ")
     if MENU_OVERVIEW.fullmatch(question):
@@ -194,6 +205,7 @@ def menu_browse_request(text, memory):
                           r"(?:可预订|能订|可订)的?(?:午餐|晚餐|菜单|菜|饭|餐食)", question)):
         return True
     browsing = "candidateIds" in memory or "menuScope" in memory or memory.get("menuFilters")
+    # “还有吗”“第二个多少钱”能否独立解释，取决于之前是否真的浏览过菜单。
     if browsing and (menu_detail(text, memory) or MORE.fullmatch(text)
                      or (not memory.get("booking") and menu_scope_followup(text))):
         return True
@@ -227,6 +239,7 @@ MEAL_LISTING = re.compile(
 )
 
 
+# 先检查部署是否允许查帖，再排除明确查单和放弃操作。通过检查后，才需要判断找帖意图。
 def post_request(text, profile):
     if "search_posts" not in profile.skills:
         return False
@@ -237,11 +250,14 @@ def post_request(text, profile):
     if ((PROCEDURE.search(text) or SERVICE_INFORMATION.search(text) or PLATFORM_ACTION.search(text))
             and not EXPLICIT_POST_LOOKUP.search(text) and not explicit_peer_lookup(text)):
         return False
+    # should_search_posts 还会结合本地分类器判断。这里没有去数据库读任何一条帖子。
     return should_search_posts(text)
 
 
 def supported_request(text, profile, memory=None):
     """Keep the supported question intact for retrieval or tools, and reply to independent limits."""
+    # 试着拆开“今天天气怎么样，今晚有什么饭”。questions 留下能处理的问题，
+    # notices 收集要对住户说的能力限制，omitted 保存被拆出去的原句，供后续核对预订意图。
     questions, notices, omitted = [], [], []
     parts = [part.strip() for part in REQUEST_BREAK.split(text) if part.strip()]
     for i, part in enumerate(parts):
@@ -263,6 +279,7 @@ def supported_request(text, profile, memory=None):
             if (not notice and "search_offers" in profile.skills and DAY_MENTION.search(part)
                     and QUESTION.search(part) and not MENU_ELLIPSIS.fullmatch(DAY_MENTION.sub("", part))):
                 notice = "这个问题我暂时帮不上忙。我可以查本小区的菜单和订餐规则。"
+            # “最近有人转租吗”也有时间词。若实际在找邻居的帖子，不能因带时间就判成外部问题。
             if notice and post_request(part, profile):
                 notice = None
         if notice:
@@ -271,6 +288,7 @@ def supported_request(text, profile, memory=None):
                 notices.append(notice)
         else:
             questions.append(part)
+    # 没有额外提示时直接返回完整原句，避免拆分操作改变标点或语义。
     if not notices:
         return text, "", ()
     # A deployment selects its profile; a standalone request to switch it is not a knowledge query.
@@ -282,6 +300,7 @@ def supported_request(text, profile, memory=None):
 
 def local_turn(text, memory, profile):
     """Handle social turns and workflow-specific controls before calling a planner."""
+    # 优先本地回答问候。下面只遍历当前助手已配置的工作流，因此售后助手不会自然获得订餐能力。
     social = social_reply(text, profile)
     if social:
         return {"reply": reply("text", social)}
@@ -289,6 +308,7 @@ def local_turn(text, memory, profile):
         intercept = INTERCEPTORS.get(name)
         if intercept is not None:
             decided = intercept(text, memory, profile)
+            # 拦截器可能已经准备好 reply，也可能只给一个 plan。agentflow 还会据此选择下一站。
             if decided is not None:
                 return decided
     return None

@@ -1,13 +1,23 @@
+# 从这里认识订餐助手。启动时 src/agent_profile.py 的 load_profile 读取配置，再由 agentflow.build_flow 组装节点。
+# YAML 用缩进表示从属关系。同一层的键应对齐，方括号表示列表。行首带 # 的说明不会作为配置值传入。
+# id 用于程序识别和数据隔离，title 用于界面显示。只想改界面名称时应先看 title。
 id: meal_ordering
 title: 邻里订餐
+# instructions 指向同一目录里的维护说明。下方 model_instructions 才是给规划模型的业务提示。
 instructions: instructions.md
+# >- 把缩进的正文折叠成字符串，并去掉末尾换行。维护说明要写在正文块外，避免被拼进提示词。
 model_instructions: >-
   回答本小区已发布的取餐指引、社区公约、发帖、留言及拼单规则。区分通用规则和本人订单的具体取餐约定。核对菜单或价格属于只读咨询。用户明确要求预订时才进入草稿流程。
+# documents 是随项目提供的知识样稿，供演示等场景加载。Java 住户问答只依据本小区实际发布的资料。
 knowledge:
   documents: knowledge.yaml
+# builtin:meal 会把 knowledge.py 的内置术语和本目录 lexicon.yaml 组合起来，便于理解“碰头”等口语。
 lexicon: builtin:meal
+# 这里的键要对应词表里的 topics。比如问迟到扣款，只有赴约说明但找不到收费依据时，用这条提示。
 missing_evidence:
   late_charge: "本小区已发布的资料中没有找到迟到取餐的收费标准，无法确认会不会扣费或具体金额。可以联系本小区管理员核实。"
+# 检索没有候选时按列表顺序尝试，命中一组 terms 中任意一词就用对应的 reply 给核实建议。
+# 这些文案不能当作规则依据，不会因为写了“代取”就断定允许代取。
 unanswered_hints:
   - terms: [垫付, 垫资, 平台担保, 补差价]
     reply: "我没查到垫付或担保的规定。参加前可以先问发起人，人数不够怎么办、差价由谁承担。"
@@ -17,9 +27,13 @@ unanswered_hints:
     reply: "我没查到取餐点的寄存安排。建议先在原帖问供餐人能不能代放、最晚几点取，再决定是否改约。"
   - terms: [代领, 代取, 替我取餐, 替我拿餐]
     reply: "我没查到代取的要求。可以先在原帖问供餐人能否代取、交接时要核对什么。"
+# 规划时用 planner.SIGNALS 提取业务词，配合明确的份数和餐次组成输入。它和本地检索词表用途不同。
 signals: builtin
+# legacy 沿用既有的订餐会话键和知识文件名。其他业务助手请使用 namespaced。
 storage: legacy
+# 技能依次是规则问答、菜单、本人订单、生成草稿、查公开帖子、闲聊。可选名称见 src/capabilities.py。
 skills: [answer_policy, search_offers, get_my_orders, create_draft, search_posts, casual_chat]
+# 每个类别要在 casual_chat.CRAVINGS 中已有处理方式。词条用于理解用户想聊什么，不代表小区有这家店。
 casual_chat:
   fast_food: [麦当劳, 麦记, 金拱门, 肯德基, KFC, 汉堡王, 德克士, 华莱士, 汉堡, 薯条, 炸鸡]
   pizza: [必胜客, 达美乐, 披萨, 比萨, pizza]
@@ -27,16 +41,22 @@ casual_chat:
   tea: [喜茶, 蜜雪冰城, 奈雪的茶, 茶百道, 霸王茶姬, 沪上阿姨, 奶茶, 果茶]
   hot_food: [海底捞, 呷哺呷哺, 火锅, 麻辣烫, 烧烤]
   dessert: [冰淇淋, 冰激凌, 甜品, 蛋糕, 甜甜圈]
+# 流程会串联多项技能。meal_booking 依赖 search_offers 与 create_draft，缺一项就无法通过启动校验。
 workflows: [meal_booking]
+# 快捷操作是供界面使用的入口。仅在 actions 加一个名称不能获得工具调用权限。
 actions: [rules, offers, contact_admin]
+# “你是谁”“你能做什么”“怎么联系管理员”可直接读取各自的帮助文案，避免无意义的知识检索。
 help_replies:
   identity: "我是邻里小帮手，邻里集里的 AI 助手。想知道今晚吃什么，或者取餐时找不到人，都可以问我。"
   capabilities: "我可以找邻居发过的闲置、拼单和餐食帖子，也能看今晚的菜单、查自己的订单和小区规则。比如你想发条匿名留言，可以问我谁能看见你的名字。"
   admin_contact: "我这里看不到管理员名单。你可以在本小区微信群里问问，哪位负责邻里集的住户审核和帖子管理。"
+# 问候、致谢和超出服务范围时的通用回应。具体规则没有依据时还会用到上方更有针对性的提示。
 greeting: "你好，我可以咨询取餐规则和社区公约、查看可订餐食，或整理预订草稿。正式下单请在小程序确认卡上点击确认。"
 thanks: "不客气。"
 fallback: "我可以找本小区的生活帖子，也能帮你查规则、看菜单和查自己的订单。"
+# scope 简述服务范围，真正配置能力要看 skills 与 workflows。
 scope: "邻里订餐：取餐指引、社区公约、菜单、本人订单、预订草稿与本小区可见帖子"
+# demo 是供演示的输入列表。读到“帮我订番茄牛腩饭”后可以接着看“两份”如何补全上轮选择。
 demo:
   - "到了取餐点，一直没见到做饭的邻居，怎么办？"
   - "社区公约讲了些什么？"
@@ -44,4 +64,5 @@ demo:
   - "帮我订番茄牛腩饭"
   - "两份"
   - "我的订单"
+# 空列表表示此配置没有额外的正则限制。公共隐私检查、后端鉴权和提交确认仍然生效。
 limits: []

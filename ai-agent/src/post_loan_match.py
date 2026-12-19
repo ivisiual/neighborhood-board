@@ -26,6 +26,7 @@ def _model():
     return json.loads(MODEL.read_text(encoding="utf-8"))
 
 
+# 先把借物请求拆成物品、用途和是否要求周末可借。下方 loan_evidence 再核对帖子证据。
 def loan_request(query, model=None):
     """Return (whole item name, supported purpose, weekend) for a positive loan request."""
     if "借" not in query:
@@ -36,6 +37,7 @@ def loan_request(query, model=None):
     text = END.sub("", query[match.end():]).strip()
     model = _model() if model is None else model
     purpose = None
+    # 用途可能写在物品前面，也可能在句尾。提取后仍要保留完整物品名，避免只凭一个字匹配。
     for group in model["purposes"]:
         prefix_purpose = any(word in query[:match.start()] for word in group["phrases"])
         for word in group["phrases"]:
@@ -47,6 +49,7 @@ def loan_request(query, model=None):
             purpose = group["id"]
         if purpose:
             break
+    # 剩下的文字无法当作一个明确物品名时交还给调用方，不在这里猜。
     if not re.fullmatch(r"[\u3400-\u9fffA-Za-z0-9]{2,16}", text):
         return None
     return text, purpose, bool(WEEKEND.search(query))
@@ -64,9 +67,11 @@ def _name_forms(name, model):
     return forms
 
 
+# 两个布尔值分别表达候选能否继续考虑，以及标题里的物品名是否直接吻合。
 def loan_evidence(request, title, public_body, model=None):
     """Return (eligible, matched). Eligibility also constrains the older lexical path."""
     name, purpose, weekend = request
+    # 用户明确要求周末，原帖又明确说周末不借，即便物品名称相同也要排除。
     if weekend and NO_WEEKEND.search(title + "。" + public_body):
         return False, False
     if IMITATION.search(title) and not IMITATION.search(name):
@@ -76,9 +81,11 @@ def loan_evidence(request, title, public_body, model=None):
         phrases = next(group["phrases"] for group in model["purposes"] if group["id"] == purpose)
         evidence = title + "。" + public_body
         occurrences = [match for phrase in phrases for match in re.finditer(re.escape(phrase), evidence)]
+        # 指定用途需要有正面证据，不能仅仅因为正文出现用途关键词就通过。
         if not occurrences or any(PURPOSE_DENIAL.search(evidence[:m.start()]) for m in occurrences):
             return False, False
     listing = TAIL.sub("", title).strip()
+    # 留心整机与配件。“借电饭锅”和“出借电饭锅内胆”只共享部分文字，不能据此认定找到了。
     accessory = ACCESSORY.search(listing)
     if accessory and not ACCESSORY.search(name) and not INCLUDED.search(listing[:accessory.start()]):
         return False, False

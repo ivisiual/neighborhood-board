@@ -61,10 +61,12 @@ SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
 MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
 
 
+# “大家最近都在点什么”要统计一段时间的预订。先在这里确定问题范围，后面 popularity_turn 才查工具。
 def popularity_route(text, previous, memory, ctx):
     query = re.sub(r"\s+", "", normalize("NFKC", text)).lower()
     query = re.sub(r"((?:最)?近|过去)([一二两三0-9]+)个(月|星期|礼拜)", r"\1\2\3", query)
     original = query
+    # 同时保留原句和去掉否定条件的句子。例如“不要午餐，换成晚餐”只应统计晚餐。
     query = positive_scope(query)
     ranking = TREND.search(query)
     if (ranking or previous) and PRIVATE_RANK.search(query):
@@ -73,6 +75,7 @@ def popularity_route(text, previous, memory, ctx):
         return None
     if RECENT_MENU.fullmatch(query):
         return {"plan": Plan(intent="offers")}
+    # 追问“第一名还能订吗”需要唯一榜首。拿到菜名后要重新查在售菜单，不能从曾经热销推断还有库存。
     if previous and LEADER.fullmatch(query):
         if previous.get("leader"):
             return {"plan": Plan(intent="offers"), "ranked_title": previous["leader"]}
@@ -85,10 +88,12 @@ def popularity_route(text, previous, memory, ctx):
         return None
     keep = {k: v for k, v in memory.items() if k == "draftId"}
     food = FOOD.search(query) or slot
+    # 按预订份数排名无法得出营业额或利润。单价与库存问题也应留给其他分支。
     if REVENUE.search(query) and (food or (previous and SHORT_RANK.fullmatch(REVENUE.sub("", short)))):
         return outcome("clarify", "目前只能按有效预订份数查看餐食热度，无法查询销售金额或利润。", keep)
     if OFFER_FACT.search(query) or re.search(r"单价|价钱|价格", query):
         return None
+    # 只说“那午餐呢”需要前一轮榜单作为背景。否则一个餐次本身不能触发销量查询。
     follow = previous and (all_slots or SLOTS.search(original) or slot or period) and FOLLOW.fullmatch(short)
     # A generic "which one is popular?" requires an immediately preceding menu or ranking.
     contextual = (previous or memory.get("candidateIds")) and SHORT_RANK.fullmatch(TREND.sub("", short))
@@ -100,6 +105,7 @@ def popularity_route(text, previous, memory, ctx):
         return outcome("clarify", "只能查询有效预订份数靠前的餐食，暂时无法按销量从低到高查询。", keep)
     # A resident may repeat the full predicate when changing the slot, e.g.
     # “那午餐哪道菜卖得好？” Keep the prior range only for an explicit continuation.
+    # 检查用户是否在修改同一份榜单。比如从“近三天”改到“那晚餐呢”，应当保留这三天。
     inherit = previous and (follow or contextual or re.match(rf"那|{REPLACEMENT}|再看|只看|就看", query))
     if not all_slots and not slot and SLOTS.search(original):
         return outcome("clarify", "想看午餐还是晚餐的热度？也可以说「餐次不限」。", keep)
@@ -109,6 +115,7 @@ def popularity_route(text, previous, memory, ctx):
     day = service_date(query, ctx)
     if day == "invalid":
         return outcome("clarify", "想查哪天的热门餐食？可以说「昨天」或「近七天」。", keep)
+    # 明确某一天优先，其次解析时间段，再考虑沿用上轮范围。都没有时默认含今天的近七天。
     if day:
         start = end = date.fromisoformat(day)
     elif period:
@@ -117,6 +124,7 @@ def popularity_route(text, previous, memory, ctx):
         start, end = date.fromisoformat(previous["start"]), date.fromisoformat(previous["end"])
     else:
         start, end = today - timedelta(days=6), today
+    # 起止日都计入，日期相减得到 30 就覆盖 31 天。超过范围或包含未来日期时先询问用户。
     if end > today or (end - start).days >= 31:
         return outcome("clarify", "只能统计截至今天、最多 31 天的预订。要看近七天的热门餐食吗？", keep)
     if not all_slots and inherit:
@@ -124,6 +132,7 @@ def popularity_route(text, previous, memory, ctx):
     return {"popularity": {"start": start.isoformat(), "end": end.isoformat(), "slot": slot}, "memory": keep}
 
 
+# 断点建议放在 ctx.meal_popularity。检查 start、end、slot 三个实参，比只看标题更容易发现跨轮错误。
 def popularity_turn(state, profile):
     ctx, scope = state["context"], state["popularity"]
     start, end, slot = date.fromisoformat(scope["start"]), date.fromisoformat(scope["end"]), scope["slot"]
@@ -140,6 +149,7 @@ def popularity_turn(state, profile):
         rows, unavailable = [], True
     if rows and all(public_title(row["title"]) for row in rows):
         lines = []
+        # groupby 把相邻的同名次记录归在一起。并列第一时不能替用户任选一道当作下轮的“第一名”。
         for rank, group in groupby(rows, key=lambda row: row["rank"]):
             titles = [row["title"] for row in group]
             tied = "并列" if len(titles) > 1 else ""
@@ -149,6 +159,7 @@ def popularity_turn(state, profile):
         message = f"{label}预订榜"
         note = "按下单时间统计公开菜单的有效预订份数，已排除取消单。"
         return outcome("text", "\n".join([message, *lines, note, MENU_HINT]), memory)
+    # 没有足够数据与工具临时不可用分别说明。有查帖能力时再补充公开发帖示例，不能冒充预订排行。
     reason = "暂时读不到预订排行" if unavailable else "暂无足够的预订数据来排出名次"
     examples, refs = "", []
     if "search_posts" in profile.skills:

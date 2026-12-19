@@ -58,9 +58,11 @@ def _whole(chinese):
     return total + (current or 0)
 
 
+# 预算先统一成“分”再比较。15.5 元和十五块五都应按 1550 分处理。
 def _fen(amount):
     number, _, minor = re.fullmatch(rf"({_NUMBER})(块钱|块|元|圆)?(.*)", amount).groups()
     if number[0].isascii():
+        # 从十进制字符串直接构造 Decimal，再乘 100，避免先转二进制浮点数带来的误差。
         fen = int(Decimal(number) * 100)
     else:
         integer, _, fraction = number.partition("点")
@@ -94,6 +96,7 @@ _ANIMAL = re.compile(r"肉|荤|猪|鸡|鸭|鹅|牛|羊|鱼|虾|蟹|蚝|蛤|贝|�
 _EGG_DAIRY = re.compile(r"蛋|奶|乳|黄油|芝士|奶酪|蜂蜜")
 
 
+# 判断依据只有菜名。“杏鲍菇”不能因为有“鲍”字就判作海鲜。这种筛选无法保证配料或烹饪方式。
 def _matches_diet(title, diet):
     # 鸡蛋 is not chicken meat, and 杏鲍菇 is a mushroom.
     ingredients = title.replace("杏鲍菇", "菌菇").replace("鸡蛋", "蛋")
@@ -104,6 +107,7 @@ def _matches_diet(title, diet):
     return bool(_VEG_LABEL.search(title) or (_HAS_PLANT.search(title) and _PLANT_DISH.fullmatch(title)))
 
 
+# MenuFilters 表示已经生效的范围。frozen=True 让改条件时返回新对象，旧状态仍可用于对照。
 @dataclass(frozen=True)
 class MenuFilters:
     """Bounds are inclusive, including when the resident used a strict inequality."""
@@ -120,6 +124,7 @@ class MenuFilters:
             return MenuFilters(self.min_fen, self.max_fen, new.diet or self.diet)
         return MenuFilters(new.min_fen, new.max_fen, new.diet or self.diet)
 
+    # 比较的是每份单价 unitPriceFen。预算明确时，缺价、负数或类型错误的菜都不能说符合条件。
     def matches(self, offer):
         if self.min_fen is not None or self.max_fen is not None:
             price = offer.get("unitPriceFen")
@@ -129,6 +134,7 @@ class MenuFilters:
                 return False
             if self.max_fen is not None and price > self.max_fen:
                 return False
+        # 价格过关后再判断饮食。用户同时要求便宜和素食时，两项都必须满足。
         return self.diet is None or _matches_diet(offer.get("title") or "", self.diet)
 
     def describe(self):
@@ -146,6 +152,7 @@ class MenuFilters:
         return "、".join(labels)
 
 
+# MenuUpdate 表示这一句话改变了什么。只看 values 会分不清“没有说预算”和“取消预算”。
 @dataclass(frozen=True)
 class MenuUpdate:
     """A resident can keep, change or explicitly remove each preference.
@@ -163,10 +170,12 @@ class MenuUpdate:
         return self.values.active or self.clear_price or self.clear_diet or self.keep
 
     def apply(self, previous: MenuFilters) -> MenuFilters:
+        # 第一步先按明确的取消指令清空对应旧值。否则继承之前的下限、上限和饮食选择。
         low = None if self.clear_price else previous.min_fen
         high = None if self.clear_price else previous.max_fen
         diet = None if self.clear_diet else previous.diet
         values = self.values
+        # 第二步用本轮明确值覆盖。例如旧上限 2000 分，本轮只说“不要肉”，新上限依然是 2000。
         return MenuFilters(low if values.min_fen is None else values.min_fen,
                            high if values.max_fen is None else values.max_fen,
                            diet if values.diet is None else values.diet)
@@ -205,6 +214,7 @@ _FOLLOWUP_WORDS = re.compile(r"(?:[,.，。!?！？、~～]|请问|把|稍微|�
 
 
 def _parse(text):
+    # 把全角数字等统一成便于匹配的形式。下面的字符位置都以这份处理后的字符串为准。
     text = re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).replace("≤", "<=").replace("≥", ">=")
     # Keep the spans for routing short follow-ups, including a constraint that
     # was superseded in this sentence (“15元以内，算了价格不限”).
@@ -212,6 +222,7 @@ def _parse(text):
     clear_diets = list(_CLEAR_DIET.finditer(text))
     keeps = list(_KEEP.finditer(text))
     spans = [m.span() for m in (*clear_prices, *clear_diets, *keeps)]
+    # 同一句里可以先提出条件再反悔。计算最终范围时，只采纳最后一次取消相应条件以后的值。
     price_start = clear_prices[-1].end() if clear_prices else 0
     diet_start = clear_diets[-1].end() if clear_diets else 0
     diet = None
@@ -222,6 +233,7 @@ def _parse(text):
                     diet = diet or name
                 spans.append(match.span())
 
+    # 先识别整个价格区间，再读单边上下限。ranges 保存已用过的位置，免得把区间端点重复计算。
     lower, upper, ranges = [], [], []
     for match in _RANGE.finditer(text):
         if not _CURRENCY.search(match.group()) and not _PRICE_CONTEXT.search(text[:match.start()]):
@@ -245,6 +257,7 @@ def _parse(text):
         spans.append(match.span())
         if match.start() < price_start:
             continue
+        # 严格小于 15 元的最大合法值是 1499 分。这里借助 Python 的 True 可作整数 1 来移动边界。
         op, value = _OPERATORS[match["op"]], _fen(match["price"])
         if op in ("max", "less"):
             upper.append(value - (op == "less"))
@@ -255,6 +268,7 @@ def _parse(text):
         if match and _CURRENCY.search(match["price"]):
             upper.append(_fen(match["price"]))
             spans.append(match.span())
+    # 多个限制取交集。下限取最大值，上限取最小值，没说的那一端保持 None。
     filters = MenuFilters(max(lower, default=None), min(upper, default=None), diet)
     replace_budget = bool((lower or upper) and _REPLACE_PRICE.search(text))
     return MenuUpdate(filters, bool(clear_prices) or replace_budget, bool(clear_diets), bool(keeps)), text, spans
@@ -277,6 +291,7 @@ def is_filter_followup(text: str) -> bool:
     condition = _CONDITIONAL_ADJUSTMENT.match(normalized)
     if condition and (update.values.min_fen is not None or update.values.max_fen is not None):
         spans.append(condition.span())
+    # 把已经识别的条件用等长空格盖住，其他字符的位置不变。还剩新主题时不能只当作改筛选条件。
     remaining = list(normalized)
     for start, end in spans:
         remaining[start:end] = " " * (end - start)

@@ -58,6 +58,7 @@ class Lookup:
     subject: str
 
 
+# “今天好累呀，讲个笑话吧”可以本地处理。只有每个分句都能识别时才合并回复，避免吞掉其他请求。
 def life_reply(question):
     # A composite is local only if every clause is. Never discard a second
     # request for an order, a publication, or a private record.
@@ -73,9 +74,11 @@ def life_reply(question):
         replies.append(answer)
     if len(replies) == 2 and "笑话" in parts[-1]:
         return ("辛苦啦，先歇口气。" if "累" in parts[0] else "好呀，来一个。") + replies[-1]
+    # 字典保留插入顺序，同一条回复重复出现时只输出第一次。
     return "\n".join(dict.fromkeys(replies))
 
 
+# 三种可能的返回值。Chat 当场答复，Lookup 让路由去查实际数据，None 表示交给后续逻辑。
 def match_topic(text, profile, previous, memory):
     """Return a local reply, a live menu lookup, or leave the existing route alone."""
     question = re.sub(r"\s+", "", text).casefold().rstrip("？?。！!呀啊呢吧啦哦～~")
@@ -84,23 +87,28 @@ def match_topic(text, profile, previous, memory):
     life = life_reply(question)
     if life:
         return Chat(life)
+    # 助手配置决定能识别哪些词。若同时匹配长词和短词，取最长的一个，减少部分命中。
     terms = profile.chat_brands
     key = max((k for k in terms if k in question), key=len, default=None)
     if not key and previous not in terms:
         return None
+    # “我想吃麦当劳”给出话题。下一句“那附近有吗”没再提品牌时，可用 previous 还原指代。
     topic = key or previous
     name, category = terms[topic]
+    # 用 @ 代表品牌位置，后面的句型可以复用。入口已经排除了原话中带 @ 的输入。
     clause = question.replace(key, "@", 1) if key else question
     # Allow a single same-topic aside ("想吃…，附近哪有") but never strip an
     # arbitrary clause, which might contain a veto or a different business task.
     parts = re.split(r"[，,。；;！!？?]", clause, maxsplit=1)
     if len(parts) == 2 and CRAVE.fullmatch(parts[0]) and parts[1]:
         clause = parts[1]
+    # 同样提到品牌，“邻居发过拼单吗”需要查帖，“小区在卖吗”需要查在售菜单，先看助手是否有相应技能。
     if "search_posts" in profile.skills and GROUP.fullmatch(clause):
         past = "发过" if "过" in clause else "有"
         return Lookup("posts", f"邻居{past}{name}拼单吗")
     if "search_offers" in profile.skills and LOCAL_STOCK.fullmatch(clause):
         return Lookup("offers", name)
+    # 真正点名了上次菜单里的菜，留给业务流程处理，不要提前当作口味闲聊。
     if key and any(title.casefold() in question for title in memory.get("menuTitles", ()) if title):
         return None
     if key and (CRAVE.fullmatch(clause) or clause == "@"):
@@ -109,6 +117,7 @@ def match_topic(text, profile, previous, memory):
                 return Chat("汉堡胜出！喜欢酥脆的可以选炸鸡堡，想吃肉香浓一点的可以选牛肉堡。这里只是聊口味，还没下单。", previous)
             return Chat(f"那就把{name}列入心愿单！我这边没下单，具体有哪些口味要看门店菜单。", previous)
         return Chat(CRAVINGS[category].format(name=name), key)
+    # 附近门店和实时价格没有可用工具。这些分支只给查询方法，不声称已经定位或查到优惠。
     if NEARBY.fullmatch(clause) and re.search(r"附近|周边|哪|门店|分店|怎么走|多远|有吗|开门|关门", clause):
         return Chat(f"我看不到你的位置，也查不了实时门店。打开地图搜“{name}”，按距离排序，出发前再看看营业时间。", topic)
     if PRICE.fullmatch(clause):

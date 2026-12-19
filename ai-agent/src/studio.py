@@ -38,6 +38,7 @@ def elapsed(start):
     return round((perf_counter() - start) * 1000, 2)
 
 
+# 从这里看本机工作台怎样找到真实规划器。浏览器只选择模式，模型名称和凭证由服务进程读取。
 def configured_planner():
     """Match serve's choice of process settings or local .env, never browser-supplied credentials."""
     try:
@@ -48,6 +49,7 @@ def configured_planner():
                                     "LLM_TIMEOUT": settings.get("LLM_TIMEOUT") or "12"})
     except (OSError, TypeError, ValueError):
         return None
+    # 这里还检查名称格式，减少把密钥误当作名称展示的风险。没有可用规划器时交给调用方提示。
     if (isinstance(planner, FunctionPlanner)
             and re.fullmatch(r"[a-zA-Z0-9_.:-]{1,96}", planner.model)
             and not planner.model.startswith("sk-") and planner.model != planner.key):
@@ -55,6 +57,7 @@ def configured_planner():
     return None
 
 
+# 输入和输出用量可能分别缺失。只有两个分项都拿到时才能据此算总量，未知用量不能当成零。
 def usage_counts(usage):
     """Copy only provider-reported counts. Missing usage is distinct from zero tokens."""
     def count(data, key):
@@ -81,6 +84,7 @@ class ObservedPreferences(Preferences):
         return message
 
 
+# 工作台使用演示工具。看见 visible_posts 调用只能说明走到了查帖路径，不能证明开发库里有这些帖。
 class Fixtures(DemoTools):
     def visible_posts(self, *, history=False, since=None):
         # Shift the synthetic corpus as a unit so the rolling date windows remain meaningful.
@@ -90,6 +94,7 @@ class Fixtures(DemoTools):
                 for p in POSTS["posts"] if history or p["state"] == "open"]
 
 
+# Trace 在普通 TurnContext 上增加观察能力。单步调试时可分别看规划记录、检索命中和工具调用。
 class Trace(TurnContext):
     def __init__(self, lab, session):
         tools = Fixtures(lab.profile.scope_for("demo", "tester", session), uuid4().hex,
@@ -112,17 +117,20 @@ class Observed:
     def __init__(self, ctx):
         self.ctx = ctx
 
+    # 访问包装对象上不存在的属性时，Python 才调用 __getattr__。普通属性直接转交，被观察的工具多包一层。
     def __getattr__(self, name):
         attr = getattr(self.ctx, name)
         if name not in {"list_rules", "search_rules", "visible_posts", "offers", "menu_history",
                         "meal_popularity", "my_orders", "create_draft"}:
             return attr
 
+        # 这里返回的 call 保留了上面的 attr。等业务节点真正执行工具时再开始计时。
         def call(*args, **kwargs):
             start = perf_counter()
             result = attr(*args, **kwargs)
             item = {"name": name, "count": len(result) if isinstance(result, list) else 1,
                     "ms": elapsed(start)}
+            # 记录实际发给工具的统计区间和餐次。这样评测可以发现“意图对了，日期算错了”。
             if name == "meal_popularity":
                 start_day, end_day, slot = args
                 item["scope"] = {"start": start_day.isoformat(), "end": end_day.isoformat(), "slot": slot}
@@ -131,6 +139,7 @@ class Observed:
         return call
 
 
+# 一个 Lab 对应一套助手配置。SQLite 文件放在各自的目录，demo 小区和正式 Java 住户数据分开。
 class Lab:
     def __init__(self, directory, profile, encoder=None):
         self.directory = Path(directory) / profile
@@ -141,12 +150,15 @@ class Lab:
         self.profile.install_knowledge(self.kb, "demo")
         self.kb.backfill(self.community)
         self.previews = OrderedDict()
+        # 默认复用模拟规划器的图。下方只有启用 live 的请求才另外取真实规划器。
         self.graph = build_flow(MockPlanner(), self.profile)
         self.turns = TurnStore(self.directory / "preferences.sqlite")
+        # 常规工作流和直接聊天各用一个有序字典。即便浏览器传相同 session，两种模式也不会共用上下文。
         self.sessions = OrderedDict()
         self.direct_sessions = OrderedDict()
         self.lock = RLock()
 
+    # 从页面请求 /api/{name}/chat 跟到这里。先校验选项，再在同一把锁下读取和更新该助手的状态。
     def chat(self, text, session, generate=False, live=False, model_debug=False, direct=False):
         if ((direct or model_debug) and not live) or (direct and (model_debug or generate)):
             raise HTTPException(422, "请仅选择一个有效的模型调试模式。")
@@ -166,6 +178,7 @@ class Lab:
                 raise HTTPException(409, "当前没有配置可用的规划模型。请检查本机设置或关闭真实规划。")
             planner.observe = ctx.observe_plan
             planning["model"] = planner.model
+            # direct 会在此提前返回，把输入送去直接聊天。跳过图、规则和工具，不能用这个模式验证业务能力。
             if direct:
                 answer = direct_chat(planner, self.direct_sessions, session, text)
                 call = ctx.planning[0]
@@ -174,24 +187,29 @@ class Lab:
                     "nodes": [{"name": "direct_chat", "ms": call["ms"]}], "tools": [], "hits": [],
                     "planner": planning, "generation": {}, "prompt": call["prompt"], "context": call["input"]}}
             graph = build_flow(planner, self.profile, verify_direct_match=model_debug)
+        # generate 单独控制规则摘录的润色。它与使用真实规划器是两个开关。
         if generate:
             ctx.generate = generator(self.profile, ctx.generation)
         before = self.sessions.get(session, {})
         nodes, route, final = [], {}, {}
+        # stream_mode="updates" 让我们逐节点看状态增量。这里每次迭代代表图的更新，不代表吐出了一个字。
         for update in graph.stream({"text": text, "context": Observed(ctx), "memory": before},
                                    stream_mode="updates"):
             for name, delta in update.items():
                 nodes.append({"name": name, "ms": elapsed(last)})
                 last = perf_counter()
+                # route 方便解释为什么选了这个技能，remember 才带回最终答复与下一轮记忆。
                 if name == "route":
                     route = delta
                 if name == "remember":
                     final = delta
         answer, memory = final["reply"], final["memory"]
+        # 最终展示前再次检查规则引用。验证通过才提交偏好，更新工作台进程内的会话。
         if answer["citations"] and not self.kb.valid(self.community, answer["citations"]):
             raise HTTPException(409, "资料已更新，请重新提问")
         ctx.preferences.commit()
         self.sessions[session] = memory
+        # 每次使用后把当前会话移到末尾。超过 64 个时淘汰排在最前面的会话，已保存的偏好另存于数据库。
         self.sessions.move_to_end(session)
         if len(self.sessions) > 64:
             self.sessions.popitem(last=False)
@@ -208,6 +226,7 @@ class Lab:
             intent = node
         if listing := route.get("listing"):
             intent = listing["category"]
+        # 开启真实规划也可能没有模型请求。看本轮是否走了本地路径，再看调试模式是否尝试编排查询结果。
         if live and not ctx.planning:
             if model_debug:
                 reason = compose_lookup(planner, skill, text, answer, planner.timeout - (perf_counter() - start),
@@ -218,10 +237,12 @@ class Lab:
                     planning["skipReason"] = reason
             else:
                 planning["skipReason"] = "按需规划，本轮由本地流程完成"
+        # hits 是候选片段，selected 才说明最后实际引用。区分两者才能判断是没检索到还是没选上。
         for hit in ctx.hits:
             hit["selected"] = hit["citation"] in answer["citations"]
         if generate and not ctx.generation:
             ctx.generation["status"] = "本轮没有可润色的规则摘录"
+        # 页面里的“回复”和“追踪”在这里汇合。先看 nodes，再对比 tools、hits、planner 和 generation。
         return {"reply": answer, "trace": {
             "intent": intent or ("casual_chat" if route.get("chat") else answer["kind"]),
             "skill": skill, "ms": elapsed(start), "nodes": nodes, "tools": ctx.calls, "hits": ctx.hits,
@@ -250,12 +271,14 @@ def offline_encoder():
         return None
 
 
+# 这是独立的 FastAPI 应用。住户服务的入口另见 agent_api.create_app。
 def create_studio(directory=None, *, vectors=True):
     root = Path(directory or ROOT / ".runtime/studio")
     labs = {}
     lock = RLock()
     encoder = offline_encoder() if vectors else None
 
+    # 首次使用某个助手才创建 Lab，以后按同一个名字复用。关闭工作台时由 lifespan 释放已打开的知识库。
     def lab(name):
         if name not in PROFILES:
             raise HTTPException(404, "未知助手")
@@ -275,6 +298,7 @@ def create_studio(directory=None, *, vectors=True):
 
     @app.middleware("http")
     async def local_only(request, call_next):
+        # 检查工作台专用请求头。它配合本机监听和 Host 限制使用，不承担正式住户身份验证。
         if request.url.path.startswith("/api/") and request.headers.get("x-studio") != "local":
             return JSONResponse({"detail": "仅允许本机工作台访问"}, 403)
         response = await call_next(request)
@@ -313,6 +337,7 @@ def create_studio(directory=None, *, vectors=True):
         return {"documents": item.kb.list_rules(item.community, limit=-1),
                 "encoder": "BGE · 512 维" if encoder else "仅词项 · 未加载本地 BGE"}
 
+    # 预览只解析文件并暂存结果。大文件要在读取过程中就控制大小，再交给 studio_documents。
     @app.post("/api/{name}/preview")
     async def parse(name: str, filename: str, request: Request):
         from starlette.concurrency import run_in_threadpool
@@ -329,11 +354,13 @@ def create_studio(directory=None, *, vectors=True):
         return await run_in_threadpool(stage, item, doc)
 
     def stage(item, doc):
+        # 上传内容经解析后换一个随机预览号，后续发布提交这个号，从服务端取回已经预览过的材料。
         token = uuid4().hex
         with item.lock:
             _, active = item.kb.version(item.community, doc["id"])
             if not active:
                 item.previews[token] = doc
+                # 每个助手最多暂存八份待发布预览。旧号可能因淘汰或服务重启而失效。
                 if len(item.previews) > 8:
                     item.previews.popitem(last=False)
         return {"token": token, "duplicate": bool(active), **doc}
@@ -345,10 +372,12 @@ def create_studio(directory=None, *, vectors=True):
             doc = item.previews.get(token)
             if not doc:
                 raise HTTPException(409, "预览已失效，请重新上传")
+            # 用户预览时到点击发布之间，别人可能已发布相同资料。写入前持锁重新核实当前版本。
             version, active = item.kb.version(item.community, doc["id"])
             if active:
                 raise HTTPException(409, "相同内容已经入库")
             result = item.kb.publish(item.community, doc["id"], version+1, doc["title"], doc["sections"])
+            # 成功后移除预览号。重复点击不能复用这次预览创建第二个版本。
             del item.previews[token]
             return result
 
@@ -356,6 +385,7 @@ def create_studio(directory=None, *, vectors=True):
     def withdraw(name: str, doc: str, version: int):
         item = lab(name)
         with item.lock:
+            # 仅允许撤回这里上传且仍生效的对应版本，防止页面上过时的按钮撤回更新后的内容。
             if not doc.startswith("upload-") or item.kb.version(item.community, doc) != (version, True):
                 raise HTTPException(409, "只能撤回当前生效的上传版本")
             return item.kb.withdraw(item.community, doc, version)
@@ -395,6 +425,7 @@ def create_studio(directory=None, *, vectors=True):
         files = sorted(folder.glob("report-*.json"), reverse=True)[:10]
         return [json.loads(p.read_text(encoding="utf8")) for p in files]
 
+    # 工作台评测入口。实际用例来自对应 profile 的 eval 目录，比较规则在 studio_eval.py。
     @app.post("/api/{name}/evaluate")
     def run_suite(name: str):
         from studio_eval import evaluate
