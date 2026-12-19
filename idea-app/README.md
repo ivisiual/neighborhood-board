@@ -19,6 +19,12 @@ cd idea-app
 
 ## 数据库
 
+本机 `neighborhood_dev` 已有 D001 开发种子时，可在本目录手动执行下方命令，补齐含今天在内的 30 天演示帖。每天两条闲置和一条山姆拼单，由演示账号发布。脚本不创建订单，重复运行只补缺失的帖子，保留已有修改和关闭状态。住户聊天可用「前天有什么闲置」「那今天呢」「昨天有哪些拼单」核对发帖日期和引用。
+
+```sh
+PGOPTIONS='-c board.seed_mode=development' psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U board -d neighborhood_dev -f scripts/seed-listings.sql
+```
+
 有 Docker：
 
 ```sh
