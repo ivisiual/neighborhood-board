@@ -905,7 +905,9 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
   const env = config.env;
   let page;
   const calls = [];
-  const draft = model.demoDraft({ qty: 2, slot: 'dinner', draftId: '00000000-0000-4000-8000-000000000661' });
+  const now = Date.now();
+  const offer = model.demoOffer(now);
+  const draft = model.demoDraft({ qty: 2, slot: 'dinner', draftId: '00000000-0000-4000-8000-000000000661' }, now);
   const order = {
     draftId: draft.draftId, offerId: draft.offerId, title: draft.title, unitPriceFen: 1800,
     serviceDate: draft.serviceDate, slot: 'dinner', qty: 2, totalFen: 3600, cutoffAt: draft.cutoffAt,
@@ -974,14 +976,21 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
     const toasts = [];
     global.wx.showToast = ({ title }) => { toasts.push(title); };
     detail.setData({ sample: false, canBook:true, post: { category: 'meal', title: '番茄牛腩饭', status: 'open' }, bookSlot: 'dinner', bookQty: 1 });
-    let route = '';
-    global.wx.navigateTo = ({ url }) => { route = url; };
+    let route = '', handoff;
+    global.wx.navigateTo = options => { route = options.url; handoff = options; };
     await detail.bookManual();
     assert.equal(calls.filter(call => call.path === '/api/v1/order-drafts').length, 0);
     assert.match(toasts.join('\n'), /没有供应编号/);
-    detail.setData({ post: { category: 'meal', title: '番茄牛腩饭', status: 'open', offerId: '00000000-0000-4000-8000-000000000301' } });
+    assert.equal(offer.offerId, '00000000-0000-4000-8000-000000000301');
+    detail.setData({ post: { ...detail.data.post, offerId: offer.offerId, offer }, bookMax: Math.min(5, offer.remainingQty) });
     await detail.bookManual();
+    // 跳转尚未结束时连点不能重复创建。只有真正的跳转失败才允许沿用原键重试。
     await detail.bookManual();
+    assert.equal(calls.filter(call => call.path === '/api/v1/order-drafts').length, 1);
+    handoff.fail();
+    assert.equal(model.consume(), null);
+    await detail.bookManual();
+    handoff.success();
     const draftKeys = calls.filter(call => call.path === '/api/v1/order-drafts').map(call => call.header['Idempotency-Key']);
     assert.equal(draftKeys.length, 2);
     assert.equal(draftKeys[0], draftKeys[1]);

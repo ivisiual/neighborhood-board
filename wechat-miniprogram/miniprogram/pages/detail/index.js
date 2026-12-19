@@ -15,6 +15,18 @@ function accessLost(error) {
   return ['GONE', 'MEMBERSHIP', 'SESSION'].includes(error.code) || [401, 403].includes(error.status);
 }
 
+function cutoffReached(post) {
+  const now = Date.now();
+  return (post.expiresAt && post.expiresAt <= now) || Date.parse(post.offer?.cutoffAt) <= now;
+}
+
+function matchesSelection(draft, offer, slot, qty) {
+  return draft?.draftId && draft.offerId === offer.offerId && draft.slot === slot && draft.qty === qty &&
+    draft.serviceDate === offer.serviceDate && draft.termsVersion === offer.termsVersion &&
+    draft.unitPriceFen === offer.unitPriceFen && draft.totalFen === offer.unitPriceFen * qty &&
+    Date.parse(draft.expiresAt) > Date.now();
+}
+
 function mergeComments(previous, incoming) {
   const items = previous.slice();
   const seen = new Set(previous.map(comment => comment.id));
@@ -30,6 +42,7 @@ Page({
   data: { canShare:false, sharePending:false, shareCover:'', canBook:false, canChat:false, serviceError:'', post: null, admin: false, items: [], next: '', busy: false, saving: false, draft: '', building: '', room: '', anonymous: false, error: '', moreError: '', gallery: false, galleryIndex: 0, fullSrc: '', imageMessage: '', imageFailed: false, bookSlot: 'dinner', bookQty: 1, bookTotal:'', commentError:'' },
   onLoad(params) {
     this.id = params.id || '';
+    this.session = java.sessionVersion();
     this.javaMode = !require('../../config').env && !(params.sample === '1' && samples.available());
     const standalone = typeof getCurrentPages === 'function' && getCurrentPages().length === 1;
     this.setData({javaMode:this.javaMode, standalone});
@@ -42,6 +55,7 @@ Page({
   },
   onShow() {
     this.inactive = false;
+    this.sessionChanged();
     if (this.javaMode && /^(sample-|local-)/.test(this.id)) {
       wx.redirectTo({url:'/pages/board/index'}); return;
     }
@@ -54,6 +68,13 @@ Page({
   },
   onHide() { this.viewEvent = null; this.inactive = true; this.clearDetail(); },
   onUnload() { this.onHide(); },
+  sessionChanged() {
+    if (!this.javaMode || this.session === java.sessionVersion()) return false;
+    this.session = java.sessionVersion();
+    // 同一账号往返可以保留未发送的内容，换号时必须先清掉住址和草稿重试键。
+    this.denyAccess(Error('登录身份已变化，请重新加载。'));
+    return true;
+  },
   clearDetail(error = '') {
     this.version = (this.version || 0) + 1;
     this.visit = (this.visit || 0) + 1;
@@ -68,10 +89,11 @@ Page({
     this.lastDraft = null;
     this.manualKey = null;
     this.manualPayload = null;
-    this.setData({ draft: '', building: '', room: '', anonymous: false });
+    this.setData({ draft: '', building: '', room: '', anonymous: false, bookSlot:'dinner', bookSlots:[] });
     if (error.code === 'MEMBERSHIP') wx.reLaunch({ url: '/pages/gate/index' });
   },
   async load(append) {
+    if (this.sessionChanged() && append) return;
     if (this.inactive || (append && (this.data.busy || !this.data.next))) return;
     const v = this.version = (this.version || 0) + 1;
     const session = java.sessionVersion();
@@ -83,6 +105,8 @@ Page({
         : await detailApi('detail', { id: this.id, cursor });
       if (v !== this.version)
         return;
+      if (this.javaMode && (r.post.id !== this.id || r.post.status === 'hidden'))
+        return this.denyAccess(Error('原帖已不可用，请返回小区大厅。'));
       if (this.javaMode && !append && r.post.category === 'meal') {
         try {
           const me = await java.getMe();
@@ -97,7 +121,9 @@ Page({
         }
       }
       const items = mergeComments(append ? this.data.items : [], r.items);
-      const post = decorate(r.post);
+      const expired = this.javaMode && r.post.category === 'meal' && r.post.status === 'open' && cutoffReached(r.post);
+      const post = decorate(expired ? {...r.post, status:'expired'} : r.post);
+      if (expired) this.setData({canBook:false});
       post.thumbnails = (post.thumbnails || []).map((thumb,index) => ({index, src:this.javaMode ? thumb : 'data:image/jpeg;base64,' + thumb}));
       if (post.offer && Number.isFinite(post.offer.unitPriceFen)) post.priceLabel = '¥' + (post.offer.unitPriceFen / 100) + ' / 份';
       post.canOpenOffer = this.javaMode && post.mine && post.category === 'meal' && post.status === 'open' && !post.offer && post.expiresAt > Date.now();
@@ -134,6 +160,7 @@ Page({
     wx.redirectTo({url:'/pages/board/index' + (this.data.sample ? '?sample=1' : '')});
   },
   async showIdentity(e) {
+    if (this.sessionChanged()) return;
     const id = e.currentTarget.dataset.id;
     const version = this.version;
     try {
@@ -155,6 +182,7 @@ Page({
   },
   toggleAnonymous(e) { this.setData({ anonymous: e.detail.value }); },
   async send() {
+    if (this.sessionChanged()) return;
     const body = this.data.draft.trim();
     if (this.data.saving || !this.data.post || this.data.post.status !== 'open') return;
     if (!body) return toast('请填写留言内容');
@@ -190,12 +218,13 @@ Page({
   },
   openPhoto(e) {
     const index = Number(e.currentTarget.dataset.index);
+    if (this.sessionChanged() || !this.data.post?.thumbnails[index]) return;
     this.setData({ gallery: true, galleryIndex: index });
     this.loadPhoto(index);
   },
   changePhoto(e) {
     const index = e.detail.current;
-    if (index === this.data.galleryIndex) return;
+    if (!this.data.gallery || !this.data.post?.thumbnails[index] || index === this.data.galleryIndex) return;
     this.setData({ galleryIndex: index });
     this.loadPhoto(index);
   },
@@ -205,6 +234,8 @@ Page({
     this.setData({ gallery: false, fullSrc: '', imageMessage: '' });
   },
   async loadPhoto(index) {
+    if (this.sessionChanged()) return;
+    const visit = this.visit;
     const version = this.photoVersion = (this.photoVersion || 0) + 1;
     this.setData({ fullSrc: '', imageFailed: false, imageMessage: '正在读取大图…' });
     try {
@@ -217,10 +248,11 @@ Page({
       }
       if (this.photoVersion === version) this.setData({fullSrc, imageMessage:''});
     } catch (e) {
-      if (this.photoVersion !== version) return;
+      // 换图只能淘汰上一张图片，当前页面上的撤权响应仍然有效。
+      if (this.visit !== visit) return;
       if (accessLost(e)) {
         this.denyAccess(e);
-      } else {
+      } else if (this.photoVersion === version) {
         this.setData({ imageMessage: message(e), imageFailed: true });
       }
     }
@@ -331,6 +363,7 @@ Page({
     if (this.data.post?.canOpenOffer) wx.navigateTo({url:'/pages/compose/index?offerFor=' + encodeURIComponent(this.id)});
   },
   askMeal() {
+    if (this.sessionChanged()) return;
     const post = this.data.post;
     if (!post || (!this.data.sample && !this.data.canChat)) return;
     const query = [
@@ -352,13 +385,19 @@ Page({
     this.setData({bookQty:qty, bookTotal:yuan(post.offer?.unitPriceFen * qty)});
   },
   async bookManual() {
+    if (this.sessionChanged()) return;
     const post = this.data.post;
-    if (!post || this.data.saving || post.category !== 'meal') return;
+    if (!post || this.data.busy || this.data.saving || post.category !== 'meal' || post.status !== 'open') return;
+    if (this.javaMode && cutoffReached(post)) {
+      this.cancelShare();
+      this.setData({canBook:false, canShare:false, sharePending:false, shareCover:'', serviceError:'这份餐食已截单。'});
+      return;
+    }
     const visit = this.visit;
     const slot = this.data.bookSlot;
     const qty = this.data.bookQty;
     if (slot !== 'lunch' && slot !== 'dinner') return toast('请选择餐别');
-    if (post.offer && (!post.offer.slots.includes(slot) || qty > post.offer.remainingQty)) return toast('请重新选择餐别和份数');
+    if (post.offer && (!post.offer.slots.includes(slot) || qty < 1 || qty > this.data.bookMax)) return toast('请重新选择餐别和份数');
     if (this.data.sample) {
       stage({
         mode: 'demo',
@@ -370,22 +409,40 @@ Page({
     }
     const offerId = offerIdFor(post);
     if (!offerId) return toast('这份餐食还没有供应编号，不能手动预订');
-    if (!this.data.canBook) return;
+    if (!this.data.canBook || !post.offer) return;
     const payload = JSON.stringify({ offerId, slot, qty });
     if (this.manualPayload !== payload || !this.manualKey) {
       this.manualPayload = payload;
       this.manualKey = uuid();
     }
     this.setData({ saving: true });
+    const requestKey = this.manualKey;
+    let opening = false;
     try {
-      const draft = await java.createDraft({ offerId, slot, qty }, this.manualKey);
+      const draft = await java.createDraft({ offerId, slot, qty }, requestKey);
       if (visit !== this.visit) return;
+      if (!matchesSelection(draft, post.offer, slot, qty)) {
+        this.manualKey = null;
+        this.setData({canBook:false, serviceError:'草稿已过期或餐食信息有变，请刷新后重新核对。'});
+        return;
+      }
       stage({ mode: 'real', draft, text: '请核对这份手动草稿。草稿还没有扣库存，只有点确认才会提交。' });
-      wx.navigateTo({ url: '/pages/chat/index?handoff=1' });
+      wx.navigateTo({
+        url: '/pages/chat/index?handoff=1',
+        // 同一次重试复用键。成功进入核对页后，再订同款必须创建新的草稿。
+        success: () => { if (this.manualKey === requestKey) this.manualKey = null; },
+        fail: () => {
+          if (visit !== this.visit) return;
+          stage(null);
+          this.setData({saving:false});
+          toast('暂时无法打开预订核对页，请重试。');
+        }
+      });
+      opening = true;
     } catch (e) {
       this.actionError(e, visit);
     } finally {
-      if (visit === this.visit) this.setData({ saving: false });
+      if (!opening && visit === this.visit) this.setData({ saving: false });
     }
   }
 });

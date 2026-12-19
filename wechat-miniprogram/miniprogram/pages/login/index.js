@@ -9,6 +9,7 @@ Page({
   onLoad(params = {}) {
     this.source = params.source === 'invite' ? 'invite' : 'direct';
     this.sharedPost = this.source === 'invite' ? detailPath(params.postId) : '';
+    this.sharedId = this.sharedPost ? params.postId : '';
     this.setData({canDev:java.usingLocalTestResident(),notice:Object.prototype.hasOwnProperty.call(messages,params.reason) ? messages[params.reason] : '',
       method:params.reason === 'password' ? 'phone' : 'wechat'});
   },
@@ -58,7 +59,7 @@ Page({
       if (this.closed || version !== java.sessionVersion()) return;
       const url = me.status === 'approved'
         ? this.sharedPost || '/pages/board/index?source=' + this.source
-        : '/pages/resident/index?source=' + this.source;
+        : '/pages/resident/index?source=' + this.source + (this.sharedId ? '&postId=' + this.sharedId : '');
       wx.reLaunch({url,fail:()=>{
         if (!this.closed) this.setData({busy:false,error:'暂时无法打开页面，请重试。'});
       }});

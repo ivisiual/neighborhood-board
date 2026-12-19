@@ -28,6 +28,8 @@ Page({
     this.session = java.sessionVersion();
     this.focusOffer = params.preview === '1' ? '' : params.offerId || '';
     this.source = params.source === 'invite' ? 'invite' : 'direct';
+    this.sharedPost = this.source === 'invite' && params.preview !== '1' && !this.focusOffer
+      ? require('../../post-share').detailPath(params.postId) : '';
     this.reader = params.preview === '1' ? null : java;
     this.previewAllowed = params.preview === '1' && java.consumePreview();
     this.setData({ singleOffer:!!this.focusOffer, canPreview: java.canPreview(), localTestResident: java.identity()?.method === 'dev', preview: params.preview === '1' });
@@ -40,6 +42,7 @@ Page({
     if (this.session !== session) {
       this.session = session;
       this.attempt = null;
+      this.sharedPost = '';
       this.visit = null;
       if (this.data.preview) {
         this.reader = null;
@@ -64,6 +67,14 @@ Page({
     this.setData({ status: me.status, title: this.data.preview ? '测试住户预览' : labels[me.status],
       nickname: me.nickname || this.data.nickname, canChat: realMember && actions.includes('chat.send'),
       canBook: realMember && actions.includes('drafts.create') });
+    // 待审期间不读原帖。通过审核后由详情页再次按当前住户身份读取。
+    if (realMember && this.sharedPost) {
+      const visit = this.visit;
+      wx.reLaunch({url:this.sharedPost, fail:() => {
+        if (this.visit === visit) this.setData({error:'暂时无法打开分享的帖子，请刷新重试。'});
+      }});
+      return true;
+    }
   },
   readFailed(err) {
     if (!this.visit) return;
@@ -91,7 +102,7 @@ Page({
       }
       const me = await this.reader.getMe();
       if (this.visit !== visit) return;
-      this.profile(me);
+      if (this.profile(me)) return;
       if (me.status === 'approved') {
         if (this.focusOffer) {
           const row = await require('../../resident-board').offer(this.focusOffer);
@@ -128,7 +139,7 @@ Page({
       try {
         const me = await java.getMe();
         if (this.visit !== visit) return;
-        this.profile(me);
+        if (this.profile(me)) return;
         if (me.status === 'approved') await this.loadOffers('');
         if (me.status === 'pending' || me.status === 'approved') return;
       } catch (_) { /* Keep the original application error available for retry. */ }

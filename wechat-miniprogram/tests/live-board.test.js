@@ -41,7 +41,8 @@ test('实时详情、匿名留言、发帖和我的发布使用同一服务，�
   const calls=[];
   const dto = {postId:'meal-post',category:'meal',title:'一荤一素',state:'open',body:'交接点门口取餐',
     displayPriceFen:1800,serviceDate:'2099-01-03',slots:['lunch'],photos:[],createdAt:'2026-12-05T00:00:00Z',
-    cutoffAt:'2099-01-03T00:00:00Z',version:2,mine:true,offer:{offerId:'right-offer',slots:['lunch'],remainingQty:1}};
+    cutoffAt:'2099-01-03T00:00:00Z',version:2,mine:true,offer:{offerId:'right-offer',slots:['lunch'],remainingQty:1,
+      unitPriceFen:1800,termsVersion:1,serviceDate:'2099-01-03'}};
   await host(t,q=>{
     calls.push(q.path);
     if (q.path==='/api/v1/posts/meal-post') return dto;
@@ -49,7 +50,7 @@ test('实时详情、匿名留言、发帖和我的发布使用同一服务，�
       if(q.method==='POST'){sent=q;return {};}
       return {items:[],nextCursor:null};
     }
-    if(q.path==='/api/v1/order-drafts'){draft=q;return {draftId:'d1'};}
+    if(q.path==='/api/v1/order-drafts'){draft=q;return {...dto.offer,...q.data,draftId:'d1',totalFen:1800,expiresAt:dto.cutoffAt};}
     if(q.path==='/api/v1/posts' && q.method==='OPTIONS')return 'GET, POST, OPTIONS';
     if(q.path==='/api/v1/posts' && q.method==='POST'){published=q;return dto;}
     if(q.path==='/api/v1/posts?mine=true') return {items:[dto],nextCursor:null};
@@ -66,6 +67,7 @@ test('实时详情、匿名留言、发帖和我的发布使用同一服务，�
   detail.setData({anonymous:true,building:'三栋',room:'',draft:'几点到？'});await detail.send();
   assert.deepEqual(sent.data,{body:'几点到？',visibility:'anonymous',building:'三栋'});
   await detail.bookManual();assert.equal(draft.data.offerId,'right-offer');assert.equal(draft.data.slot,'lunch');
+  assert.equal(route,'/pages/chat/index?handoff=1');
   const mine=view('board',{tab:'mine'});await mine.reload();assert.equal(mine.data.items[0].id,'meal-post');
 });
 
