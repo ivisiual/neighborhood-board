@@ -18,7 +18,7 @@ async function host(t) {
         abort() { this.aborted = true; options.fail({errMsg:'abort'}); },
         onChunkReceived(fn) { this.receive = fn; },
         push(data) { this.receive({data:typeof data === 'string' ? bytes(data) : data}); },
-        end(statusCode=200,data='') { options.success({statusCode,data}); },
+        end(statusCode=200,data='',header={}) { options.success({statusCode,data,header}); },
         done(text,extra={}) {
           this.push(line({type:'done',reply:{messageId:options.data.messageId,conversationId:'chat',kind:'text',text,...extra}}));
           this.end();
@@ -49,6 +49,100 @@ async function host(t) {
   await page.onShow();
   return {page,tasks,legacy,routes};
 }
+
+test('流式 429 使用响应头倒计时，等待时拦截快捷按钮、连点和键盘确认，保留草稿和原问题编号', async t => {
+  const {page,tasks,legacy}=await host(t);
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  page.edit({detail:{value:'今晚有什么饭'}});
+  const first=page.send(); await tick();
+  tasks[0].end(429,bytes('{"code":"RATE_LIMITED"}'),{'retry-after':'5'});
+  await first;
+  assert.equal(page.data.retrySeconds,5);
+  assert.equal(page.data.draft,'今晚有什么饭');
+  assert.equal(page.data.canRetry,true);
+  const original=tasks[0].options.data;
+  t.mock.timers.tick(1000);
+  assert.equal(page.data.retrySeconds,4);
+  await page.retry();
+  await page.send('社区规则');
+  await page.openPreferences();
+  await page.send({type:'confirm',detail:{value:'新问题还在写'}});
+  assert.equal(page.data.draft,'新问题还在写');
+  t.mock.timers.tick(3999);
+  assert.equal(page.data.retrySeconds,1);
+  await page.retry();
+  assert.equal(page.session.pending.messageId,original.messageId);
+  t.mock.timers.tick(1);
+  await tick();
+  assert.equal(page.data.retrySeconds,0);
+  assert.equal(tasks.length,1);
+  const retry=page.retry(); await page.retry(); await tick();
+  assert.equal(tasks.length,2);
+  assert.deepEqual(tasks[1].options.data,original);
+  tasks[1].done('晚饭菜单');
+  await retry;
+  assert.deepEqual(page.data.turns.map(turn=>turn.text),['今晚有什么饭','晚饭菜单']);
+  assert.equal(page.data.draft,'新问题还在写');
+  assert.equal(page.data.canRetry,false);
+  assert.equal(legacy.length,0);
+});
+
+test('429 离开页面暂停计时，返回按绝对时间恢复，到期和切号都不重发',async t=>{
+  const {page,tasks}=await host(t);
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  const waiting=page.send('查菜单'); await tick();
+  tasks[0].end(429,'',{'Retry-After':'60'});
+  await waiting;
+  page.onHide();
+  t.mock.timers.tick(56050);
+  assert.equal(page.data.retrySeconds,60);
+  await page.onShow();
+  assert.equal(page.data.retrySeconds,4);
+  t.mock.timers.tick(950);
+  assert.equal(page.data.retrySeconds,3);
+  page.onHide();
+  t.mock.timers.tick(3000);
+  await page.onShow();
+  assert.equal(page.data.retrySeconds,0);
+  assert.equal(tasks.length,1);
+  const retry=page.retry(); await tick();
+  tasks[1].end(429,'',{'Retry-After':'30'});
+  await retry;
+  assert.equal(page.data.retrySeconds,30);
+  page.onHide(); await java.logout(); await java.loginDev(); await page.onShow();
+  assert.equal(page.data.retrySeconds,0);
+  assert.equal(page.data.canRetry,false);
+  assert.deepEqual(page.data.turns,[]);
+  assert.equal(page.session.pending,null);
+  const next=page.send('新住户'); await tick();
+  assert.notEqual(tasks[2].options.data.messageId,tasks[1].options.data.messageId);
+  tasks[2].done('你好'); await next;
+  page.onUnload();
+  t.mock.timers.tick(60000);
+  assert.equal(tasks.length,3);
+});
+
+test('普通 HTTP 的 Retry-After 同样生效，重新开聊不能绕过，缺失秒数不伪造等待时间',async t=>{
+  const {page,tasks}=await host(t);
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+  delete wx.canIUse;
+  java.setTransport(null);
+  const first=page.send('菜单'); await tick();
+  tasks[0].end(429,{code:'RATE_LIMITED'},{'RETRY-AFTER':'3'});
+  await first;
+  assert.equal(page.data.retrySeconds,3);
+  page.clearThread();
+  await page.send('新话题');
+  assert.equal(tasks.length,1);
+  t.mock.timers.tick(3000);
+  assert.equal(page.data.retrySeconds,0);
+  const next=page.send('新话题'); await tick();
+  tasks[1].end(429,{code:'RATE_LIMITED'});
+  await next;
+  assert.equal(page.data.retrySeconds,0);
+  assert.match(page.data.messageError,/稍后/);
+  assert.equal(page.data.canRetry,true);
+});
 
 test('真实请求逐字节接收中文、表情和多行，向上阅读时不抢滚动，最终完整回复替换临时气泡',async t=>{
   const {page,tasks,legacy}=await host(t);

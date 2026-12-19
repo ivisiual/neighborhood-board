@@ -9,6 +9,17 @@ function userTurn(text, messageId) {
   return { id: 'u-' + messageId, role: 'user', text, messageId };
 }
 
+// Java 按住户限流。只在本次登录内共享到期时间，不共享消息和输入内容。
+let chatLimit;
+
+function waitMillis() {
+  if (!chatLimit) return 0;
+  const left = chatLimit.until - Date.now();
+  if (chatLimit.owner === java.sessionVersion() && left > 0) return left;
+  chatLimit = null;
+  return 0;
+}
+
 function activeReceipt(order) {
   return order && !order.demo && order.status === 'SUBMITTED';
 }
@@ -39,7 +50,20 @@ Page({
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
     streamText: '', streamStatus: '', sending: false, saving: false, error: '', messageError: '', canRetry: false, recoverIndex: -1,
     dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
-    realStatus: '', canChat: false, canBook: false, accessError: '', preferenceEditor: null
+    realStatus: '', canChat: false, canBook: false, accessError: '', preferenceEditor: null, retrySeconds: 0
+  },
+  refreshWait() {
+    clearTimeout(this.waitTimer);
+    const left = this.data.mode === 'real' ? waitMillis() : 0;
+    const retrySeconds = Math.ceil(left / 1000);
+    if (this.data.retrySeconds !== retrySeconds) this.setData({ retrySeconds });
+    if (left && !this.hidden) {
+      const epoch = this.epoch;
+      this.waitTimer = setTimeout(() => {
+        if (!this.hidden && this.currentAccount(epoch)) this.refreshWait();
+      }, left % 1000 || 1000);
+    }
+    return left > 0;
   },
   stopStream() {
     const stream = this.stream;
@@ -139,11 +163,13 @@ Page({
   onShow() {
     if (this.redirectingToOrders) return;
     this.hidden = false;
+    this.refreshWait();
     this.viewEvent = this.viewEvent || 'pending';
     if (this.data.mode === 'real') return this.refreshAccess();
   },
   onHide() {
     this.hidden = true;
+    clearTimeout(this.waitTimer);
     this.confirmingAction = null;
     this.viewEvent = null;
     this.accessRevision = (this.accessRevision || 0) + 1;
@@ -156,12 +182,19 @@ Page({
     this.sending = false;
     if (this.currentAccount(this.epoch)) this.messageProblem('回复已中断，重试可继续查看结果。', stream.typed);
   },
-  onUnload() { this.viewEvent = null; this.epoch += 1; this.stopStream(); },
+  onUnload() {
+    this.hidden = true;
+    clearTimeout(this.waitTimer);
+    this.viewEvent = null;
+    this.epoch += 1;
+    this.stopStream();
+  },
   clearThread() {
     this.resetSession();
     this.setData({ streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, preferenceEditor: null, anchor: '',
       booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', messageError: '', canRetry: false,
       recoverIndex: -1, contextTitle: '', contextBook: '' });
+    this.refreshWait();
   },
   clearPrivateTurns(realStatus) {
     this.clearThread();
@@ -278,6 +311,7 @@ Page({
     }
     this.clearThread();
     this.setData({ mode, toolsOpen: false, dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: '' });
+    this.refreshWait();
     if (mode === 'real') return this.refreshAccess();
   },
   onReady() { this.measureThread(); },
@@ -451,7 +485,7 @@ Page({
     const value = confirm ? e.detail.value : this.data.draft;
     const text = String(preset || value || '').trim();
     if (this.hidden) return;
-    if (this.sending || this.saving) {
+    if (this.sending || this.saving || this.refreshWait()) {
       // 键盘确认事件可能先于最后一次 input，不自动发送第二条，也不把重复确认填回去。
       if (confirm && text && text !== this.session.pending?.text) this.edit(e);
       return;
@@ -501,6 +535,16 @@ Page({
         preferenceEditor: mode === 'real' ? preferenceEditor(body.text, reply) : null });
     } catch (err) {
       if (stream?.cancelled || !this.currentAccount(epoch, err)) return;
+      if (err?.status === 429) {
+        const seconds = Number(err.retryAfter);
+        const until = Date.now() + seconds * 1000;
+        if (/^\d+$/.test(err.retryAfter) && seconds > 0 && Number.isSafeInteger(until)) {
+          chatLimit = { owner: this.accountVersion, until };
+          this.refreshWait();
+          return this.messageProblem('可以重试上一条消息，也可以继续提问。', !preset);
+        }
+        return this.messageProblem('请求过于频繁，请稍后再试。', !preset);
+      }
       this.messageProblem(err?.message || '真实服务连不上，请重试', !preset);
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
