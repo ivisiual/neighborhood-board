@@ -55,10 +55,14 @@ Page({
     this.setData({ ...closed, items: [], next: '', busy: true, restricted: false, error: '', visibleOrderNumber:'' });
   },
   onUnload() { this.onHide(); this.attempts = null; },
-  onPullDownRefresh() { return this.reload().finally(() => wx.stopPullDownRefresh()); },
+  onPullDownRefresh() {
+    // 二次确认和写后查回共用当前列表版本，不能在中途用旧列表覆盖结果。
+    if (this.data.saving && this.current(this.revision)) return wx.stopPullDownRefresh();
+    return this.reload().finally(() => wx.stopPullDownRefresh());
+  },
   switchSide(event) {
     const side = event.currentTarget.dataset.side;
-    if (!['buyer', 'seller'].includes(side) || side === this.data.side) return;
+    if (this.data.saving || !['buyer', 'seller'].includes(side) || side === this.data.side) return;
     if (wx.pageScrollTo) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
     return this.startList(side);
   },

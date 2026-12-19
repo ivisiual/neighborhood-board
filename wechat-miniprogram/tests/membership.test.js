@@ -264,7 +264,7 @@ test('客服和预订关闭时，住户直接查单，不发送聊天或提交�
   chat.quickOrders(); assert.equal(routes[2],'/pages/orders/index');
   assert.deepEqual(chat.data.turns,[]);
   chat.setData({turns:[{draft:{draftId:'first'}}]});
-  await chat.submitOrder(tap({index:0})); await chat.send('今晚有什么饭');
+  await chat.submitOrder(tap({index:0,draftId:'first'})); await chat.send('今晚有什么饭');
   assert.equal(chat.confirmKeys.first, undefined);
   assert.equal(seen.filter(path=>path.endsWith('/orders')).length,1);
   assert.equal(seen.some(path=>path.endsWith('/messages') || path.endsWith('/confirm')),false);
@@ -445,11 +445,77 @@ test('菜单按分即时计算合计，限制份数并保留弱网重试的选�
   assert.equal(entry.data.totalLabel,'33.70 元');await entry.book();
   assert.deepEqual(drafts[0].data,{offerId:'chicken',slot:'dinner',qty:2});
   assert.equal(drafts[0].header['Idempotency-Key'],drafts[1].header['Idempotency-Key']);
+  await entry.book();
+  assert.equal(drafts.length,2);
   assert.deepEqual(routes,['/pages/chat/index?handoff=1']);
   entry.selectOffer(tap({id:'many'}));for(let i=0;i<7;i++)entry.changeQty(tap({delta:1}));
   assert.equal(entry.data.qty,5);assert.equal(entry.data.totalLabel,'84.25 元');
   await entry.selectDate(choose('2099-02-01'));assert.deepEqual(entry.data.offers,[]);assert.equal(entry.data.selected,null);
   await entry.clearDate();assert.equal(entry.data.offers.length,3);
+});
+
+test('准备草稿时切到我的订单，迟到的草稿不会抢回页面、留下核对卡或阻塞返回刷新', async t => {
+  const routes = [];
+  const model = require('../miniprogram/chat-model');
+  let finish, reads = 0, writes = 0;
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test'}};
+    if (req.path.endsWith('/me')) return {body:{status:'approved',allowedActions:['drafts.create']}};
+    if (req.path.endsWith('/offers')) return {body:{items:[offer('2026-12-06', 'meal-' + ++reads)]}};
+    assert.equal(req.path, '/api/v1/order-drafts');
+    writes++;
+    return new Promise(done => { finish = done; });
+  });
+  wx.navigateTo = ({url}) => routes.push(url);
+  await java.loginWechat();
+  const view = page('resident');
+  view.onLoad({});
+  await view.onShow();
+  view.selectOffer(tap({id:'meal-1'}));
+  const pending = view.book();
+  await view.book();
+  await new Promise(done => setImmediate(done));
+  view.openOrders();
+  view.onHide();
+  await view.onShow();
+  finish({body:{draftId:'old-draft'}});
+  await pending;
+  assert.equal(writes, 1);
+  assert.deepEqual(routes, ['/pages/orders/index']);
+  assert.equal(model.consume(), null);
+  assert.equal(view.data.offers[0].offerId, 'meal-2');
+  assert.equal(view.data.selected, null);
+  assert.equal(view.data.busy || view.data.preparingDraft, false);
+});
+
+test('切换住户后旧菜单响应不能影响新的申请页，也不带出上一位的昵称和楼栋', async t => {
+  let finish, login = 0;
+  environment(t, async req => {
+    if (req.path.endsWith('/auth/wechat')) return {body:{accessToken:'test-' + ++login}};
+    if (req.path.endsWith('/auth/logout')) return {status:204};
+    if (req.path.endsWith('/me')) return {body:login === 1
+      ? {status:'approved',nickname:'原住户',allowedActions:['drafts.create']}
+      : {status:'new'}};
+    assert.equal(req.path, '/api/v1/offers');
+    return new Promise(done => { finish = done; });
+  });
+  await java.loginWechat();
+  const view = page('resident');
+  view.onLoad({});
+  const pending = view.onShow();
+  await new Promise(done => setImmediate(done));
+  assert.equal(view.data.nickname, '原住户');
+  view.setData({building:'原楼栋'});
+  view.onHide();
+  await java.logout();
+  await java.loginWechat();
+  await view.onShow();
+  finish({body:{items:[offer('2026-12-06', 'old')]}});
+  await pending;
+  assert.equal(view.data.status, 'new');
+  assert.deepEqual(view.data.offers, []);
+  assert.equal(view.data.nickname + view.data.building + view.data.error, '');
+  assert.equal(view.data.canBook || view.data.busy, false);
 });
 
 test('复制订单号失败时可以直接查看完整编号', t => {

@@ -51,6 +51,7 @@ async function verifyResidentFlags({ browser, webUrl, resident, meal, order, rou
         await resident.book()
         assert.equal(resident.data.error, '')
         assert.equal(routes.at(-1), '/pages/chat/index?handoff=1', '客服暂停时仍能手动预订')
+        resident.onHide()
       }
       if (!booking && !assistant) {
         resident.openOrders()
@@ -107,7 +108,7 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     global.wx = {
       getDeviceInfo: () => ({ platform:'devtools' }),
       login({success}) { loginCalls++; const code=randomUUID(); codes.add(code); success({code}) },
-      navigateTo({url}) { routes.push(url) },
+      navigateTo({url,success}) { routes.push(url); success?.() },
       reLaunch({url,complete}) { routes.push(url); complete?.() },
       async request({url,method,header,data,success,fail}) {
         try {
@@ -169,16 +170,18 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     resident.changeQty({currentTarget:{dataset:{delta:1}}})
     await resident.book()
     assert.equal(routes.at(-1),'/pages/chat/index?handoff=1',resident.data.error)
+    // 微信在成功跳转时隐藏住户页，返回后再触发 onShow，开始一次新的访问。
+    resident.onHide()
     const chat = openPage('chat',{handoff:'1'})
     await chat.onShow()
     assert.equal(chat.data.turns[0].draft.totalFen,3600)
     assert.equal(stock(),before)
     assert.equal((await java.listOrders()).items.length,0)
     dropNextConfirm = true
-    await chat.submitOrder({currentTarget:{dataset:{index:0}}})
+    await chat.submitOrder({currentTarget:{dataset:{index:0,draftId:chat.data.turns[0].draft.draftId}}})
     assert.equal(dropNextConfirm,false,'确认已经由 Java 处理，客户端未收到成功回包')
     assert.equal(chat.data.recoverIndex,0)
-    await chat.lookupOrder({currentTarget:{dataset:{index:0}}})
+    await chat.lookupOrder({currentTarget:{dataset:{index:0,draftId:chat.data.turns[0].draft.draftId}}})
     const order=chat.data.turns[0].order
     assert.ok(order.orderId)
     assert.equal((await java.listOrders()).items.length,1)

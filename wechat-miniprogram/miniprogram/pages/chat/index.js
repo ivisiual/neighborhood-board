@@ -13,6 +13,14 @@ function activeReceipt(order) {
   return order && !order.demo && order.status === 'SUBMITTED';
 }
 
+// 服务端检查过已存在的订单后，才会明确返回下列业务拒绝。
+const declined = new Map([
+  ['DRAFT_EXPIRED', '草稿已过期'],
+  ['CUTOFF_REACHED', '餐食已截单'],
+  ['OUT_OF_STOCK', '剩余份数不足'],
+  ['TERMS_CHANGED', '餐食报价已变化']
+]);
+
 // 按钮和助手回执共用同一条规则，保留消息位置，避免重新编号其他卡片。
 function dropDraft(turns, index) {
   const turn = turns[index];
@@ -29,7 +37,7 @@ function receiptText(order) {
 Page({
   data: {
     mode: 'demo', canDemo: false, contextTitle: '', contextBook: '', turns: [], draft: '',
-    streamText: '', streamStatus: '', sending: false, saving: false, error: '', canRetry: false, recoverIndex: -1,
+    streamText: '', streamStatus: '', sending: false, saving: false, error: '', messageError: '', canRetry: false, recoverIndex: -1,
     dropResponse: false, anchor: '', toolsOpen: false, booking: null, unseen: false, keyboard: 0, canSend: false,
     realStatus: '', canChat: false, canBook: false, accessError: '', preferenceEditor: null
   },
@@ -44,8 +52,8 @@ Page({
     stream.finish?.();
     stream.abort?.();
   },
-  beginStream() {
-    const stream = {fragments:[], text:'', timer:null, lastPaint:0};
+  beginStream(typed) {
+    const stream = {fragments:[], text:'', timer:null, lastPaint:0, typed};
     this.stream = stream;
     const active = () => this.stream === stream && this.accountVersion === java.sessionVersion();
     // 只消费服务端已发的 delta。突发分块合并刷新，done 后最多再用十帧收尾。
@@ -93,6 +101,7 @@ Page({
     this.accountVersion = java.sessionVersion();
     this.session = blankSession();
     this.confirmKeys = Object.create(null);
+    this.confirmingAction = null;
     this.cardDraft = null;
     this.sending = false;
     this.saving = false;
@@ -129,21 +138,50 @@ Page({
   },
   onShow() {
     if (this.redirectingToOrders) return;
+    this.hidden = false;
     this.viewEvent = this.viewEvent || 'pending';
     if (this.data.mode === 'real') return this.refreshAccess();
   },
-  onHide() { this.viewEvent = null; this.accessRevision = (this.accessRevision || 0) + 1; },
+  onHide() {
+    this.hidden = true;
+    this.confirmingAction = null;
+    this.viewEvent = null;
+    this.accessRevision = (this.accessRevision || 0) + 1;
+    if (this.data.keyboard) this.setData({keyboard:0});
+    // 已收齐的回复直接结束逐帧绘制。其余请求保留原消息号，由住户决定是否重试。
+    const stream = this.stream;
+    if (!stream) return;
+    if (stream.finish) return stream.finish();
+    this.stopStream();
+    this.sending = false;
+    if (this.currentAccount(this.epoch)) this.messageProblem('回复已中断，重试可继续查看结果。', stream.typed);
+  },
   onUnload() { this.viewEvent = null; this.epoch += 1; this.stopStream(); },
   clearThread() {
     this.resetSession();
     this.setData({ streamText:'', streamStatus:'', turns: [], draft: '', canSend: false, preferenceEditor: null, anchor: '',
-      booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', canRetry: false,
+      booking: null, unseen: false, saving: false, sending: false, keyboard: 0, error: '', messageError: '', canRetry: false,
       recoverIndex: -1, contextTitle: '', contextBook: '' });
   },
   clearPrivateTurns(realStatus) {
     this.clearThread();
     this.setData({ realStatus: realStatus || 'error', canChat: false, canBook: false,
       accessError: realStatus ? '' : '登录状态已变化，请刷新服务状态。' });
+  },
+  // 旧会话的请求只能结束自身，不能清除新会话；同一页面换号时立即撤下私有内容。
+  currentAccount(epoch, error) {
+    if (this.epoch !== epoch) return false;
+    if (this.data.mode === 'demo') return true;
+    if (this.accountVersion !== java.sessionVersion() || error?.code === 'SESSION' || error?.status === 401) {
+      this.clearPrivateTurns('');
+      return false;
+    }
+    if (error?.code === 'MEMBER_REVOKED' || error?.code === 'MEMBER_PENDING' ||
+        (error?.status === 403 && error.code !== 'FEATURE_DISABLED')) {
+      this.clearPrivateTurns('restricted');
+      return false;
+    }
+    return true;
   },
   async refreshReceipts(epoch, revision) {
     // One list request per return, even when several messages reference the same order.
@@ -189,7 +227,7 @@ Page({
     this.setData({ realStatus: 'loading', canChat: false, canBook: false, accessError: '' });
     try {
       const me = await java.getMe();
-      if (this.epoch !== epoch || this.accessRevision !== revision) return;
+      if (this.accessRevision !== revision || !this.currentAccount(epoch)) return;
       const actions = me.allowedActions || [];
       if (me.status !== 'approved') {
         this.clearPrivateTurns('restricted');
@@ -233,7 +271,11 @@ Page({
   switchMode(e) {
     const mode = e.currentTarget.dataset.mode;
     if ((mode !== 'demo' && mode !== 'real') || mode === this.data.mode) return;
-    if (!this.data.canDemo || this.saving) return;
+    if (!this.data.canDemo || this.saving || this.sending) return;
+    if (this.data.turns.some(turn => turn.recovery)) {
+      wx.showToast?.({ title: '请先查订单确认结果', icon: 'none' });
+      return;
+    }
     this.clearThread();
     this.setData({ mode, toolsOpen: false, dropResponse: false, realStatus: '', canChat: false, canBook: false, accessError: '' });
     if (mode === 'real') return this.refreshAccess();
@@ -245,6 +287,7 @@ Page({
     }).exec();
   },
   keyboardChange(e) {
+    if (this.hidden) return;
     const keyboard = Math.max(0, Number(e.detail.height) || 0);
     this.setData({ keyboard }, () => {
       this.measureThread();
@@ -275,7 +318,10 @@ Page({
     if (this.follow) this.jumpLatest();
     else this.setData({ unseen: true });
   },
-  edit(e) { this.setData({ draft: e.detail.value, canSend: !!e.detail.value.trim() }); },
+  edit(e) {
+    if (!this.hidden && this.currentAccount(this.epoch))
+      this.setData({ draft: e.detail.value, canSend: !!e.detail.value.trim() });
+  },
   toggleTools() { this.setData({ toolsOpen: !this.data.toolsOpen }); },
   toggleDrop() { if (this.data.canDemo) this.setData({ dropResponse: !this.data.dropResponse }); },
   startBooking(e) {
@@ -305,7 +351,7 @@ Page({
   closeBooking() { if (!this.saving) this.setData({ booking: null }); },
   async requestDraft() {
     const booking = this.data.booking;
-    if (!booking || !booking.slot || this.sending || this.saving) return;
+    if (!booking || !booking.slot || this.hidden || this.sending || this.saving || !this.currentAccount(this.epoch)) return;
     const choice = booking.title + '，' + (booking.slot === 'lunch' ? '午餐' : '晚餐') + booking.qty + '份';
     if (this.data.mode === 'demo') {
       this.closeBooking();
@@ -320,7 +366,7 @@ Page({
     this.setData({ saving: true, error: '' });
     try {
       const draft = await java.createDraft(body, this.cardDraft.key);
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch)) return;
       this.cardDraft = null;
       const messageId = uuid();
       const card = present({ messageId, conversationId: this.session.conversationId, kind: 'draft',
@@ -328,7 +374,7 @@ Page({
       const selected = userTurn([booking.serviceDate, choice].filter(Boolean).join(' · '), messageId);
       this.received({ booking: null, turns: this.data.turns.concat(selected, card) });
     } catch (err) {
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch, err)) return;
       this.setData({ error: err.message || '草稿生成失败，请重试。' });
       if (err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
@@ -343,14 +389,19 @@ Page({
     return this.send(text);
   },
   canManageChat() {
-    if (this.data.mode !== 'real' || !this.data.canChat || this.sending || this.saving) return false;
-    if (this.accountVersion === java.sessionVersion()) return true;
-    this.clearPrivateTurns('');
-    return false;
+    return this.data.mode === 'real' && this.data.canChat && !this.hidden && !this.sending &&
+      !this.saving && this.currentAccount(this.epoch);
   },
   confirmChatAction(title, content, confirmText, action) {
+    if (this.confirmingAction) return;
     const epoch = this.epoch, revision = this.accessRevision, last = this.data.turns.length;
-    wx.showModal({ title, content, confirmText, success: result => {
+    const token = this.confirmingAction = {};
+    const release = () => {
+      if (this.confirmingAction === token) this.confirmingAction = null;
+    };
+    wx.showModal({ title, content, confirmText, fail: release, success: result => {
+      if (this.confirmingAction !== token) return;
+      release();
       if (result.confirm && this.epoch === epoch && this.accessRevision === revision &&
           this.data.turns.length === last && this.canManageChat()) return action();
     } });
@@ -387,15 +438,29 @@ Page({
     this.confirmChatAction('清空饮食偏好？', '本小区后续的餐食推荐将不再参考已保存的口味。', '清空',
       () => this.send('清空我的偏好'));
   },
+  messageProblem(message, typed) {
+    const pending = this.session.pending;
+    if (!pending) return;
+    const restored = typed && !this.data.draft ? { draft: pending.text, canSend: true } : {};
+    this.setData({ ...restored, streamText:'', streamStatus:'', sending:false, error:message,
+      messageError:message, canRetry:true });
+  },
   async send(e) {
     const preset = typeof e === 'string' ? e : e && e.currentTarget && e.currentTarget.dataset.text;
-    const value = !preset && e && e.type === 'confirm' ? e.detail.value : this.data.draft;
+    const confirm = e?.type === 'confirm' && typeof e.detail?.value === 'string';
+    const value = confirm ? e.detail.value : this.data.draft;
     const text = String(preset || value || '').trim();
+    if (this.hidden) return;
+    if (this.sending || this.saving) {
+      // 键盘确认事件可能先于最后一次 input，不自动发送第二条，也不把重复确认填回去。
+      if (confirm && text && text !== this.session.pending?.text) this.edit(e);
+      return;
+    }
+    if (this.data.mode === 'real' && !this.canManageChat()) return;
     if (!text) {
       if (wx.showToast) wx.showToast({ title: '请填写消息', icon: 'none' });
       return;
     }
-    if (this.sending || this.saving || (this.data.mode === 'real' && !this.canManageChat())) return;
     this.sending = true;
     const epoch = this.epoch;
     const mode = this.data.mode;
@@ -404,21 +469,24 @@ Page({
     if (!turns.some(turn => turn.role === 'user' && turn.messageId === body.messageId))
       turns.push(userTurn(body.text, body.messageId));
     this.cardDraft = null;
-    this.setData({ turns, streamText:'', streamStatus:'', booking: null, preferenceEditor: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', canRetry: false, recoverIndex: -1 });
+    this.setData({ turns, streamText:'', streamStatus:'', booking: null, preferenceEditor: null, ...(preset ? {} : { draft: '', canSend: false }), sending: true, error: '', messageError:'', canRetry: false, recoverIndex: -1 });
     this.jumpLatest();
+    const stream = mode === 'real' ? this.beginStream(!preset) : null;
     try {
       const reply = mode === 'demo'
         ? demoReply(this.session, body.text, Date.now(), this.data.contextTitle)
-        : await java.sendMessage(body, this.beginStream());
-      if (this.epoch !== epoch) return;
-      if (this.stream) await this.stream.drain();
-      if (this.epoch !== epoch) return;
-      if (mode === 'real' && this.accountVersion !== java.sessionVersion()) return this.clearPrivateTurns('');
+        : await java.sendMessage(body, stream);
+      if (stream?.cancelled || !this.currentAccount(epoch)) return;
+      if (reply?.messageId !== body.messageId || typeof reply.text !== 'string' || !reply.kind ||
+          (body.conversationId && reply.conversationId && reply.conversationId !== body.conversationId))
+        throw Error('回复与本次提问不匹配，请重试。');
+      if (stream) await stream.drain();
+      if (stream?.cancelled || !this.currentAccount(epoch)) return;
       const view = present(reply, { demo: mode === 'demo', question: body.text });
       remember(this.session, reply);
       const next = this.data.turns.slice();
       const dismissed = reply.dismissedDraftId;
-      if (mode === 'real' && reply.kind === 'text' && reply.messageId === body.messageId &&
+      if (mode === 'real' && reply.kind === 'text' &&
           typeof dismissed === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(dismissed) &&
           !this.confirmKeys[dismissed]) {
         next.forEach((turn, index) => {
@@ -432,17 +500,11 @@ Page({
       this.received({ turns: next, streamText:'', streamStatus:'', sending:false,
         preferenceEditor: mode === 'real' ? preferenceEditor(body.text, reply) : null });
     } catch (err) {
-      if (this.epoch !== epoch) return;
-      if (mode === 'real' && (this.accountVersion !== java.sessionVersion() || err?.code === 'SESSION' || err?.status === 401))
-        return this.clearPrivateTurns('');
-      if (err?.code === 'MEMBER_REVOKED' || err?.code === 'MEMBER_PENDING' ||
-          (err?.status === 403 && err.code !== 'FEATURE_DISABLED')) return this.clearPrivateTurns('restricted');
-      // Restore a failed typed question without overwriting anything composed while waiting.
-      const restored = !preset && !this.data.draft ? { draft: body.text, canSend: true } : {};
-      this.setData({ ...restored, streamText:'', streamStatus:'', sending:false, error: (err && err.message) || '真实服务连不上，请重试', canRetry: true });
+      if (stream?.cancelled || !this.currentAccount(epoch, err)) return;
+      this.messageProblem(err?.message || '真实服务连不上，请重试', !preset);
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
-      if (this.epoch === epoch) {
+      if (this.epoch === epoch && !stream?.cancelled) {
         this.stopStream();
         this.sending = false;
         if (this.data.sending) this.setData({ sending:false, streamStatus:'', streamText:'' });
@@ -462,6 +524,7 @@ Page({
     if (this.data.realStatus === 'approved') wx.navigateTo({ url: '/pages/orders/index' });
   },
   async openPostReference(e) {
+    if (this.hidden || !this.currentAccount(this.epoch)) return;
     const { index, ref } = e.currentTarget.dataset;
     const turn = this.data.turns[index];
     const source = turn && turn.postReferences && turn.postReferences[ref];
@@ -481,13 +544,14 @@ Page({
     update({ loading: true, problem: '' });
     try {
       const post = await require('../../resident-board').getPost(source.postId);
+      if (!this.currentAccount(epoch)) return;
       if (!post || post.postId !== source.postId) throw Object.assign(new Error('原帖不可用'), {status:404});
       update({ loading: false });
       if (this.epoch !== epoch || this.accessRevision !== revision || this.data.realStatus !== 'approved') return;
       wx.navigateTo({url: '/pages/detail/index?id=' + encodeURIComponent(source.postId),
         fail: () => update({ problem: '详情页暂时打不开，请重试。' })});
     } catch (err) {
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch,err.status === 403 ? null : err)) return;
       const unavailable = [401,403,404,410].includes(err.status);
       update(unavailable ? { loading: false, unavailable: true, title: '', quote: '', published: '', problem: '原帖已下架或当前不可见。' }
         : { loading: false, problem: '暂时读不到原帖，请重试。' });
@@ -495,6 +559,7 @@ Page({
     }
   },
   async openCitation(e) {
+    if (this.hidden || !this.currentAccount(this.epoch)) return;
     const index = Number(e.currentTarget.dataset.index);
     if (this.data.mode === 'real' && this.data.realStatus !== 'approved') return;
     const citeIndex = Number(e.currentTarget.dataset.cite);
@@ -518,50 +583,67 @@ Page({
     update({ loading: true, problem: '' });
     try {
       const doc = await java.knowledge(item.docId, item.version);
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch)) return;
       const sameVersion = doc.docId === item.docId && doc.version === item.version;
       const section = sameVersion && (doc.sections || []).find(row => row.section === item.section);
       update({ opened: true, loading: false, missing: !section, body: section ? section.text : '原文中未找到该段落。', note: doc.title });
     } catch (err) {
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch,err)) return;
       const missing = err.status === 404;
       update({ opened: missing, loading: false, missing, body: missing ? '这条引用已撤回或当前不可见。' : '',
         problem: missing ? '' : '暂时无法读取，点此重试' });
     }
   },
+  // 重新开聊或换账号后，同一个消息下标可能已被另一份草稿占用。
+  draftFromTap(e) {
+    if (this.hidden || this.sending || this.saving || !this.currentAccount(this.epoch)) return;
+    const { index: raw, draftId } = e?.currentTarget?.dataset || {};
+    const index = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    if (!Number.isSafeInteger(index) || index < 0 || typeof draftId !== 'string' || !draftId) return;
+    const turn = this.data.turns[index];
+    if (turn?.draft?.draftId !== draftId || turn.order) return;
+    return { index, draftId, turn };
+  },
   dropDraft(e) {
-    if (this.sending || this.saving) return;
-    const index = Number(e.currentTarget.dataset.index);
+    const target = this.draftFromTap(e);
+    if (!target) return;
     const turns = this.data.turns.slice();
-    if (dropDraft(turns, index)) this.setData({ turns });
+    if (dropDraft(turns, target.index)) this.setData({ turns });
   },
   async submitOrder(e) {
-    const index = Number(e.currentTarget.dataset.index);
-    const turns = this.data.turns.slice();
-    const turn = turns[index];
-    if (!turn || !turn.draft || turn.order || this.sending || this.saving) return;
+    const target = this.draftFromTap(e);
+    if (!target) return;
+    const { index, draftId, turn } = target;
     if (this.data.mode === 'demo') {
       const order = viewOrder(demoOrder(turn.draft));
       this.session.orders.push(order);
       this.attachOrder(index, order);
       return;
     }
-    const draftId = turn.draft.draftId;
     const epoch = this.epoch;
     this.saving = true;
     this.setData({ saving: true, error: '' });
     try {
       if (!this.data.realStatus) await this.refreshAccess();
-      if (this.epoch !== epoch || this.accountVersion !== java.sessionVersion() || this.data.realStatus !== 'approved' ||
+      if (!this.currentAccount(epoch) || this.hidden || this.data.realStatus !== 'approved' ||
           this.data.turns[index]?.draft?.draftId !== draftId || (!this.data.canBook && !this.confirmKeys[draftId])) return;
       if (!this.confirmKeys[draftId]) this.confirmKeys[draftId] = uuid();
       const key = this.confirmKeys[draftId];
       const order = await java.confirmDraft(draftId, key);
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch) || this.data.turns[index]?.draft?.draftId !== draftId) return;
       if (this.data.dropResponse) throw Object.assign(new Error('未收到确认结果。可以重试确认，或按草稿回查。同一笔订单不会重复创建。'), { code: 'DROPPED' });
+      if (!order?.orderId || order.draftId !== draftId) throw Error('确认结果与草稿不匹配，请查确认结果。');
       this.attachOrder(index, order);
     } catch (err) {
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch,err) || this.data.turns[index]?.draft?.draftId !== draftId) return;
+      const reason = declined.get(err?.code);
+      if (reason) {
+        const latest = this.data.turns.slice();
+        latest[index] = {...latest[index], draft:null, recovery:'', text:reason + '，本次未下单。请查看最新菜单再选择。'};
+        delete this.confirmKeys[draftId];
+        this.setData({turns:latest, error:this.data.messageError, recoverIndex:-1});
+        return;
+      }
       this.orderProblem(index, (err && err.message) || '确认失败，请重试');
       if (err && err.code === 'FEATURE_DISABLED') await this.refreshAccess();
     } finally {
@@ -569,11 +651,11 @@ Page({
     }
   },
   async lookupOrder(e) {
-    const index = Number(e.currentTarget.dataset.index);
-    const turn = this.data.turns[index];
-    if (this.sending || this.saving || !turn || !turn.draft) return;
+    const target = this.draftFromTap(e);
+    if (!target) return;
+    const { index, draftId } = target;
     if (this.data.mode === 'demo') {
-      const found = this.session.orders.find(order => order.draftId === turn.draft.draftId);
+      const found = this.session.orders.find(order => order.draftId === draftId);
       if (!found) {
         this.setData({ error: '还没有演示订单。请先点确认。', recoverIndex: index });
         return;
@@ -582,21 +664,20 @@ Page({
       return;
     }
     const epoch = this.epoch;
-    const draftId = turn.draft.draftId;
     this.saving = true;
     this.setData({ saving: true, error: '' });
     try {
       const page = await java.listOrders(draftId);
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch) || this.data.turns[index]?.draft?.draftId !== draftId) return;
       const items = page && page.items || [];
-      const match = items.find(row => row.draftId === draftId);
+      const match = items.find(row => row.orderId && row.draftId === draftId);
       if (!match) {
         this.orderProblem(index, '还没有查到这笔订单。可使用原确认键重试。');
         return;
       }
       this.attachOrder(index, match);
     } catch (err) {
-      if (this.epoch !== epoch) return;
+      if (!this.currentAccount(epoch,err) || this.data.turns[index]?.draft?.draftId !== draftId) return;
       this.orderProblem(index, (err && err.message) || '回查失败，请重试');
     } finally {
       if (this.epoch === epoch) { this.saving = false; this.setData({ saving: false }); }
@@ -614,7 +695,7 @@ Page({
     const receipt = viewOrder(order);
     turns[index] = { ...turn, recovery: '', order: receipt, draft: null,
       text: receiptText(receipt) };
-    this.setData({ turns, error: '', recoverIndex: -1 });
+    this.setData({ turns, error: this.data.messageError, recoverIndex: -1 });
   }
 });
 

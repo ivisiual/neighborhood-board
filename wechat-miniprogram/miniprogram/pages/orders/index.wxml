@@ -1,7 +1,7 @@
 <view class="wrap reading-page orders-page">
   <view class="order-tabs">
-    <button class="order-tab {{side==='buyer'?'active':''}}" data-side="buyer" aria-pressed="{{side==='buyer'}}" bindtap="switchSide">我订的</button>
-    <button class="order-tab {{side==='seller'?'active':''}}" data-side="seller" aria-pressed="{{side==='seller'}}" bindtap="switchSide">我供应的</button>
+    <button class="order-tab {{side==='buyer'?'active':''}}" disabled="{{saving}}" data-side="buyer" aria-pressed="{{side==='buyer'}}" bindtap="switchSide">我订的</button>
+    <button class="order-tab {{side==='seller'?'active':''}}" disabled="{{saving}}" data-side="seller" aria-pressed="{{side==='seller'}}" bindtap="switchSide">我供应的</button>
   </view>
   <view wx:for="{{items}}" wx:key="orderId" class="order-card">
     <view class="order-top">

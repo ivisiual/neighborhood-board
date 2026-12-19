@@ -148,6 +148,29 @@ test('确认框打开期间换号，旧确认不发请求也不带出内容',asy
   assert.deepEqual(fx.view.data.items,[]);
   assert.equal(fx.view.data.detail,null);
 });
+test('取消正在写入时下拉与切栏不会丢失最终状态或重复取消', async t => {
+  const fx = await setup(t), {view} = fx;
+  let finish, stopped = 0;
+  wx.stopPullDownRefresh = () => stopped++;
+  fx.write = () => new Promise(done => { finish = done; });
+  const pending = view.confirmAction(event);
+  await tick();
+  await view.onPullDownRefresh();
+  await view.switchSide(tap({side:'seller'}));
+  await view.switchSide(tap({side:'buyer'}));
+  await view.confirmAction(event);
+  fx.detail = ended('CANCELLED','buyer');
+  finish(fx.detail);
+  await pending;
+  assert.equal(stopped, 1);
+  assert.equal(fx.requests.filter(req => req.method === 'POST').length, 1);
+  assert.equal(view.data.items[0].status, 'CANCELLED');
+  assert.equal(view.data.detail.action, '');
+  assert.equal(view.data.saving, false);
+  await view.switchSide(tap({side:'seller'}));
+  assert.equal(view.data.side, 'seller');
+});
+
 test('切栏后迟到的详情失败、离开后的写回都不能恢复旧内容',async t=>{
   const fx=await setup(t), view=fx.view;
   let reject,release;

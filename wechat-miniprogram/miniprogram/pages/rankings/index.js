@@ -2,7 +2,8 @@ const java = require('../../java-client');
 
 const slots = [{id:'', label:'全天'}, {id:'lunch', label:'午餐'}, {id:'dinner', label:'晚餐'}];
 const dayMs = 86400000;
-const todayInShanghai = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+const shanghaiNow = () => Date.now() + 8 * 3600000;
+const todayInShanghai = () => new Date(shanghaiNow()).toISOString().slice(0, 10);
 const midnight = date => Date.parse(date + 'T00:00:00Z');
 const shiftDay = (date, step) => new Date(midnight(date) + step * dayMs).toISOString().slice(0, 10);
 
@@ -25,14 +26,35 @@ function rankingItems(result, date, slot) {
 Page({
   data: {slots, slot:'', date:'', today:'', items:[], busy:true, restricted:false, error:''},
   onShow() {
-    this.visit = {session:java.sessionVersion()};
+    this.beginVisit();
     return this.reload();
   },
-  onHide() {
+  beginVisit() {
+    this.endVisit();
+    this.visit = {session:java.sessionVersion()};
+    this.watchMidnight();
+  },
+  watchMidnight() {
+    const visit = this.visit;
+    // 固定查看历史日期时只更新日历标签，正在看“今天”才切到新一天。
+    visit.timer = setTimeout(() => {
+      if (this.visit !== visit) return;
+      this.watchMidnight();
+      const today = todayInShanghai();
+      if (today === this.data.today) return;
+      if (this.data.date === this.data.today) return this.reload();
+      this.setData({today, dayName:this.data.date === shiftDay(today, -1) ? '昨天' : ''});
+    }, dayMs - shanghaiNow() % dayMs);
+  },
+  endVisit() {
+    if (this.visit) clearTimeout(this.visit.timer);
     this.visit = null;
+  },
+  onHide() {
+    this.endVisit();
     this.setData({items:[], busy:false, error:'', restricted:false});
   },
-  onUnload() { this.visit = null; },
+  onUnload() { this.endVisit(); },
   onPullDownRefresh() { return this.reload().finally(() => wx.stopPullDownRefresh()); },
   selectedDate() {
     return this.data.date === this.data.today ? todayInShanghai() : this.data.date;
@@ -53,7 +75,7 @@ Page({
   },
   async load(date, slot) {
     if (!this.visit) return;
-    if (this.visit.session !== java.sessionVersion()) this.visit = {session:java.sessionVersion()};
+    if (this.visit.session !== java.sessionVersion()) this.beginVisit();
     const visit = this.visit;
     const today = todayInShanghai();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < '0001-01-01' || date > today ||

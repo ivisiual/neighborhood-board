@@ -27,6 +27,8 @@ async function setup(t, login = true) {
   const fx = {now:Date.parse('2025-12-31T16:00:00Z'), calls:[], routes:[], stopped:0,
     load:(date, slot) => ({date, slot, items})};
   t.mock.method(Date, 'now', () => fx.now);
+  t.mock.method(global, 'setTimeout', (callback, delay) => fx.timer = {callback, delay});
+  t.mock.method(global, 'clearTimeout', handle => { if (handle === fx.timer) fx.timer = null; });
   global.wx = {
     getDeviceInfo:() => ({platform:'devtools'}),
     getAccountInfoSync:() => ({miniProgram:{envVersion:'develop'}}),
@@ -106,6 +108,33 @@ test('昨天和前后日跨年，切换餐次保留日期，日期选择允许�
   fx.now += 86400000;
   await view.selectSlot(tap({slot:'lunch'}));
   assert.equal(fx.calls.at(-1).path,root+'2026-01-03&slot=lunch');
+});
+
+test('停留在榜单跨过北京时间午夜，自动跟随今天与当前餐次，隐藏后停止更新', async t => {
+  const fx = await setup(t), view = page();
+  fx.now = Date.parse('2026-01-01T15:59:59.500Z');
+  await view.onShow();
+  await view.selectSlot(tap({slot:'dinner'}));
+  assert.equal(fx.timer.delay, 500);
+  fx.now += 500;
+  await fx.timer.callback();
+  assert.equal(fx.calls.at(-1).path, root + '2026-01-02&slot=dinner');
+  assert.equal(view.data.dayName, '今天');
+  assert.equal(view.data.date, '2026-01-02');
+  await view.stepDay(tap({step:-1}));
+  assert.equal(view.data.dayName, '昨天');
+  const count = fx.calls.length;
+  fx.now += 86400000;
+  await fx.timer.callback();
+  assert.equal(view.data.date, day);
+  assert.equal(view.data.today, '2026-01-03');
+  assert.equal(view.data.dayName, '');
+  const last = fx.timer;
+  view.onHide();
+  assert.equal(fx.timer, null);
+  await last.callback();
+  assert.equal(fx.calls.length, count);
+  assert.deepEqual(view.data.items, []);
 });
 
 test('切换日期中清空旧榜，网络失败可重试，空榜和接口异常状态分开', async t => {

@@ -857,7 +857,7 @@ test('邻里小帮手从大厅和餐食详情进入，演示对话给出 36 元�
     assert.equal(chat.data.turns[0].draft.source, 'manual');
     assert.equal(chat.data.turns[0].draft.totalFen, 1800);
     assert.match(chat.data.turns[0].text, /演示草稿/);
-    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
+    await chat.submitOrder({ currentTarget: { dataset: { index: '0', draftId: chat.data.turns[0].draft.draftId } } });
     assert.match(chat.data.turns[0].order.demoNote, /演示订单/);
     assert.equal(requests, 0);
     chat.onLoad({ sample: '1' });
@@ -869,7 +869,7 @@ test('邻里小帮手从大厅和餐食详情进入，演示对话给出 36 元�
     assert.equal(card.draft.stockNote, '草稿未扣库存');
     assert.equal(chat.data.turns.some(turn => turn.order), false);
     const index = chat.data.turns.indexOf(card);
-    await chat.submitOrder({ currentTarget: { dataset: { index: String(index) } } });
+    await chat.submitOrder({ currentTarget: { dataset: { index: String(index), draftId: card.draft.draftId } } });
     assert.match(chat.data.turns[index].order.demoNote, /演示订单/);
     assert.equal(chat.data.turns[index].order.totalFen, 3600);
     await chat.send('今晚有什么饭');
@@ -955,14 +955,15 @@ test('真实服务失败保持真实模式，确认回包丢失后按原键和�
         conversationId: model.uuid(), messageId: model.uuid(), kind: 'draft', text: '请核对', citations: [], draft
       })]
     });
-    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
-    await chat.submitOrder({ currentTarget: { dataset: { index: '0' } } });
+    const confirmTap = { currentTarget: { dataset: { index: '0', draftId: draft.draftId } } };
+    await chat.submitOrder(confirmTap);
+    await chat.submitOrder(confirmTap);
     const keys = calls.filter(call => call.path.endsWith('/confirm')).map(call => call.header['Idempotency-Key']);
     assert.equal(keys.length, 2);
     assert.equal(keys[0], keys[1]);
     assert.equal(chat.data.turns[0].order, undefined);
     assert.match(chat.data.error, /未收到确认结果/);
-    await chat.lookupOrder({ currentTarget: { dataset: { index: '0' } } });
+    await chat.lookupOrder(confirmTap);
     assert.equal(chat.data.turns[0].order.orderId, order.orderId);
     assert.equal(chat.data.turns.filter(turn => turn.order).length, 1);
     assert.equal(chat.data.turns[0].order.totalLine, '合计 36 元');

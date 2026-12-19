@@ -55,6 +55,206 @@ test('点击快捷操作保留输入草稿，键盘发送采用本次确认值',
   assert.equal(view.data.turns.at(-2).text,'今晚有什么饭');
 });
 
+test('键盘确认后连点发送只请求一次，不提示空输入；等待时确认的新内容留在输入框', async t => {
+  const original = global.wx, toasts = [];
+  global.wx = { ...original, showToast: e => toasts.push(e.title) };
+  t.after(()=>{global.wx=original;});
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  let respond;
+  const send = t.mock.method(java,'sendMessage',body=>new Promise(resolve=>{
+    respond=()=>resolve({...body,kind:'text',text:'收到'});
+  }));
+  const view=page();
+  await view.onShow();
+  const confirm = value => view.send({type:'confirm',detail:{value},currentTarget:{dataset:{}}});
+  view.edit({detail:{value:'晚'}}); // 拼音最后一字可能只出现在 confirm 事件里
+  const pending = confirm('晚饭');
+  await view.send(tap({}));
+  await confirm('晚饭');
+  assert.deepEqual(toasts,[]);
+  assert.equal(view.data.draft,'');
+  await confirm('再看看早饭');
+  respond();
+  await pending;
+  assert.equal(send.mock.callCount(),1);
+  assert.equal(view.data.turns[0].text,'晚饭');
+  assert.equal(view.data.draft,'再看看早饭');
+  assert.equal(view.data.canSend,true);
+});
+
+test('从后台回来按原编号重试，旧请求即使迟到也不能篡改新会话或解除新发送锁',async t=>{
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  const calls=[];
+  t.mock.method(java,'sendMessage',body=>new Promise(resolve=>calls.push({body,resolve})));
+  const view=page(); await view.onShow();
+  view.keyboardChange({detail:{height:287}});
+  view.edit({detail:{value:'问第一句'}});
+  const first=view.send();
+  view.edit({detail:{value:'还没发出的第二句'}});
+  view.onHide();
+  view.keyboardChange({detail:{height:270}});
+  await view.onShow();
+  assert.equal(view.data.keyboard,0);
+  assert.equal(view.data.canRetry,true);
+  assert.equal(view.data.sending,false);
+  const second=view.retry();
+  assert.deepEqual(calls[0].body,calls[1].body);
+  calls[0].resolve({...calls[0].body,conversationId:'stale',kind:'text',text:'过时回复'});
+  await first;
+  assert.equal(view.data.sending,true);
+  assert.equal(view.session.conversationId,'');
+  calls[1].resolve({...calls[1].body,conversationId:'current',kind:'text',text:'新回复'});
+  await second;
+  assert.equal(view.data.draft,'还没发出的第二句');
+  assert.deepEqual(view.data.turns.map(turn=>turn.text),['问第一句','新回复']);
+});
+
+test('普通接口返回错误的消息号或会话号时拒收，原问题还能重试',async t=>{
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send']}));
+  const replies=[{conversationId:'thread'}, {messageId:'unrelated'}, {conversationId:'other'}, {}];
+  const send=t.mock.method(java,'sendMessage',async body=>({...body,kind:'text',text:'回复',...replies.shift()}));
+  const view=page(); await view.onShow();
+  await view.send('先聊一句');
+  await view.send('下一句');
+  assert.equal(view.data.canRetry,true);
+  await view.retry();
+  assert.equal(view.session.conversationId,'thread');
+  assert.equal(view.data.canRetry,true);
+  await view.retry();
+  assert.deepEqual(send.mock.calls[1].arguments[0],send.mock.calls[3].arguments[0]);
+  assert.equal(view.data.turns.length,4);
+});
+
+async function recoveryPage(t) {
+  t.mock.method(java,'getMe',async()=>({status:'approved',allowedActions:['chat.send','drafts.create']}));
+  const view=page(); await view.onShow();
+  const draft=model.demoDraft();
+  const turn=model.present({kind:'draft',messageId:'draft',text:'请确认',draft});
+  view.setData({turns:[turn]});
+  return {view, draft, order:{...model.demoOrder(draft),demo:false}, button:tap({index:0,draftId:draft.draftId})};
+}
+
+test('确认回包串单时保留待回查卡；回查只能认领匹配的订单，不抹去消息重试入口',async t=>{
+  const {view,order,button}=await recoveryPage(t);
+  t.mock.method(java,'confirmDraft',async()=>({...order,draftId:'other'}));
+  t.mock.method(java,'listOrders',async()=>({items:[{...order,draftId:'other',orderId:'other'},order]}));
+  t.mock.method(java,'sendMessage',async()=>{throw Error('消息请求中断');});
+  await view.submitOrder(button);
+  assert.ok(view.data.turns[0].recovery);
+  assert.ok(view.data.turns[0].draft);
+  await view.send('还有别的菜吗');
+  await view.lookupOrder(button);
+  assert.equal(view.data.turns[0].order.orderId,order.orderId);
+  assert.equal(view.data.canRetry,true);
+  assert.match(view.data.error,/消息请求中断/);
+});
+
+for (const action of ['createDraft','confirmDraft','listOrders','knowledge']) {
+  test('切换账号后丢弃迟到的 '+action+' 结果，清空旧住户内容',async t=>{
+    let version=41, finish;
+    t.mock.method(java,'sessionVersion',()=>version);
+    const {view,draft,order,button}=await recoveryPage(t);
+    t.mock.method(java,action,()=>new Promise(resolve=>{finish=resolve;}));
+    view.edit({detail:{value:'前住户输入'}});
+    let pending;
+    if(action==='createDraft') {
+      view.setData({booking:{id:draft.offerId,title:draft.title,slot:draft.slot,qty:1}});
+      pending=view.requestDraft();
+    } else if(action==='confirmDraft') pending=view.submitOrder(button);
+    else if(action==='listOrders') {
+      view.orderProblem(0,'请回查');
+      pending=view.lookupOrder(button);
+    } else {
+      view.setData({turns:[model.present({kind:'sources',text:'详见原文',citations:[{docId:'doc',version:1,section:'说明'}]})]});
+      pending=view.openCitation(tap({index:0,cite:0}));
+    }
+    version++;
+    finish({createDraft:draft,confirmDraft:order,listOrders:{items:[order]},
+      knowledge:{docId:'doc',version:1,sections:[{section:'说明',text:'旧原文'}]}}[action]);
+    await pending;
+    assert.deepEqual(view.data.turns,[]);
+    assert.equal(view.data.draft,'');
+    assert.equal(view.data.saving,false);
+    assert.equal(view.data.canChat,false);
+  });
+}
+
+test('账号已切换或住户资格失效后，回查不得用新账号查询旧草稿或保留旧回执',async t=>{
+  let version=9;
+  t.mock.method(java,'sessionVersion',()=>version);
+  const {view,button}=await recoveryPage(t);
+  const list=t.mock.method(java,'listOrders',async()=>{throw Object.assign(Error('已撤权'),{status:403});});
+  view.orderProblem(0,'请回查');
+  version++;
+  await view.lookupOrder(button);
+  assert.equal(list.mock.callCount(),0);
+  assert.deepEqual(view.data.turns,[]);
+  await view.onShow();
+  const draft = model.demoDraft();
+  view.setData({turns:[{draft,recovery:'请回查'}]});
+  await view.lookupOrder(tap({index:0,draftId:draft.draftId}));
+  assert.equal(view.data.realStatus,'restricted');
+  assert.deepEqual(view.data.turns,[]);
+});
+
+test('换账号后同位置展示另一份草稿，旧点击和缺少编号的点击都不能确认、放弃或回查新草稿',async t=>{
+  let version=1;
+  t.mock.method(java,'sessionVersion',()=>version);
+  const {view,button}=await recoveryPage(t);
+  version++;
+  await view.onShow();
+  const draft=model.demoDraft();
+  const current=tap({index:'0',draftId:draft.draftId});
+  const confirm=t.mock.method(java,'confirmDraft',async()=>{throw Error('确认中断');});
+  const list=t.mock.method(java,'listOrders',async()=>({items:[{...model.demoOrder(draft),demo:false}]}));
+  const turn=model.present({kind:'draft',draft,text:'新住户的草稿'});
+  view.setData({turns:[turn]});
+  for (const wrong of [button,tap({index:0}),tap({index:'',draftId:draft.draftId})]) {
+    await view.submitOrder(wrong);
+    view.dropDraft(wrong);
+    assert.equal(view.data.turns[0],turn);
+  }
+  assert.equal(confirm.mock.callCount(),0);
+  assert.deepEqual(Object.keys(view.confirmKeys),[]);
+  await view.submitOrder(current);
+  assert.equal(confirm.mock.callCount(),1);
+  assert.equal(view.data.turns[0].recovery,'确认中断');
+  await view.lookupOrder(button);
+  await view.lookupOrder(tap({index:0}));
+  assert.equal(list.mock.callCount(),0);
+  await view.lookupOrder(current);
+  assert.equal(list.mock.callCount(),1);
+  assert.equal(view.data.turns[0].order.draftId,draft.draftId);
+});
+
+test('明确过期、截单、剩余不足和报价变更不应陷入无限回查，其他草稿仍能确认',async t=>{
+  const {view,draft,button}=await recoveryPage(t);
+  const codes=['DRAFT_EXPIRED','CUTOFF_REACHED','OUT_OF_STOCK','TERMS_CHANGED'];
+  const other=model.present({kind:'draft',draft:model.demoDraft(),text:'其他草稿'});
+  t.mock.method(java,'confirmDraft',async()=>{throw Object.assign(Error('无法确认'),{code:codes.shift()});});
+  while (codes.length) {
+    view.setData({turns:[model.present({kind:'draft',draft,text:'请核对'}),other]});
+    await view.submitOrder(button);
+    assert.equal(view.data.turns[0].draft,null);
+    assert.match(view.data.turns[0].text,/未下单/);
+    assert.ok(!view.data.turns[0].recovery);
+    assert.equal(view.data.turns[1],other);
+  }
+});
+
+test('新对话确认框连点只打开一次，切后台后的旧确认失效',async t=>{
+  const {view,dialogs}=await preferencePage(t);
+  await view.send('你好');
+  view.newConversation(); view.newConversation();
+  assert.equal(dialogs.length,1);
+  view.onHide(); await view.onShow();
+  view.newConversation();
+  await dialogs[0].success({confirm:true});
+  assert.equal(view.data.turns.length,2);
+  await dialogs[1].success({confirm:true});
+  assert.equal(view.data.turns.length,0);
+});
+
 test('阅读旧消息时保留滚动位置，点击最新消息恢复跟随', async t => {
   const config = require('../miniprogram/config');
   config.offlineDemo = true;

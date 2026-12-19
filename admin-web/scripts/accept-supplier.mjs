@@ -182,11 +182,11 @@ async function acceptance({ javaUrl, webUrl, sql, marker }) {
     assert.deepEqual((await java.listOrders(draft.draftId)).items, [])
     await assertStock(offerId, initialStock, sql)
     host.dropNextConfirm = true
-    await chat.submitOrder(event({ index: 0 }))
+    await chat.submitOrder(event({ index: 0, draftId: draft.draftId }))
     assert.equal(host.dropNextConfirm, false, 'Java 成功确认后模拟一次回包丢失')
     assert.equal(chat.data.recoverIndex, 0)
     await assertStock(offerId, initialStock - qty, sql)
-    await chat.submitOrder(event({ index: 0 }))
+    await chat.submitOrder(event({ index: 0, draftId: draft.draftId }))
     assert.equal(chat.data.error, '')
     const order = chat.data.turns[0].order
     assert.ok(host.confirmations[0].key)

@@ -139,7 +139,7 @@ test('仅正式放弃回执收起本会话指定助手草稿，发送过程中�
   page.setData({turns:page.data.turns.slice(0,3).concat(structuredClone(protectedTurns))});
   const confirm = t.mock.method(java,'confirmDraft',async()=>({}));
   const lookup = t.mock.method(java,'listOrders',async()=>({items:[]}));
-  const tap = {currentTarget:{dataset:{index:1}}};
+  const tap = {currentTarget:{dataset:{index:1,draftId}}};
   const pending = page.send('这份不要了'); await tick();
   const task = tasks.at(-1);
   task.push(line({type:'delta',text:'已放弃'}));
@@ -170,7 +170,7 @@ test('回复文字、未知编号、非 text 和错误格式均不触发放弃�
     await sending;
     assert.equal(page.data.turns[1].draft.draftId,draftId);
   }
-  page.dropDraft({currentTarget:{dataset:{index:1}}});
+  page.dropDraft({currentTarget:{dataset:{index:1,draftId}}});
   assert.equal(page.data.turns[1].draft,null);
   assert.match(page.data.turns[1].text,/已放弃/);
 });
@@ -183,7 +183,7 @@ test('确认开始后不能再发送放弃消息，确认未收到结果时保�
   await pending;
   let fail;
   t.mock.method(java,'confirmDraft',()=>new Promise((_,reject)=>{fail=reject;}));
-  const confirming = page.submitOrder({currentTarget:{dataset:{index:1}}});
+  const confirming = page.submitOrder({currentTarget:{dataset:{index:1,draftId}}});
   const key = page.confirmKeys[draftId];
   assert.ok(key);
   await page.send('算了');
@@ -306,6 +306,31 @@ test('无 TextDecoder 的宿主能按字节读取中文表情，兼容无末尾�
     assert.equal(page.data.turns.at(-1).text,'取餐🐱');
     assert.equal(page.data.turns.at(-1).citations.length,1);
   }
+});
+
+test('切后台时中断的流可用原编号恢复，已收到完整结果的流直接显示，无需重发',async t=>{
+  const {page,tasks}=await host(t);
+  page.edit({detail:{value:'今晚吃什么'}});
+  const waiting=page.send(); await tick();
+  tasks[0].push(line({type:'delta',text:'部分回复'}));
+  page.onHide();
+  await waiting;
+  assert.equal(tasks[0].aborted,true);
+  assert.equal(page.data.streamText,'');
+  assert.equal(page.data.draft,'今晚吃什么');
+  await page.onShow();
+  const again=page.retry(); await tick();
+  assert.deepEqual(tasks[1].options.data,tasks[0].options.data);
+  tasks[1].push(line({type:'delta',text:'待绘制'}).repeat(10));
+  tasks[1].done('完整回复');
+  await tick();
+  page.onHide();
+  await again;
+  await page.onShow();
+  assert.equal(page.stream,null);
+  assert.deepEqual(page.data.turns.map(turn=>turn.text),['今晚吃什么','完整回复']);
+  assert.equal(page.data.canRetry,false);
+  assert.equal(tasks.length,2);
 });
 
 test('只有 done 的回复直接展示，不用最终答案模拟片段',async t=>{

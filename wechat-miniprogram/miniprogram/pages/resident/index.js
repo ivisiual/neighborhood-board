@@ -24,6 +24,8 @@ Page({
     offers: [], next: '', selected: null, slots: [], slotIndex: 0, qty: 1
   },
   onLoad(params) {
+    this.visit = {};
+    this.session = java.sessionVersion();
     this.focusOffer = params.preview === '1' ? '' : params.offerId || '';
     this.source = params.source === 'invite' ? 'invite' : 'direct';
     this.reader = params.preview === '1' ? null : java;
@@ -33,8 +35,28 @@ Page({
   previewResident() {
     if (java.requestPreview()) wx.navigateTo({ url: '/pages/resident/index?preview=1' });
   },
-  onShow() { return this.refresh(); },
-  onUnload() { this.closed = true; },
+  onShow() {
+    const session = java.sessionVersion();
+    if (this.session !== session) {
+      this.session = session;
+      this.attempt = null;
+      this.visit = null;
+      if (this.data.preview) {
+        this.reader = null;
+        this.previewAllowed = false;
+      }
+      this.setData({nickname:'', building:'', serviceDate:'', servicesOpen:false,
+        localTestResident:java.identity()?.method === 'dev'});
+    }
+    // 返回时需要重新核对资格和库存，之前访问的慢请求不能接管本次页面。
+    if (!this.visit) {
+      this.visit = {};
+      this.setData({busy:false, preparingDraft:false});
+    }
+    return this.refresh();
+  },
+  onHide() { this.visit = null; },
+  onUnload() { this.visit = null; },
   profile(me) {
     if (!Object.prototype.hasOwnProperty.call(labels, me.status)) throw Error('住户状态暂时无法识别，请刷新。');
     const actions = me.allowedActions || [];
@@ -44,7 +66,7 @@ Page({
       canBook: realMember && actions.includes('drafts.create') });
   },
   readFailed(err) {
-    if (this.closed) return;
+    if (!this.visit) return;
     if (accessLost(err)) {
       this.attempt = null;
       if (this.data.preview) this.reader = null;
@@ -57,18 +79,23 @@ Page({
     this.setData({ error: err.message });
   },
   async refresh() {
-    if (this.data.busy || this.closed) return;
+    const visit = this.visit;
+    if (this.data.busy || !visit) return;
     this.setData({ status: 'loading', title: '正在查询住户资格', pickupOpen: false, pickup: [], pickupNext: '', canBook: false, canChat: false, busy: true, error: '', bookingError:'', offers: [], next: '', selected: null });
     try {
       if (this.data.preview && !this.previewAllowed) throw Error('请在开发者工具中点选只读预览。');
-      if (this.data.preview && !this.reader) this.reader = await java.openPreview();
+      if (this.data.preview && !this.reader) {
+        const reader = await java.openPreview();
+        if (this.visit !== visit) return;
+        this.reader = reader;
+      }
       const me = await this.reader.getMe();
-      if (this.closed) return;
+      if (this.visit !== visit) return;
       this.profile(me);
       if (me.status === 'approved') {
         if (this.focusOffer) {
           const row = await require('../../resident-board').offer(this.focusOffer);
-          if (this.closed) return;
+          if (this.visit !== visit) return;
           const item = this.offerView(row);
           this.setData({offers:[item], singleOffer:true});
           if (this.data.canBook && row.remainingQty > 0 && row.slots.length) {
@@ -77,15 +104,16 @@ Page({
         } else await this.loadOffers('');
       }
     } catch (err) {
-      this.readFailed(err);
-    } finally { if (!this.closed) this.setData({ busy: false }); }
+      if (this.visit === visit) this.readFailed(err);
+    } finally { if (this.visit === visit) this.setData({ busy: false }); }
   },
   input(e) {
     const field = e.currentTarget.dataset.field;
     if (field === 'nickname' || field === 'building') this.setData({ [field]: e.detail.value });
   },
   async apply() {
-    if (this.data.preview || this.data.busy || !['new','rejected'].includes(this.data.status)) return;
+    const visit = this.visit;
+    if (!visit || this.data.preview || this.data.busy || !['new','rejected'].includes(this.data.status)) return;
     const nickname = this.data.nickname.trim(), building = this.data.building.trim();
     if (!nickname) { this.setData({ error: '请填写小区群昵称。' }); return; }
     const body = { nickname, source: this.source };
@@ -93,23 +121,24 @@ Page({
     this.setData({ busy: true, error: '' });
     try {
       const me = await java.applyMembership(body);
-      if (!this.closed) this.profile(me);
+      if (this.visit === visit) this.profile(me);
     } catch (err) {
-      if (this.closed || err.code === 'SESSION' || err.status === 401) return;
+      if (this.visit !== visit || err.code === 'SESSION' || err.status === 401) return;
       // A lost reply or another device may leave an already-submitted application.
       try {
         const me = await java.getMe();
-        if (this.closed) return;
+        if (this.visit !== visit) return;
         this.profile(me);
         if (me.status === 'approved') await this.loadOffers('');
         if (me.status === 'pending' || me.status === 'approved') return;
       } catch (_) { /* Keep the original application error available for retry. */ }
-      if (!this.closed) this.setData({ error: err.message });
-    } finally { if (!this.closed) this.setData({ busy: false }); }
+      if (this.visit === visit) this.setData({ error: err.message });
+    } finally { if (this.visit === visit) this.setData({ busy: false }); }
   },
   async loadOffers(cursor) {
+    const visit = this.visit;
     const result = await this.reader.listOffers(cursor, this.data.serviceDate);
-    if (this.closed) return;
+    if (this.visit !== visit) return;
     const batch = result.items.map(item => this.offerView(item));
     this.setData({ offers: cursor ? this.data.offers.concat(batch) : batch, next: result.nextCursor || '' });
   },
@@ -139,7 +168,8 @@ Page({
   },
   clearDate() { return this.selectDate({ detail: { value: '' } }); },
   async pickupPoints(event) {
-    if (this.data.busy || this.data.status !== 'approved') return;
+    const visit = this.visit;
+    if (!visit || this.data.busy || this.data.status !== 'approved') return;
     const more = event.currentTarget.dataset.more;
     if (!more && this.data.pickupOpen) {
       this.setData({ pickupOpen: false, pickup: [], pickupNext: '' });
@@ -149,20 +179,21 @@ Page({
     this.setData({ busy: true, error: '' });
     try {
       const result = await this.reader.listPickup(more ? this.data.pickupNext : '');
-      if (!this.closed) this.setData({ pickupOpen: true, pickup: more ? this.data.pickup.concat(result.items) : result.items,
+      if (this.visit === visit) this.setData({ pickupOpen: true, pickup: more ? this.data.pickup.concat(result.items) : result.items,
         pickupNext: result.nextCursor || '' });
     } catch (err) {
-      this.readFailed(err);
-    } finally { if (!this.closed) this.setData({ busy: false }); }
+      if (this.visit === visit) this.readFailed(err);
+    } finally { if (this.visit === visit) this.setData({ busy: false }); }
   },
   async more() {
-    if (this.data.busy || !this.data.next || this.data.status !== 'approved') return;
+    const visit = this.visit;
+    if (!visit || this.data.busy || !this.data.next || this.data.status !== 'approved') return;
     this.setData({ busy: true, error: '' });
     try { await this.loadOffers(this.data.next); }
     catch (err) {
-      this.readFailed(err);
+      if (this.visit === visit) this.readFailed(err);
     }
-    finally { if (!this.closed) this.setData({ busy: false }); }
+    finally { if (this.visit === visit) this.setData({ busy: false }); }
   },
   openChat() {
     if (this.data.canChat) wx.navigateTo({ url: '/pages/chat/index' });
@@ -192,24 +223,31 @@ Page({
     this.setData({qty, totalLabel:yuan(selected.unitPriceFen * qty), bookingError:''});
   },
   async book() {
+    const visit = this.visit;
     const { selected, slotIndex, qty, status, busy } = this.data;
-    if (!selected || !selected.slots[slotIndex] || !this.data.canBook || status !== 'approved' || busy) return;
+    if (!visit || visit.handoff || !selected || !selected.slots[slotIndex] || !this.data.canBook || status !== 'approved' || busy) return;
     const body = { offerId: selected.offerId, slot: selected.slots[slotIndex], qty };
     const payload = JSON.stringify(body);
     if (!this.attempt || this.attempt.payload !== payload) this.attempt = { payload, key: uuid() };
     this.setData({ busy: true, preparingDraft:true, error: '', bookingError:'' });
     try {
       const draft = await java.createDraft(body, this.attempt.key);
-      if (this.closed) return;
+      if (this.visit !== visit) return;
       stage({ mode:'real', draft });
       const attempt = this.attempt;
+      visit.handoff = true;
       wx.navigateTo({
         url:'/pages/chat/index?handoff=1',
         success:() => { if (this.attempt === attempt) this.attempt = null; },
-        fail:() => { if (!this.closed) this.setData({bookingError:'暂时无法打开预订核对页，请重试。'}); }
+        fail:() => {
+          if (this.visit !== visit) return;
+          visit.handoff = false;
+          this.setData({bookingError:'暂时无法打开预订核对页，请重试。'});
+        }
       });
     } catch (err) {
-      if (this.closed) return;
+      if (this.visit !== visit) return;
+      visit.handoff = false;
       if (err.code === 'FEATURE_DISABLED') {
         this.setData({ canBook:false, selected:null, error:err.message });
       } else if (accessLost(err)) {
@@ -220,6 +258,6 @@ Page({
       } else {
         this.setData({bookingError:err.message || '暂时无法读取预订草稿，请重试。'});
       }
-    } finally { if (!this.closed) this.setData({ busy:false, preparingDraft:false }); }
+    } finally { if (this.visit === visit) this.setData({ busy:false, preparingDraft:false }); }
   }
 });
