@@ -9,7 +9,7 @@ from dialogue import outcome
 from menu_scope import ANY_SLOT, DAY_TOKEN, EXTRA_MEAL, REPLACEMENT, SLOTS, local_today, positive_scope, service_date
 from planner import OFFER_FACT, Plan, meal_slot
 from popular_posts import meal_post_examples, public_title
-from post_search import SPAN, post_window
+from post_search import DAY_SHIFT, SAME_FILTERS, SPAN, post_window, shifted_window
 
 
 FOOD = re.compile(r"吃|饭|菜|餐|美食|便当|小炒|面条|饺子|馄饨|米粉|盒饭|夜宵|宵夜|点单|哪几?道(?!题)")
@@ -72,12 +72,11 @@ RECENT_MENU = re.compile(
     r"(?:请问|帮我看看|那|咱们|我们|这个|本|小区|社区|里|最近|近期|这几天|这两天|现在|今天|今晚|午餐|晚餐)*"
     r"(?:有(?:什么|啥|哪些)|有没?有)(?:好吃的|吃的|好吃的菜)(?:推荐|可以订|可订|吗|呀|呢|[？?。！!])*"
 )
-FOLLOW = re.compile(rf"(?:那|{REPLACEMENT}|换|改|看看?|查查?|再|只|就|怎么样|咋样|如何|不对|我说的?是?|说错了|"
+FOLLOW = re.compile(rf"(?:那|{REPLACEMENT}|换|改|帮我|看看?|查查?|一下|再|只|就|怎么样|咋样|如何|不对|我说的?是?|说错了|"
                     r"都算上|都看|一起算|一起看|的|呢|啊|呀|吧|[?？。！!，,])*+")
 CHANGE_DAY = re.compile(r"(?:那|再|我想)?(?:换|改)(?:一|个)?(?:天|日子|日期|时间)[吧呢?。!]*")
 ALL_SLOTS = re.compile(rf"全天|整天|一整天|午晚餐不限|{ANY_SLOT.pattern}")
 WEEKDAY = re.compile(r"(上|本|这|下)?周([一二三四五六日天])")
-STEP_DAY = re.compile(r"(?:再)?(?:往|向)?([前后上下])[一1][天日]|第[二2]天")
 DAY_RANGE = re.compile(rf"({DAY_TOKEN.pattern})(?:到|至|~|—)({DAY_TOKEN.pattern})")
 LEADER = re.compile(r"(?:那|这个|这道菜|第一名|榜首|第一个|排第一的|最火的|现在|今天|今晚|午餐|晚餐|中午|晚上)*"
                     r"(?:还能订|能订|可订|能不能订|还有|有吗|有卖|多少钱|什么价|还剩几份)(?:吗|呢|啊|[？?。！!])*")
@@ -85,7 +84,7 @@ SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
 MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
 
 
-def _rank_dates(query, previous, today):
+def _rank_dates(query, today):
     """Resolve rank-specific days before the generic rolling period parser sees them."""
     def weekday(match):
         week = {"上": -1, "下": 1}.get(match[1], 0)
@@ -94,20 +93,7 @@ def _rank_dates(query, previous, today):
 
     query = WEEKDAY.sub(weekday, query)
     query = query.replace("前晚", "前天晚上").replace("前日", "前天")
-    query = re.sub(r"([今昨前明])个儿?", r"\1天", query)
-    # “昨天 → 前一天”相对的是刚才的榜单。对多日榜单移动一天没有唯一解释。
-    step = STEP_DAY.search(query)
-    if step:
-        if previous and previous["start"] != previous["end"]:
-            return query, True
-        offset = -1 if step[1] in ("前", "上") else 1
-        base = date.fromisoformat(previous["start"]) if previous else today
-        try:
-            target = base + timedelta(days=offset)
-        except OverflowError:
-            return query, True
-        query = STEP_DAY.sub(target.isoformat(), query, count=1)
-    return query, False
+    return re.sub(r"([今昨前明])个儿?", r"\1天", query)
 
 
 # “大家最近都在点什么”要统计一段时间的预订。先在这里确定问题范围，后面 popularity_turn 才查工具。
@@ -115,7 +101,7 @@ def popularity_route(text, previous, memory, ctx):
     query = re.sub(r"\s+", "", normalize("NFKC", text)).lower()
     query = re.sub(r"((?:最)?近|过去)([一二两三0-9]+)个(月|星期|礼拜)", r"\1\2\3", query)
     today = local_today(ctx)
-    original, ambiguous = _rank_dates(query, previous, today)
+    original = _rank_dates(SAME_FILTERS.sub("", query) if previous else query, today)
     # 同时保留原句和去掉否定条件的句子。例如“不要午餐，换成晚餐”只应统计晚餐。
     query = positive_scope(original)
     ranking = TREND.search(query)
@@ -130,9 +116,11 @@ def popularity_route(text, previous, memory, ctx):
         if previous.get("leader"):
             return {"plan": Plan(intent="offers"), "ranked_title": previous["leader"]}
         return outcome("clarify", "这次没有唯一的第一名。想查哪道菜现在能不能订？", memory)
-    if previous and (CHANGE_DAY.fullmatch(query) or ambiguous and FOLLOW.fullmatch(SLOTS.sub("", STEP_DAY.sub("", query)))):
+    if previous and CHANGE_DAY.fullmatch(query):
         return outcome("clarify", "想看哪一天的销量榜？可以说「昨天」或「前天」。",
                        {**memory, "mealPopularity": previous})
+    shift = DAY_SHIFT.search(query)
+    query = DAY_SHIFT.sub("", query)
     all_slots = ALL_SLOTS.search(query)
     slot = None if all_slots else meal_slot(query)
     period = SPAN.search(query) or DAY_TOKEN.search(query)
@@ -150,7 +138,7 @@ def popularity_route(text, previous, memory, ctx):
     if OFFER_FACT.search(query) or re.search(r"单价|价钱|价格", query):
         return None
     # 只说“那午餐呢”需要前一轮榜单作为背景。否则一个餐次本身不能触发销量查询。
-    follow = previous and (all_slots or SLOTS.search(original) or slot or period) and FOLLOW.fullmatch(short)
+    follow = previous and (all_slots or SLOTS.search(original) or slot or period or shift) and FOLLOW.fullmatch(short)
     # A generic "which one is popular?" requires an immediately preceding menu or ranking.
     contextual = (previous or memory.get("candidateIds") or "menuScope" in memory) and SHORT_RANK.fullmatch(
         TREND.sub("", short))
@@ -160,14 +148,12 @@ def popularity_route(text, previous, memory, ctx):
     if not (follow or (ranking and (food or contextual or standalone)) or
             (shared and (food or re.search(r"(?:点|下单|订)(?:的|了)?(?:啥|什么)", query)))):
         return None
-    if ambiguous:
-        return outcome("clarify", "想看哪一天的销量榜？可以说「昨天」或「前天」。", memory)
     if BOTTOM.search(query):
         return outcome("clarify", "只能查询有效预订份数靠前的餐食，暂时无法按销量从低到高查询。", keep)
     # A resident may repeat the full predicate when changing the slot, e.g.
     # “那午餐哪道菜卖得好？” Keep the prior range only for an explicit continuation.
     # 检查用户是否在修改同一份榜单。比如从“近三天”改到“那晚餐呢”，应当保留这三天。
-    inherit = previous and (follow or contextual or re.match(rf"那|{REPLACEMENT}|再看|只看|就看", query))
+    inherit = previous and (follow or contextual or shift or re.match(rf"那|{REPLACEMENT}|再看|只看|就看", query))
     if not all_slots and not slot and SLOTS.search(original):
         return outcome("clarify", "想看午餐还是晚餐的热度？也可以说「餐次不限」。", keep)
     if EXTRA_MEAL.search(query):
@@ -176,7 +162,13 @@ def popularity_route(text, previous, memory, ctx):
     if re.search(r"下周|下个?月|明年", query):
         return outcome("clarify", "只能查询截至今天的预订，想看哪一天？", keep)
     day = service_date(query, ctx)
-    if date_range and len(DAY_TOKEN.findall(query)) == 2:
+    if shift:
+        window = shifted_window(previous, shift, today)
+        if not window or period:
+            prior = {**keep, "mealPopularity": previous} if previous else keep
+            return outcome("clarify", "要看哪一天的销量榜？请指定今天或更早的日期。", prior)
+        start, end = window
+    elif date_range and len(DAY_TOKEN.findall(query)) == 2:
         days = [service_date(token, ctx) for token in date_range.groups()]
         if "invalid" in days or days[0] > days[1]:
             return outcome("clarify", "请按先后顺序指定有效日期，例如「前天到昨天」。", keep)

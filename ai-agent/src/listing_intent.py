@@ -8,7 +8,7 @@ from listing_browse import IDLE_GROUPS
 from menu_scope import DAY_TOKEN, MORE, local_today, service_date
 from planner import Plan
 from post_intent import OUTSIDE_SEARCH, PRIVATE_FIELDS, PUBLISH_COMMAND
-from post_search import SPAN, TIME_REPLY, post_window
+from post_search import DAY_SHIFT, SAME_FILTERS, SPAN, TIME_REPLY, post_window, shifted_window
 
 
 IDLE = re.compile(r"闲置品?|闲物|闲货|二手|旧物|旧货|跳蚤市场|转卖|转让|不用的东西|闲着的东西")
@@ -59,8 +59,12 @@ def listing_route(text, prior, ctx):
     if PRIVATE_FIELDS.search(q) or PUBLISH_COMMAND.search(q) or OUTSIDE_SEARCH.search(q) or PROCEDURE.search(q):
         return None
     q = ASK_PREFIX.sub("", q)
+    if prior:
+        q = SAME_FILTERS.sub("", q)
     q = re.sub(r"^(?:不要|不看|不查|不找|先不看)(?:闲置|二手|拼单|山姆)(?:物品|帖|了)*,?(?:改|换|只|就)?(?:看|查|找)", "", q)
     idle, sams = IDLE.search(q), SAMS.search(q)
+    shift = DAY_SHIFT.search(q)
+    q = DAY_SHIFT.sub("", q)
     period = SPAN.search(q) or DAY_TOKEN.search(q)
     rest = DAY_TOKEN.sub("", SPAN.sub("", q))
     # 同时提到两个栏目时不在这里替用户任选一个。返回 None 让后续路由继续处理。
@@ -75,6 +79,8 @@ def listing_route(text, prior, ctx):
         if category == "idle" and subject in IDLE_GROUPS:
             extra["group"] = subject
         elif subject:
+            if shift:
+                return outcome("clarify", "要找哪天发布的物品？请说出日期和物品名称。", {})
             # 时间、礼貌用语与“有……吗”不影响具体物品检索。避免分类模型把“电饭煲”当成餐食。
             lookup = re.sub(r"^(?:请|麻烦)?(?:帮我)?(?:查|搜|看|找)(?:一下|下)?", "", q)
             item = r"(?:二手|闲置)的?\w{1,12}"
@@ -85,7 +91,7 @@ def listing_route(text, prior, ctx):
                 return {"plan": Plan(intent="posts"), "text": lookup}
             return None
         # 只改栏目且没有改时间时，可以沿用原先的日期窗口。切换后从新栏目的开头读。
-        if prior and not period and re.search(r"(?:那边|呢|换成|改成)", q):
+        if prior and not (period or shift) and re.search(r"(?:那边|呢|换成|改成)", q):
             return {"plan": Plan(intent="posts"), "listing": {
                 "category": category, "start": prior["start"], "end": prior["end"], "offset": 0, **extra}}
     elif prior:
@@ -98,9 +104,9 @@ def listing_route(text, prior, ctx):
             return {"plan": Plan(intent="posts"), "listing": {**prior, "offset": prior["offset"] + 3}}
         if re.fullmatch(r"(?:那|再|想)?(?:换|改)(?:个|一下)?(?:时间|日期|日子)[吧呢?]?", q):
             return outcome("clarify", "想看哪天发布的帖子？可以说「昨天」或「最近七天」。", {"listing": prior})
-        if prior.get("suggested") and ACCEPT.fullmatch(q):
+        if not shift and prior.get("suggested") and ACCEPT.fullmatch(q):
             q = prior["suggested"]
-        elif not (period and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
+        elif not ((period or shift) and (TIME_REPLY.fullmatch(rest) or not BROWSE_WORDS.sub("", rest))):
             return None
     else:
         return None
@@ -114,7 +120,12 @@ def listing_route(text, prior, ctx):
         return outcome("clarify", prompt, {"listing": {"category": category, "start": None,
                          "end": today.isoformat(), "more": False, "offset": 0, **extra,
                          "suggested": None if day == "invalid" else "今天"}})
-    if day:
+    if shift:
+        window = shifted_window(prior, shift, today)
+        if not window or period:
+            return outcome("clarify", "要看哪天发布的帖子？请指定今天或更早的日期。", {"listing": prior} if prior else {})
+        start, end = window
+    elif day:
         start = end = date.fromisoformat(day)
     else:
         start, end = post_window(q, today)

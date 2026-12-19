@@ -20,6 +20,14 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 POST_LEAD = "找到了，可以点开下面的原帖看详情。"
 # _NUM 只定义数字长什么样。下面用 rf 字符串把这段模式嵌入日期表达式。
 _NUM = r"[零〇一二两三四五六七八九十百\d]+"
+# 修改已有查询时，先提取平移量，再解析日期范围。“前两天”仍是一个区间，“往前两天”才是平移。
+SAME_FILTERS = re.compile(r"(?:按(?:照)?|沿用|照着?)?(?:同样|相同|原来?|刚才|之前)的?(?:筛选)?条件|"
+                          r"(?:其[他它](?:筛选)?(?:条件)?|条件)都?不变")
+DAY_SHIFT = re.compile(
+    rf"(?:整段|整体)?(?P<direction>(?:往|向)[前后](?:挪动?|移动?|推)?|[前后](?:挪动?|移动?)|提前|延后|推后)"
+    rf"(?P<days>{_NUM})[天日]"
+    r"|[前后上下][一1][天日]|第[二2]天"
+)
 # (?P<n>...) 和 (?P<unit>...) 是命名捕获组。“过去十天”能分别取到“十”和“天”。
 SPAN = re.compile(rf"(?:最近|过去|近|这|前)\s*(?P<n>{_NUM})\s*个?(?P<unit>星期|礼拜|天|日|周|月|年)"
                   r"|最近|近期|这几天|这两天|这周|本周|上周|这个月|本月|上个月|上月|前天|昨天|今天")
@@ -49,6 +57,25 @@ def _count(text):
         else:
             digit = _DIGITS.get(char, 0)
     return value + digit
+
+
+def shifted_window(previous, shift, today):
+    """Shift both dates together. An ambiguous or future window requires clarification."""
+    start = end = today
+    if previous and previous.get("start"):
+        start, end = date.fromisoformat(previous["start"]), date.fromisoformat(previous["end"])
+    # “前一天”需要一个确定的起点。“往前挪两天”则可以平移整个区间。
+    if (not shift["direction"] and start != end) or DAY_SHIFT.search(shift.string, shift.end()):
+        return None
+    count = _count(shift["days"]) if shift["days"] else 1
+    if not 1 <= count <= 3660:
+        return None
+    delta = timedelta(days=-count if "前" in shift[0] or shift[0].startswith("上") else count)
+    try:
+        start, end = start + delta, end + delta
+    except OverflowError:
+        return None
+    return (start, end) if end <= today else None
 
 
 # 返回 (最早发布日期, 最晚发布日期)，两端都算。第一个值为 None 代表不额外限定最早那天。
