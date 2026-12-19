@@ -19,7 +19,7 @@ from planner import DEFAULT_OPENAI_MODEL, FunctionPlanner, ModelUnavailable
 
 def check_turn(client, headers, scenario, question, functions, skills, expected_kind, check_reply):
     calls = []
-    original = FunctionPlanner._call
+    original = FunctionPlanner.call_tool
 
     def observed(planner, name, *args, **kwargs):
         call = {"function": name}
@@ -36,7 +36,7 @@ def check_turn(client, headers, scenario, question, functions, skills, expected_
         return result
 
     start = monotonic()
-    with patch.object(FunctionPlanner, "_call", observed), observe_skills() as used:
+    with patch.object(FunctionPlanner, "call_tool", observed), observe_skills() as used:
         response = client.post(PATH, headers=headers, json=body(question, scenario, scenario))
     result = response.json()
     observed_skills = [item["name"] for item in used]

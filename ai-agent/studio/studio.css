@@ -30,6 +30,9 @@ article{min-width:0;min-height:0;background:white;border:1px solid var(--line);b
 input{accent-color:var(--brand)}
 #history,#trace,#panel{overflow:auto;min-height:0;scrollbar-width:thin}
 #history{padding:20px 24px;flex:1}
+#welcome{display:grid;justify-items:center;align-content:center;min-height:100%;text-align:center}
+#welcome p{margin:6px 0 14px}
+#welcome button{font-size:13px;color:var(--brand)}
 .demo{text-align:center;display:block;font-size:12px}
 .user{width:fit-content;max-width:85%;margin:18px 0 22px auto;padding:11px 16px;background:var(--brand);border-radius:15px 4px 15px 15px;color:white}
 .user,.body,.hit,p,pre,details{overflow-wrap:anywhere;white-space:pre-wrap}
@@ -44,10 +47,12 @@ details[open] summary{margin-bottom:9px}
 .composer{padding:6px 20px 20px}
 #examples{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 #examples button{padding:5px 9px;color:#56607a;border-radius:16px;font-size:12px}
-.planning{display:flex;align-items:center;gap:5px;cursor:pointer;color:#374358;overflow-wrap:anywhere}
-.planning input{margin:0}
-.planning:has(:checked){color:var(--brand);font-weight:600}
-#liveNote{display:block;margin:3px 0 10px;font-size:12px}
+.planning{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+#live{flex:none;padding:6px 9px}
+#live:has(option:checked:not([value=offline])){color:var(--brand);border-color:#dad6ff;background:var(--lav);font-weight:600}
+#plannerName{font-weight:600}
+#liveNote{display:block;margin:5px 0 10px;font-size:12px}
+.planning:has(option[value=direct]:checked)+#liveNote{color:#91520d}
 #ask{display:flex;align-items:flex-end;border:1px solid #d8dbea;padding:12px;border-radius:13px}
 #ask:focus-within{border-color:var(--brand)}
 textarea{width:100%;border:0;resize:none;outline:none;height:66px}
@@ -76,7 +81,7 @@ code,pre{font:12px/1.6 ui-monospace,Menlo,monospace}
 .call{padding:12px 0;border-top:1px solid var(--line)}
 .call p{margin:4px 0}.call details{margin-bottom:0}.call pre{background:white}
 .problem{color:#a43423}
-#trace code{overflow-wrap:anywhere}
+#trace code,.link{overflow-wrap:anywhere}
 #panel article{margin-bottom:16px}
 #panel h2{margin-bottom:10px}
 input[type=text]{padding:9px 12px;border:1px solid var(--line);border-radius:8px;width:100%;margin:8px 0}
@@ -88,4 +93,5 @@ input[type=text]{padding:9px 12px;border:1px solid var(--line);border-radius:8px
 [hidden]{display:none!important}
 @media(max-width:410px){#tabs button{font-size:12px}#tabs{padding:0 10px}}
 @media(max-width:1050px){body{grid-template-columns:155px 1fr}aside{padding:18px 9px}#chat,.split{gap:12px;grid-template-columns:1.12fr 1fr}.bar,#trace,#metrics,#history,.composer{padding:14px}.badge{display:none}strong{font-size:14px}}
-@media(max-width:800px){body{display:block;height:auto}aside{padding:10px}.logo,.foot,aside small{display:none}nav{display:flex}nav button{margin:0;padding:10px 0;font-size:13px;justify-content:center;gap:4px}main{height:auto}#chat,.split{display:block}#chat article{height:75dvh;margin-bottom:14px}h1{font-size:18px}header{min-height:67px}header button,select{padding:7px}.right{gap:4px}}
+@media(max-width:800px){body{display:block;height:auto}aside{padding:10px}.logo,.foot,aside small{display:none}nav{display:flex}nav button{margin:0;padding:10px 0;font-size:13px;justify-content:center;gap:4px}main{height:auto}#chat,.split{display:block}#chat article{height:75dvh;min-height:550px;margin-bottom:14px}h1{font-size:18px}header{min-height:67px}header button,select{padding:7px}.right{gap:4px}}
+@media(min-width:801px) and (max-height:660px){main{min-height:660px}}

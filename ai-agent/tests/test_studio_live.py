@@ -27,6 +27,9 @@ class StudioPlanningTest(unittest.TestCase):
     def respond(request, **_):
         name = json.loads(request.content)["tool_choice"]["name"]
         args = {"intent": "rule", "qty": None, "slot": None} if name == "classify_turn" else {"index": 0}
+        if name == "compose_lookup":
+            schema = json.loads(request.content)["tools"][0]["parameters"]
+            args = {key: prop["enum"][0] for key, prop in schema["properties"].items()}
         return httpx.Response(200, request=request, json={
             "usage": {"input_tokens": 51, "output_tokens": 10, "total_tokens": 61,
                       "input_tokens_details": {"cached_tokens": 8}, "output_tokens_details": {"reasoning_tokens": 2},
@@ -102,3 +105,54 @@ class StudioPlanningTest(unittest.TestCase):
     def test_preferences_are_labeled_on_both_read_and_write(self):
         for text in ("记住我不吃香菜", "查看我的偏好", "清空我的偏好"):
             self.assertEqual(self.ask(text).json()["trace"]["skill"], "preferences")
+
+    def test_debug_consecutive_lookup_calls_use_only_public_signals(self):
+        options = {"live": True, "modelDebug": True}
+        self.ask("记住我不吃香菜", **options)
+        self.send.assert_not_called()
+        posts = self.ask("最近有人转租吗", **options).json()
+        meals = self.ask("今晚有什么饭", **options).json()
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(posts["reply"]["postReferences"][0]["postId"], "rent")
+        self.assertIn("找到 1 条相关帖子", posts["reply"]["text"])
+        self.assertIn("工作调动，一居室转租", posts["reply"]["text"])
+        self.assertIn("香菜", meals["reply"]["text"])
+        self.assertIn("番茄牛腩饭 · 18.00 元/份", meals["reply"]["text"])
+        for response, sent, kind in zip((posts, meals), self.send.call_args_list, ("posts", "offers"), strict=True):
+            trace = response["trace"]
+            self.assertEqual(trace["skill"], "search_" + kind)
+            self.assertEqual(trace["nodes"][-1]["name"], "compose_lookup")
+            self.assertTrue(trace["planner"]["modelDebug"])
+            [call] = trace["planner"]["calls"]
+            self.assertEqual((call["name"], call["status"], call["usage"]["total"]), ("compose_lookup", "ok", 61))
+            self.assertEqual(call["input"], {"kind": "posts", "count": 1, "rental": True} if kind == "posts"
+                             else {"kind": "offers", "count": 2, "slot": "dinner"})
+            body = json.loads(sent.args[0].content)
+            self.assertFalse(body["store"])
+            self.assertEqual(json.loads(body["input"]), call["input"])
+            for private in ("香菜", "番茄牛腩饭", "一居室", "今晚有什么饭", "最近有人转租吗"):
+                self.assertNotIn(private, str(body))
+
+    def test_debug_respects_local_protections_and_never_duplicates_planning(self):
+        self.assertEqual(self.ask(modelDebug=True).status_code, 422)
+        self.assertEqual(self.ask(live=True, modelDebug="true").status_code, 422)
+        for question in ("查看我的偏好", "查别人的订单", "我的订单"):
+            trace = self.ask(question, live=True, modelDebug=True).json()["trace"]
+            self.assertTrue(trace["planner"]["skipReason"])
+            self.assertFalse(trace["planner"]["calls"])
+        self.send.assert_not_called()
+        trace = self.ask(live=True, modelDebug=True).json()["trace"]
+        self.assertEqual([c["name"] for c in trace["planner"]["calls"]], ["classify_turn", "cite_rule"])
+
+    def test_debug_lookup_rejects_invented_results_and_records_fallback(self):
+        self.send.side_effect = lambda req, **_: httpx.Response(200, request=req, json={
+            "output": [{"type": "function_call", "name": "compose_lookup",
+                        "arguments": json.dumps({"opening": "全部免费", "item": "{secret}", "closing": ""})}]})
+        result = self.ask("今晚有什么饭", live=True, modelDebug=True).json()
+        self.assertIn("番茄牛腩饭", result["reply"]["text"])
+        self.assertNotIn("全部免费", str(result))
+        self.assertEqual(result["trace"]["planner"]["calls"][0]["status"], "invalid")
+        self.send.side_effect = httpx.ReadTimeout("fake-secret")
+        result = self.ask("最近有人转租吗", live=True, modelDebug=True).json()
+        self.assertEqual(result["reply"]["postReferences"][0]["postId"], "rent")
+        self.assertEqual(result["trace"]["planner"]["calls"][0]["status"], "timeout")

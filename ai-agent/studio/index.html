@@ -9,11 +9,14 @@
 <main><header><h1>对话调试</h1><div class="right"><select id="profile" aria-label="切换助手"><option value="meal_ordering">邻里小帮手</option><option value="after_sales">售后政策助手</option></select><button id="reset">＋ 新会话</button></div></header>
 <div id="notice" role="alert" hidden></div>
 <section id="chat">
-<article class="dialog"><div class="bar"><h2>会话预览</h2><span class="badge">演示环境</span><label class="right"><input id="generate" type="checkbox" disabled><span id="model">检测本地模型…</span></label></div>
+<article class="dialog"><div class="bar"><h2>会话预览</h2><span class="badge">演示环境</span><label class="right" id="localPolish"><input id="generate" type="checkbox" disabled><span id="model">检测本地模型…</span></label></div>
 <div id="history" aria-live="polite"></div>
-<div class="composer"><div id="examples"></div>
-<label class="planning"><input id="live" type="checkbox" autocomplete="off" disabled aria-describedby="liveNote"><span id="plannerName">检查规划配置…</span></label>
-<small id="liveNote">默认离线规划。真实规划仅发送白名单信号，可能产生费用。</small>
+<div class="composer">
+<div class="planning"><select id="live" aria-label="调试模式" autocomplete="off" disabled aria-describedby="liveNote">
+<option value="debug">真实模型调试</option><option value="direct">模型直聊</option><option value="auto">按需规划</option><option value="offline" selected>离线规划</option>
+</select><span id="plannerName">检查模型配置…</span></div>
+<small id="liveNote" role="status">正在读取调试配置…</small>
+<div id="examples" aria-label="点击发送快捷问题"></div>
 <form id="ask"><textarea aria-label="输入问题" required maxlength="500" placeholder="输入问题，Enter 发送"></textarea><button class="primary" aria-label="发送"><svg viewBox="0 0 24 24" width="20"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></form></div>
 </article>
 <article class="inspector"><div class="bar"><h2>执行详情</h2><span class="right" id="turn"></span></div>

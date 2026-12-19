@@ -67,7 +67,7 @@ def open_window(state):
     return {"messages": messages, "memory": {k: v for k, v in memory.items() if k not in REFERENCE_KEYS}}
 
 
-def build_flow(planner=None, profile=None):
+def build_flow(planner=None, profile=None, *, verify_direct_match=False):
     profile = profile if profile is not None else load_profile(None)
     planner = planner if planner is not None else MockPlanner()
     if getattr(planner, "profile", None) is None:
@@ -82,7 +82,7 @@ def build_flow(planner=None, profile=None):
                 if remaining <= 0:
                     return model_fallback(memory)
                 # All paths revalidate the published excerpt below.
-                if direct_rule_match(state["text"], hits):
+                if not verify_direct_match and direct_rule_match(state["text"], hits):
                     index = 0
                 else:
                     index = planner.evidence_index(state["text"], hits, timeout=remaining)

@@ -216,8 +216,12 @@ def describe_offers(text, rows, memory):
             return f"{row['title']}还剩 {row['remainingQty']} 份。", target
         parts = [f"{row['title']}还剩 {row['remainingQty']} 份" for row in target]
         return "，".join(parts) + "。", target
+    return menu_overview(rows), rows
+
+
+def menu_overview(rows):
     names = "、".join(dict.fromkeys(row["title"] for row in rows))
-    return f"这些餐食当前可订：{names}。可以告诉我菜名、餐别和份数。", rows
+    return f"这些餐食当前可订：{names}。可以告诉我菜名、餐别和份数。"
 
 
 def empty_menu_reason(filters, available, period, has_scope):

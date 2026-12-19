@@ -26,6 +26,7 @@ from planner import FunctionPlanner, MockPlanner, planner_from_env, safe_signals
 from preferences import Preferences, CHOICES
 from turn_store import TurnStore
 from studio_documents import MAX_BYTES, preview
+from studio_model import compose_lookup, direct_chat
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "studio"
@@ -138,25 +139,36 @@ class Lab:
         self.graph = build_flow(MockPlanner(), self.profile)
         self.turns = TurnStore(self.directory / "preferences.sqlite")
         self.sessions = OrderedDict()
+        self.direct_sessions = OrderedDict()
         self.lock = RLock()
 
-    def chat(self, text, session, generate=False, live=False):
+    def chat(self, text, session, generate=False, live=False, model_debug=False, direct=False):
+        if ((direct or model_debug) and not live) or (direct and (model_debug or generate)):
+            raise HTTPException(422, "请仅选择一个有效的模型调试模式。")
         with self.lock:
-            return self._chat(text, session, generate, live)
+            return self._chat(text, session, generate, live, model_debug, direct)
 
-    def _chat(self, text, session, generate, live):
+    def _chat(self, text, session, generate, live, model_debug, direct):
         start = last = perf_counter()
         ctx = Trace(self, session)
         ctx.preferences = ObservedPreferences(self.turns, self.profile, "demo", "tester")
         graph = self.graph
-        planning = {"live": live, "model": None, "calls": ctx.planning}
+        planning = {"live": live, "modelDebug": model_debug, "direct": direct,
+                    "model": None, "calls": ctx.planning}
         if live:
             planner = configured_planner()
             if planner is None:
                 raise HTTPException(409, "当前没有配置可用的规划模型。请检查本机设置或关闭真实规划。")
             planner.observe = ctx.observe_plan
             planning["model"] = planner.model
-            graph = build_flow(planner, self.profile)
+            if direct:
+                answer = direct_chat(planner, self.direct_sessions, session, text)
+                call = ctx.planning[0]
+                return {"reply": answer, "trace": {
+                    "intent": "direct_chat", "skill": "direct_chat", "ms": elapsed(start),
+                    "nodes": [{"name": "direct_chat", "ms": call["ms"]}], "tools": [], "hits": [],
+                    "planner": planning, "generation": {}, "prompt": call["prompt"], "context": call["input"]}}
+            graph = build_flow(planner, self.profile, verify_direct_match=model_debug)
         if generate:
             ctx.generate = generator(self.profile, ctx.generation)
         before = self.sessions.get(session, {})
@@ -187,6 +199,15 @@ class Lab:
         if ctx.preferences.handled:
             skill = "preferences"
             intent = "preferences"
+        if live and not ctx.planning:
+            if model_debug:
+                reason = compose_lookup(planner, skill, text, answer, planner.timeout - (perf_counter() - start))
+                if ctx.planning:
+                    nodes.append({"name": "compose_lookup", "ms": ctx.planning[-1]["ms"]})
+                else:
+                    planning["skipReason"] = reason
+            else:
+                planning["skipReason"] = "按需规划，本轮由本地流程完成"
         for hit in ctx.hits:
             hit["selected"] = hit["citation"] in answer["citations"]
         if generate and not ctx.generation:
@@ -204,6 +225,8 @@ class Question(BaseModel):
     session: str = Field(pattern="^[a-zA-Z0-9-]{1,64}$")
     generate: bool = False
     live: bool = Field(default=False, strict=True)
+    modelDebug: bool = Field(default=False, strict=True)
+    direct: bool = Field(default=False, strict=True)
 
 
 def offline_encoder():
@@ -269,7 +292,7 @@ def create_studio(directory=None, *, vectors=True):
     @app.post("/api/{name}/chat")
     def chat(name: str, body: Question):
         try:
-            return lab(name).chat(body.text, body.session, body.generate, body.live)
+            return lab(name).chat(body.text, body.session, body.generate, body.live, body.modelDebug, body.direct)
         except ToolError as exc:
             raise HTTPException(exc.status, "演示工具未能完成，请核对所选餐食和份数") from exc
 

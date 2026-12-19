@@ -11,6 +11,7 @@ from post_loan_match import loan_evidence, loan_request
 
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+POST_LEAD = "找到了，可以点开下面的原帖看详情。"
 _NUM = r"[零〇一二两三四五六七八九十百\d]+"
 SPAN = re.compile(rf"(?:最近|过去|近|这|前)\s*(?P<n>{_NUM})\s*个?(?P<unit>星期|礼拜|天|日|周|月|年)"
                   r"|最近|近期|这几天|这两天|这周|本周|上周|这个月|本月|上个月|上月|前天|昨天|今天")
@@ -553,7 +554,7 @@ def answer_posts(question, rows, *, today=None, complete=True):
         if not complete:
             msg += "这次只查到了部分帖子。"
         return msg, []
-    lead = "找到了，可以点开下面的原帖看详情。"
+    lead = POST_LEAD
     if goal:
         direction = "清淡餐食" if food_only else ("运动搭子" if sport_only else "清淡餐食或运动搭子")
         lead = f"想找{direction}的话，可以先看看这些帖子。"

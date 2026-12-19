@@ -1,0 +1,86 @@
+"""Cloud features exclusive to the local workbench."""
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+from meal_skill import menu_overview, slot_label, yuan
+from planner import ModelUnavailable, meal_slot
+from post_search import POST_LEAD
+
+
+class MenuLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    opening: Literal["现在可以订这几道：", "找到 {count} 个可订选项：", "目前可订的餐食如下："]
+    item: Literal["{title} · {price} 元/份", "{title} · {price} 元/份 · 余 {stock} 份",
+                  "{slot} · {title} · {price} 元/份 · 余 {stock} 份"]
+    closing: Literal["想订哪道？告诉我餐别和份数就好。", "可以接着问某道菜的余量，也可以告诉我想订哪道、哪一餐和几份。"]
+
+
+class PostLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    opening: Literal["找到 {count} 条相关帖子。", "可以先看看下面的邻里消息。", "有邻居发过相关信息。"]
+    closing: Literal["点开原帖可以看详情。", "最新情况请以原帖为准，可以先在帖子里留言确认。"]
+
+
+def compose_lookup(planner, skill, text, answer, budget):
+    """The model arranges placeholders. Only local data can fill them, in tool order."""
+    if budget <= 0:
+        return "本轮已达到模型调用时限，保留查询结果"
+    rows = answer.get("offers")
+    refs = answer.get("postReferences")
+    body = answer["text"]
+    if skill == "search_offers" and rows and body.endswith(menu_overview(rows)):
+        schema = MenuLayout
+        payload = {"kind": "offers", "count": len(rows), "slot": meal_slot(text)}
+        prompt = "为可订菜单编排简短回复。指定餐次时突出单价和余量，跨餐次时标明餐别。保留占位符。"
+    elif skill == "search_posts" and refs and body.startswith(POST_LEAD + "\n"):
+        schema = PostLayout
+        payload = {"kind": "posts", "count": len(refs), "rental": "租" in text}
+        prompt = "为邻里帖子选择引导和下一步。租房问题提醒通过原帖确认最新情况，保留占位符。"
+    else:
+        return "本轮由本地流程处理，没有需要云端编排的查询结果"
+    try:
+        layout = planner.call_tool("compose_lookup", prompt, payload, schema, budget)
+    except ModelUnavailable:
+        # The planner recorded this failed request. Preserve the original local response.
+        return None
+    opening = layout.opening.format(count=payload["count"])
+    if isinstance(layout, MenuLayout):
+        prefix = body.removesuffix(menu_overview(rows))
+        lines = [layout.item.format(title=row["title"], price=yuan(row["unitPriceFen"]),
+                                    stock=row["remainingQty"], slot=slot_label(row)) for row in rows]
+        answer["text"] = prefix + "\n".join([opening, *lines, layout.closing])
+    else:
+        answer["text"] = opening + body.removeprefix(POST_LEAD) + "\n" + layout.closing
+    return None
+
+
+def parse_chat(data):
+    if data.get("status") != "completed":
+        raise ValueError("Incomplete response")
+    text = "\n".join(part["text"] for item in data["output"]
+                     if item.get("type") == "message" and item.get("role") == "assistant"
+                     for part in item["content"] if part.get("type") == "output_text")
+    if not text.strip():
+        raise ValueError("Empty response")
+    return text
+
+
+def direct_chat(planner, sessions, session, text):
+    """Explicit raw chat. Never mix the agent's context or credentials into the messages."""
+    previous = sessions.get(session, [])
+    messages = [*previous, {"role": "user", "content": text}]
+    request = {
+        "model": planner.model, "store": False, "max_output_tokens": 1024,
+        "instructions": "你正在邻里集的模型直聊窗口。用用户的语言简洁回答。你无法访问社区数据或执行业务操作，不要编造查询结果。",
+        "input": messages,
+    }
+    try:
+        reply = planner.run_response("direct_chat", request, {"turns": len(previous) // 2 + 1}, parse_chat)
+    except ModelUnavailable:
+        return {"kind": "fallback", "text": "模型没有返回完整答复，请查看「模型调用」后重试。", "citations": []}
+    sessions[session] = [*messages, {"role": "assistant", "content": reply}][-6:]
+    sessions.move_to_end(session)
+    if len(sessions) > 64:
+        sessions.popitem(last=False)
+    return {"kind": "text", "text": reply, "citations": []}
