@@ -71,6 +71,15 @@ class DailyRankTest(TestCase):
         self.ctx.menu_history.assert_not_called()
         self.assertEqual(self.ctx.calls, [])
 
+    def test_opening_a_named_daily_chart_resets_the_old_slot(self):
+        self.assert_rank("昨天什么吃的卖的比较好", -1)
+        self.assert_rank("那晚饭呢", -1, "dinner")
+        self.assert_rank("再往前一天", -2, "dinner")
+        self.assert_rank("今天销量日榜", 0)
+        self.assert_rank("那中午呢", 0, "lunch")
+        self.assert_rank("同样条件查昨天的销量榜", -1, "lunch")
+        self.assert_rank("今天的销量榜", 0)
+
     def test_edit_one_dimension_at_a_time_and_correct_ambiguous_day(self):
         self.assert_rank("昨天中午哪个点的最多", -1, "lunch")
         self.assert_rank("再往前一天", -2, "lunch")

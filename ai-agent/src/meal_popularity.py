@@ -153,7 +153,12 @@ def popularity_route(text, previous, memory, ctx):
     # A resident may repeat the full predicate when changing the slot, e.g.
     # “那午餐哪道菜卖得好？” Keep the prior range only for an explicit continuation.
     # 检查用户是否在修改同一份榜单。比如从“近三天”改到“那晚餐呢”，应当保留这三天。
-    inherit = previous and (follow or contextual or shift or re.match(rf"那|{REPLACEMENT}|再看|只看|就看", query))
+    keep_filters = SAME_FILTERS.search(text) or re.match(rf"那|{REPLACEMENT}|再看|只看|就看", query)
+    inherit = previous and (follow or contextual or shift or keep_filters)
+    # 点名查某天的完整榜单相当于重新打开日榜。“那今天呢”或明确沿用条件时才延续餐次。
+    new_chart = (daily or (period and re.search(r"销量榜|销售榜|热销榜|销量排行", query)))
+    if new_chart and not shift and not keep_filters:
+        inherit = contextual = False
     if not all_slots and not slot and SLOTS.search(original):
         return outcome("clarify", "想看午餐还是晚餐的热度？也可以说「餐次不限」。", keep)
     if EXTRA_MEAL.search(query):
