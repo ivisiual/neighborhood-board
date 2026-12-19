@@ -108,7 +108,7 @@ class Trace(TurnContext):
 
 
 class Observed:
-    """Observe method boundaries without logging arguments, tokens or resident identifiers."""
+    """Record counts and the aggregate ranking window, never resident data or prompts."""
     def __init__(self, ctx):
         self.ctx = ctx
 
@@ -121,8 +121,12 @@ class Observed:
         def call(*args, **kwargs):
             start = perf_counter()
             result = attr(*args, **kwargs)
-            self.ctx.calls.append({"name": name, "count": len(result) if isinstance(result, list) else 1,
-                                   "ms": elapsed(start)})
+            item = {"name": name, "count": len(result) if isinstance(result, list) else 1,
+                    "ms": elapsed(start)}
+            if name == "meal_popularity":
+                start_day, end_day, slot = args
+                item["scope"] = {"start": start_day.isoformat(), "end": end_day.isoformat(), "slot": slot}
+            self.ctx.calls.append(item)
             return result
         return call
 

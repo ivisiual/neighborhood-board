@@ -72,6 +72,11 @@ function modelDetails({planner,generation}){
 }
 const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",meal_popularity:"统计餐食热度",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订",compose_lookup:"查询结果编排",direct_chat:"模型直聊"};
 const intentName=name=>({idle:"闲置浏览",sams:"拼单浏览",meal_popularity:"餐食热度",rule:"规则问答",offers:"查询菜单",orders:"本人订单",posts:"定向查帖",decline:"拒绝请求"}[name]||name);
+function rankScope(scope){
+  if(!scope)return "未取得统计范围";
+  const span=scope.start===scope.end?scope.start:scope.start+" 至 "+scope.end;
+  return html(span)+" · "+({lunch:"午餐",dinner:"晚餐"}[scope.slot]||"全部餐次");
+}
 function inspect(t, n){
   trace=t;
   if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
@@ -92,6 +97,9 @@ function inspect(t, n){
   if(tab===3){target.innerHTML=modelDetails(t);return}
   target.innerHTML=t.nodes.map(a=>'<div class="step"><b>'+html(labels[a.name]||a.name)+'</b><small class="end">'+a.ms+' ms</small><code>'+html(a.name)+'</code></div>').join("")+
     (t.context.listing?'<div class="line"><b>发帖日期</b><span>'+html(t.context.listing.start?(t.context.listing.start===t.context.listing.end?t.context.listing.start:t.context.listing.start+" 至 "+t.context.listing.end):"当前开放")+'</span></div>':"")+
+    t.tools.filter(c=>c.name==="meal_popularity"&&c.scope).map(c=>
+      '<div class="line"><b>下单日期</b><span>'+rankScope(c.scope)+'</span></div>'+
+      '<small>按有效预订份数排名，排除取消单。</small>').join("")+
     '<div class="line"><b>技能 / 流程</b><code>'+html(t.skill)+'</code></div>'+
     '<div class="line"><b>云端模型</b><button class="link" id="showModel">'+html(plannerSummary(t.planner))+' →</button></div>'+
     (t.generation.status?'<p>'+html(t.generation.status)+'</p>':"")+
@@ -257,11 +265,13 @@ async function evaluation(){
     const ratio=(filter,err)=>{const rows=d.rows.filter(filter);return rows.filter(r=>!r.failed.includes(err)).length+" / "+rows.length};
     const intentPanels=Object.entries(d.intents||{}).map(([id,suite])=>{
       const mistakes=suite.rows.filter(r=>!r.ok);
-      const title={intent_blind:"调优集",intent_holdout:"首轮留出复测",intent_validation:"第二轮留出复测"}[id]||id;
+      const title={intent_blind:"调优集",intent_holdout:"首轮留出复测",intent_validation:"第二轮留出复测",intent_sales:"餐食销量与追问"}[id]||id;
       return '<article><div class="line"><h2>意图专项 · '+html(title)+'</h2><b>'+suite.passed+' / '+suite.total+'</b></div>'+
-        '<p>核对最后一句的意图、实际工具和全程无预订草稿。离线评测，不衡量答案内容。</p>'+
+        '<p>核对末轮意图、实际工具和全程无预订草稿。'+(id==="intent_sales"?"热度题另核对下单日期与餐次。":"")+'离线评测，不衡量答案内容。</p>'+
         '<details'+(mistakes.length?" open":"")+'><summary>逐题查看 · '+mistakes.length+' 条未命中</summary>'+
-        [...mistakes,...suite.rows.filter(r=>r.ok)].map(r=>'<details><summary>'+ (r.ok?"通过":"未命中")+' · '+html(r.messages.join(" → "))+'</summary><p>预期 '+html(intentName(r.expected))+' · 实际 '+html(intentName(r.actual))+'</p><code>'+html(r.tools.join(" → ")||"未调用工具")+'</code></details>').join("")+'</details></article>';
+        [...mistakes,...suite.rows.filter(r=>r.ok)].map(r=>'<details><summary>'+ (r.ok?"通过":"未命中")+' · '+html(r.messages.join(" → "))+'</summary><p>预期 '+html(intentName(r.expected))+' · 实际 '+html(intentName(r.actual))+'</p>'+
+          (r.expectedScope?'<p>预期范围 '+rankScope(r.expectedScope)+'<br>实际范围 '+rankScope(r.scope)+'</p>':"")+
+          '<code>'+html(r.tools.join(" → ")||"未调用工具")+'</code></details>').join("")+'</details></article>';
     }).join("");
     $("report").innerHTML=intentPanels+'<article><div class="stats">'+stats([["常规回归",d.passed+" / "+d.total],["工具顺序",ratio(r=>!r.retrieval,"工具顺序")],["有依据引用",ratio(r=>r.citation,"引用")],["回复类型",ratio(r=>!r.retrieval,"回复类型")],["耗时中位数",d.median+" ms"],["检索模式",d.backend]])+'</div></article><article><h2>逐题结果</h2>'+
     d.rows.map(r=>'<details><summary>'+html(r.failed.length?"未通过 · "+r.failed.join("、"):"通过")+'　'+html(r.text)+'</summary><p>'+html(r.retrieval?"检索":"对话")+' · 预期 '+html(r.expected)+' · 实际 '+html(r.actual)+' · '+r.ms+' ms</p>'+html(r.answer)+'</details>').join("")+'</article>';

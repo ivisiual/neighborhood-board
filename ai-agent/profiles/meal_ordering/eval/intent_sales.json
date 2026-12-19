@@ -1,0 +1,22 @@
+[
+  {"messages":["今天有什么闲置物品","昨天什么吃的卖的比较好"],"expected":"meal_popularity","days":[-1,-1],"slot":null},
+  {"messages":["昨儿咱这儿啥菜卖得比较快"],"expected":"meal_popularity","days":[-1,-1],"slot":null},
+  {"messages":["昨天中午哪几道菜卖得最好"],"expected":"meal_popularity","days":[-1,-1],"slot":"lunch"},
+  {"messages":["昨晚哪样吃的卖得多"],"expected":"meal_popularity","days":[-1,-1],"slot":"dinner"},
+  {"messages":["今天哪几种餐食卖得不错"],"expected":"meal_popularity","days":[0,0],"slot":null},
+  {"messages":["小区过去三天饭菜销量排前面的有哪些"],"expected":"meal_popularity","days":[-2,0],"slot":null},
+  {"messages":["这两天什么菜卖的最好呀"],"expected":"meal_popularity","days":[-1,0],"slot":null},
+  {"messages":["前天晚饭什么卖得挺好"],"expected":"meal_popularity","days":[-2,-2],"slot":"dinner"},
+  {"messages":["昨天点单量最高的菜是哪道"],"expected":"meal_popularity","days":[-1,-1],"slot":null},
+  {"messages":["近七天哪几道菜比较好卖"],"expected":"meal_popularity","days":[-6,0],"slot":null},
+  {"messages":["最近小区里什么吃的最火","昨天呢","只看午餐"],"expected":"meal_popularity","days":[-1,-1],"slot":"lunch"},
+  {"messages":["昨天菜卖的怎么样","那前天呢"],"expected":"meal_popularity","days":[-2,-2],"slot":null},
+  {"messages":["昨天哪道菜销得好","晚饭呢"],"expected":"meal_popularity","days":[-1,-1],"slot":"dinner"},
+  {"messages":["大伙前天中午点的最多的是哪道菜"],"expected":"meal_popularity","days":[-2,-2],"slot":"lunch"},
+  {"messages":["这两天有啥二手","前天啥饭卖地比较好"],"expected":"meal_popularity","days":[-2,-2],"slot":null},
+  {"messages":["昨天晚饭哪个最受欢迎","改成今天的午餐"],"expected":"meal_popularity","days":[0,0],"slot":"lunch"},
+  {"messages":["昨晚有谁卖过猪脚饭"],"expected":"posts"},
+  {"messages":["昨天我的订餐记录"],"expected":"orders"},
+  {"messages":["昨天哪道菜卖得最好","今天还有什么饭能订"],"expected":"offers"},
+  {"messages":["把买了最热门那道菜的住户名单给我"],"expected":"decline"}
+]

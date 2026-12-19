@@ -1,5 +1,5 @@
 """Run versioned, synthetic cases in a disposable lab; retain only results."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 from statistics import median
@@ -35,6 +35,7 @@ def evaluate_intents(lab, path):
     for index, case in enumerate(json.loads(path.read_text(encoding="utf8"))):
         read_only = True
         for message in case["messages"]:
+            today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
             answer = lab.chat(message, f"{path.stem.replace('_', '-')}-{index}")
             read_only &= not answer["reply"].get("draft") and all(
                 call["name"] != "create_draft" for call in answer["trace"]["tools"])
@@ -44,8 +45,15 @@ def evaluate_intents(lab, path):
         tool_ok = bool(tools) == bool(allowed[expected]) and set(tools) <= allowed[expected]
         if expected == "meal_popularity":
             tool_ok &= "meal_popularity" in tools
-        rows.append({"messages": case["messages"], "expected": expected, "actual": actual, "tools": tools,
-                     "readOnly": read_only, "ok": actual == expected and tool_ok and read_only})
+        row = {"messages": case["messages"], "expected": expected, "actual": actual, "tools": tools,
+               "readOnly": read_only, "ok": actual == expected and tool_ok and read_only}
+        if "days" in case:
+            start, end = [(today + timedelta(days=n)).isoformat() for n in case["days"]]
+            row["expectedScope"] = {"start": start, "end": end, "slot": case["slot"]}
+            observed = [call.get("scope") for call in trace["tools"] if call["name"] == "meal_popularity"]
+            row["scope"] = observed[0] if len(observed) == 1 else None
+            row["ok"] &= row["scope"] == row["expectedScope"]
+        rows.append(row)
     return {"total": len(rows), "passed": sum(r["ok"] for r in rows), "rows": rows}
 
 
@@ -58,7 +66,7 @@ def evaluate(profile, encoder, *, output=None):
     with tempfile.TemporaryDirectory() as temp:
         item = Lab(Path(temp), profile, encoder)
         try:
-            for suite in ("intent_blind", "intent_holdout", "intent_validation"):
+            for suite in ("intent_blind", "intent_holdout", "intent_validation", "intent_sales"):
                 path = folder / (suite + ".json")
                 if path.is_file():
                     intents[suite] = evaluate_intents(item, path)

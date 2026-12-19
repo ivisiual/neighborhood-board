@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
@@ -20,6 +20,7 @@ from knowledge import KnowledgeStore
 from preferences import Preferences
 from studio import create_studio
 from studio_documents import preview
+from studio_eval import evaluate_intents
 from turn_store import TurnStore
 
 
@@ -107,13 +108,24 @@ class StudioTest(unittest.TestCase):
                 self.assertIn(day, reply["text"])
                 self.assertEqual([r["postId"] for r in reply.get("postReferences", [])], expected[kind][when])
 
+    def test_sales_eval_rejects_correct_label_with_wrong_scope(self):
+        path = self.root / "sales.json"
+        path.write_text(json.dumps([{"messages": ["昨天晚餐什么卖得好"], "expected": "meal_popularity",
+                                     "days": [-1, -1], "slot": "dinner"}]), encoding="utf8")
+        lab = Mock()
+        day = (datetime.now(ZoneInfo("Asia/Shanghai")).date() - timedelta(days=1)).isoformat()
+        for start, slot in [(day, "lunch"), ("2000-01-01", "dinner")]:
+            tool = {"name": "meal_popularity", "scope": {"start": start, "end": day, "slot": slot}}
+            lab.chat.return_value = {"reply": {}, "trace": {"intent": "meal_popularity", "tools": [tool]}}
+            self.assertEqual(evaluate_intents(lab, path)["passed"], 0)
+
     def test_reports_use_fresh_fixtures(self):
         self.chat("记住我不吃肉")
         for name, total in (("meal_ordering", 40), ("after_sales", 10)):
             path = "/api/"+name+"/"
             report = self.client.post(path+"evaluate").json()
             self.assertEqual(report["passed"], total, [r for r in report["rows"] if r["failed"]])
-            sizes = {"intent_blind": 56, "intent_holdout": 30, "intent_validation": 24}
+            sizes = {"intent_blind": 56, "intent_holdout": 30, "intent_validation": 24, "intent_sales": 20}
             self.assertEqual({k: v["total"] for k, v in report["intents"].items()},
                              sizes if name == "meal_ordering" else {})
             for suite in report["intents"].values():
