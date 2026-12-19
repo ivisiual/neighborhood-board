@@ -22,7 +22,8 @@ from dialogue import (
 from rule_catalog import TOPIC_OVERVIEW, catalog_turn, direct_rule_match, unbound_reference
 from knowledge import MAX_RESULTS
 from meal_skill import (
-    ABANDON, book_turn, confirm_turn, guard_omitted_booking, menu_period_turn, named_menu_reply, offers_turn, orders_turn,
+    ABANDON, REVISED_COUNT, STOP_SELECTION, book_turn, confirm_turn, guard_omitted_booking, menu_period_turn,
+    named_menu_reply, offers_turn, orders_turn,
 )
 from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
@@ -234,6 +235,25 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         # 把“昨儿个”“上个礼拜”换成后续规则认识的“昨天”“上周”。明确不看排名时，去掉句首的旧话题。
         text = re.sub(r"([今昨前明])儿(?:个)?", r"\1天", text)
         text = re.sub(r"([这上本])(?:个)?(?:星期|礼拜)", r"\1周", text)
+        if memory.get("booking") and "meal_booking" in profile.workflows:
+            corrected = REVISED_COUNT.fullmatch(text)
+            if corrected:
+                text = corrected[1]
+            # “不订那两份了，我要看昨天的销量”只允许继续只读查榜。
+            parts = re.split(r"[，,。]+", text, maxsplit=1)
+            if (len(parts) == 2 and STOP_SELECTION.fullmatch(parts[0]) and not memory.get("draftId")
+                    and "search_offers" in profile.skills):
+                query = re.sub(r"^(?:我)?(?:想|要)?(?:看|查)(?:一下)?", "", parts[1].strip())
+                rank = popularity_route(query, None, {}, state["context"])
+                if rank and rank.get("popularity"):
+                    return {**rank, "text": query, "memory": {}, "preface": "好的，这次先不订了。"}
+        if ("meal_booking" in profile.workflows and STOP_SELECTION.fullmatch(text)
+                and any(memory.get(k) for k in ("booking", "offerId", "candidateIds", "draftId"))):
+            # 清理本轮选择，历史回执仍可核对。没有任何取消订单或修改库存的权限。
+            if memory.get("draftId"):
+                return outcome("text", "已结束这次预订。已提交的订单不受影响，可在「我的订单」核对。",
+                               dismissedDraftId=memory["draftId"])
+            return outcome("text", "好的，这次预订先到这里。")
         text = re.sub(r"^(?:先)?(?:不管|不看|别看|不查|不问)(?:销量|热度|人气|排名|排行榜?|榜单)"
                       r"(?:排行榜?|榜单?)?了?[，,。 ]*", "", text) or text
         # “记住我不吃香菜”是管理偏好的命令。能处理就直接回复，避免把它当成马上搜菜的请求。

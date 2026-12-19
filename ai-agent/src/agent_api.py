@@ -141,6 +141,7 @@ class PostReference(Body):
 # 帖子命中仍然使用 text，只在有原帖时附加 postReferences。调试时不要只看 citations 是否为空。
 class TextReply(ReplyBase):
     kind: Literal["text"]
+    dismissedDraftId: Identifier | None = None
     postReferences: list[PostReference] | None = Field(default=None, max_length=3)
 
 

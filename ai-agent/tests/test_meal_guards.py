@@ -10,6 +10,36 @@ from test_flow import Tools
 
 
 class MealGuardsTest(unittest.TestCase):
+    def test_declined_quantity_is_not_a_new_booking(self):
+        for veto in ("撤了吧，不订那两份了", "那两份不要了", "这次先不订了", "取消草稿"):
+            with self.subTest(veto=veto), tempfile.TemporaryDirectory() as directory:
+                _, stopped, later = play("meal_ordering", [
+                    {"text": "今晚想订番茄牛腩饭"}, {"text": veto}, {"text": "两份"},
+                ], directory)
+                self.assertEqual(stopped["body"]["kind"], "text")
+                self.assertEqual(stopped["tools"], [])
+                self.assertNotIn("dismissedDraftId", stopped["body"])
+                self.assertNotIn("create_draft", later["tools"])
+
+    def test_count_correction_keeps_the_selected_dish(self):
+        flow, ctx = build_flow(), Tools()
+        first = flow.invoke({"text": "今晚想订番茄牛腩饭", "memory": {}, "context": ctx})
+        second = flow.invoke({"text": "不订两份，改成一份", "memory": first["memory"], "context": ctx})
+        draft = second["reply"]["draft"]
+        self.assertEqual((draft["qty"], draft["slot"], draft["offerId"]), (1, "dinner", "m1"))
+
+    def test_dismiss_last_quote_only_on_an_explicit_stop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            card, policy, stop, later = play("meal_ordering", [
+                {"text": "今晚帮我订两份番茄牛腩饭"}, {"text": "怎么取消订单？"},
+                {"text": "撤了吧，不订那两份了"}, {"text": "两份"},
+            ], directory)
+            self.assertNotIn("dismissedDraftId", policy["body"])
+            self.assertEqual(stop["body"]["dismissedDraftId"], card["body"]["draft"]["draftId"])
+            self.assertIn("已提交的订单不受影响", stop["body"]["text"])
+            self.assertEqual(stop["tools"], [])
+            self.assertNotIn("create_draft", later["tools"])
+
     def test_browse_only_cannot_create_or_resume_draft(self):
         cases = [
             ("今晚先别帮我订两份番茄牛腩饭，我只想看看。", "offers"),

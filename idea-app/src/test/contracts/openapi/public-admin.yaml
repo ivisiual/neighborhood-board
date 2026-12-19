@@ -4939,6 +4939,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Citation'
+        dismissedDraftId:
+          type: string
+          format: uuid
+          description: 本次明确放弃的助手草稿。仅供收起对应未提交卡片，不改变订单或库存。
         postReferences:
           type: array
           maxItems: 3

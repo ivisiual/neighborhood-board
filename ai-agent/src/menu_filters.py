@@ -164,10 +164,12 @@ class MenuUpdate:
     clear_price: bool = False
     clear_diet: bool = False
     keep: bool = False
+    # 只跳过本轮的长期口味。它不属于 MenuFilters，不写入会话的下一轮。
+    pause_preferences: bool = False
 
     @property
     def active(self):
-        return self.values.active or self.clear_price or self.clear_diet or self.keep
+        return self.values.active or self.clear_price or self.clear_diet or self.keep or self.pause_preferences
 
     def apply(self, previous: MenuFilters) -> MenuFilters:
         # 第一步先按明确的取消指令清空对应旧值。否则继承之前的下限、上限和饮食选择。
@@ -193,6 +195,13 @@ _CLEAR_DIET = re.compile(
     r"(?:荤素|荤的(?:和|、)素的)(?:都|也)?(?:行|可以|随意|不限|无所谓|随便)"
     r"|(?:不挑|不限(?:制)?|不分)荤素|(?:荤的|肉菜|有肉)(?:也|都)(?:行|可以|能吃)"
     r"|(?:不(?:再)?(?:要求|限制)|不用(?:限定|限于))(?:纯素|全素|素食|素菜)"
+)
+# 要有明确的临时指示和口味对象。“不要忽略我的忌口”“这顿先不管价格”都不放开偏好。
+PAUSE_PREFERENCES = re.compile(
+    r"(?:(?:这(?:一?[顿餐次]|回)饭?|今天|今晚)(?:就)?(?:先|暂时)?|(?:暂时|先))"
+    r"(?:不管|不看|不按|不考虑|不参考|不用(?:管|考虑|参考)|忽略|跳过)"
+    r"(?:我(?:的)?)?(?:之前|平时|已?保存)?的?(?:忌口|口味偏好|饮食偏好|口味|偏好)"
+    r"(?:来?筛选?)?"
 )
 _KEEP = re.compile(
     rf"(?:{_PRICE_SUBJECT}|荤素(?:要求)?|饮食(?:要求)?|其他(?:条件)?)(?:不变|照旧|照原来)"
@@ -220,8 +229,9 @@ def _parse(text):
     # was superseded in this sentence (“15元以内，算了价格不限”).
     clear_prices = list(_CLEAR_PRICE.finditer(text))
     clear_diets = list(_CLEAR_DIET.finditer(text))
+    pauses = list(PAUSE_PREFERENCES.finditer(text))
     keeps = list(_KEEP.finditer(text))
-    spans = [m.span() for m in (*clear_prices, *clear_diets, *keeps)]
+    spans = [m.span() for m in (*clear_prices, *clear_diets, *pauses, *keeps)]
     # 同一句里可以先提出条件再反悔。计算最终范围时，只采纳最后一次取消相应条件以后的值。
     price_start = clear_prices[-1].end() if clear_prices else 0
     diet_start = clear_diets[-1].end() if clear_diets else 0
@@ -271,7 +281,9 @@ def _parse(text):
     # 多个限制取交集。下限取最大值，上限取最小值，没说的那一端保持 None。
     filters = MenuFilters(max(lower, default=None), min(upper, default=None), diet)
     replace_budget = bool((lower or upper) and _REPLACE_PRICE.search(text))
-    return MenuUpdate(filters, bool(clear_prices) or replace_budget, bool(clear_diets), bool(keeps)), text, spans
+    update = MenuUpdate(filters, bool(clear_prices) or replace_budget, bool(clear_diets), bool(keeps),
+                        pause_preferences=bool(pauses))
+    return update, text, spans
 
 
 def parse_menu_update(text: str) -> MenuUpdate:

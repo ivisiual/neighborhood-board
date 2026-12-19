@@ -89,9 +89,9 @@
             <view class="total"><view><text class="caption">{{item.draft.priceLine}}</text><text class="caption">线下结算</text></view><text class="amount">{{item.draft.totalLine}}</text></view>
             <view wx:if="{{!item.recovery}}" class="caption">{{item.draft.expiresLabel}} 前有效 · 草稿未扣库存</view>
             <view wx:else class="problem" role="alert">{{item.recovery}}</view>
-            <view class="card-actions"><button wx:if="{{!item.recovery}}" class="quiet" disabled="{{saving}}" data-index="{{index}}" bindtap="dropDraft">放弃草稿</button>
-              <button wx:else class="quiet" disabled="{{saving}}" data-index="{{index}}" bindtap="lookupOrder">查确认结果</button>
-              <button wx:if="{{mode==='demo' || canBook || item.recovery}}" class="cta" data-index="{{index}}" disabled="{{saving}}" bindtap="submitOrder">{{item.recovery?'重试确认':'确认提交订单'}}</button></view>
+            <view class="card-actions"><button wx:if="{{!item.recovery}}" class="quiet" disabled="{{sending || saving}}" data-index="{{index}}" bindtap="dropDraft">放弃草稿</button>
+              <button wx:else class="quiet" disabled="{{sending || saving}}" data-index="{{index}}" bindtap="lookupOrder">查确认结果</button>
+              <button wx:if="{{mode==='demo' || canBook || item.recovery}}" class="cta" data-index="{{index}}" disabled="{{sending || saving}}" bindtap="submitOrder">{{item.recovery?'重试确认':'确认提交订单'}}</button></view>
           </view>
           <view wx:if="{{item.order}}" class="meal-card receipt">
             <view class="ticket-state">✓ {{item.order.statusLabel}}{{item.order.demo?' · 演示订单':''}}</view>

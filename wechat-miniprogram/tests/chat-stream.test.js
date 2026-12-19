@@ -119,6 +119,85 @@ for(const fault of ['error','broken','disconnect','missing','wrongId']) {
   });
 }
 
+test('仅正式放弃回执收起本会话指定助手草稿，发送过程中不能确认、回查或手动放弃', async t => {
+  const {page,tasks} = await host(t);
+  const draftId = '00000000-0000-4000-8000-000000000601';
+  const other = '00000000-0000-4000-8000-000000000602';
+  for (const id of [draftId, other]) {
+    const pending = page.send('订一份晚餐'); await tick();
+    tasks.at(-1).done('请确认', {kind:'draft',draft:{draftId:id,source:'agent',qty:1,slot:'dinner',totalFen:1800}});
+    await pending;
+  }
+  const turn = page.data.turns[1];
+  const protectedTurns = [
+    page.data.turns[3],
+    {...turn, draft:{...turn.draft,source:'manual'}},
+    {...turn, recovery:'请先核对确认结果'},
+    {...turn, order:{status:'SUBMITTED',draftId}},
+    {...turn, conversationId:'elsewhere'}
+  ];
+  page.setData({turns:page.data.turns.slice(0,3).concat(structuredClone(protectedTurns))});
+  const confirm = t.mock.method(java,'confirmDraft',async()=>({}));
+  const lookup = t.mock.method(java,'listOrders',async()=>({items:[]}));
+  const tap = {currentTarget:{dataset:{index:1}}};
+  const pending = page.send('这份不要了'); await tick();
+  const task = tasks.at(-1);
+  task.push(line({type:'delta',text:'已放弃'}));
+  await page.submitOrder(tap);
+  await page.lookupOrder(tap);
+  page.dropDraft(tap);
+  assert.equal(page.data.turns[1].draft.draftId,draftId);
+  task.done('已放弃这份草稿。',{dismissedDraftId:draftId});
+  await pending;
+  assert.equal(page.data.turns[1].draft,null);
+  assert.match(page.data.turns[1].text,/已放弃/);
+  assert.deepEqual(page.data.turns.slice(3,8),protectedTurns);
+  await page.submitOrder(tap);
+  assert.equal(confirm.mock.callCount(),0);
+  assert.equal(lookup.mock.callCount(),0);
+});
+
+test('回复文字、未知编号、非 text 和错误格式均不触发放弃，按钮仍能手动收起', async t => {
+  const {page,tasks} = await host(t);
+  const draftId = '00000000-0000-4000-8000-000000000603';
+  const pending = page.send('订一份'); await tick();
+  tasks[0].done('请确认',{kind:'draft',draft:{draftId,source:'agent'}});
+  await pending;
+  for (const fields of [{}, {dismissedDraftId:'demo-3'}, {dismissedDraftId:[draftId]},
+      {dismissedDraftId:'00000000-0000-4000-8000-000000000604'}, {kind:'fallback',dismissedDraftId:draftId}]) {
+    const sending = page.send('算了'); await tick();
+    tasks.at(-1).done('已放弃',fields);
+    await sending;
+    assert.equal(page.data.turns[1].draft.draftId,draftId);
+  }
+  page.dropDraft({currentTarget:{dataset:{index:1}}});
+  assert.equal(page.data.turns[1].draft,null);
+  assert.match(page.data.turns[1].text,/已放弃/);
+});
+
+test('确认开始后不能再发送放弃消息，确认未收到结果时保留回查卡和原确认键', async t => {
+  const {page,tasks} = await host(t);
+  const draftId = '00000000-0000-4000-8000-000000000605';
+  const pending = page.send('订一份'); await tick();
+  tasks[0].done('请确认',{kind:'draft',draft:{draftId,source:'agent'}});
+  await pending;
+  let fail;
+  t.mock.method(java,'confirmDraft',()=>new Promise((_,reject)=>{fail=reject;}));
+  const confirming = page.submitOrder({currentTarget:{dataset:{index:1}}});
+  const key = page.confirmKeys[draftId];
+  assert.ok(key);
+  await page.send('算了');
+  assert.equal(tasks.length,1);
+  fail(Error('结果待核对'));
+  await confirming;
+  const after = page.send('算了'); await tick();
+  tasks[1].done('已放弃',{dismissedDraftId:draftId});
+  await after;
+  assert.equal(page.data.turns[1].draft.draftId,draftId);
+  assert.equal(page.data.turns[1].recovery,'结果待核对');
+  assert.equal(page.confirmKeys[draftId],key);
+});
+
 test('无分块能力走原接口，旧路由未上线时仅在流开始前兼容，沿用同一编号',async t=>{
   const {page,tasks,legacy}=await host(t);
   const canIUse=wx.canIUse;

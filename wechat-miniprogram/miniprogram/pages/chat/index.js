@@ -13,6 +13,14 @@ function activeReceipt(order) {
   return order && !order.demo && order.status === 'SUBMITTED';
 }
 
+// 按钮和助手回执共用同一条规则，保留消息位置，避免重新编号其他卡片。
+function dropDraft(turns, index) {
+  const turn = turns[index];
+  if (!turn?.draft || turn.order || turn.orders?.length || turn.recovery) return false;
+  turns[index] = { ...turn, draft: null, text: '已放弃这份草稿。库存没有变化。' };
+  return true;
+}
+
 function receiptText(order) {
   return order.stale ? '这是一条历史记录，最新状态请查看「我的订单」。'
     : (order.demo ? '演示订单' : '订单') + order.statusLabel + '，详情见下方订单卡。';
@@ -409,6 +417,15 @@ Page({
       const view = present(reply, { demo: mode === 'demo', question: body.text });
       remember(this.session, reply);
       const next = this.data.turns.slice();
+      const dismissed = reply.dismissedDraftId;
+      if (mode === 'real' && reply.kind === 'text' && reply.messageId === body.messageId &&
+          typeof dismissed === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(dismissed) &&
+          !this.confirmKeys[dismissed]) {
+        next.forEach((turn, index) => {
+          if (turn.role === 'assistant' && turn.draft?.source === 'agent' && turn.draft.draftId === dismissed &&
+              turn.conversationId === view.conversationId) dropDraft(next, index);
+        });
+      }
       const existing = next.findIndex(turn => turn.role === 'assistant' && turn.messageId === view.messageId);
       if (existing >= 0) next[existing] = view;
       else next.push(view);
@@ -513,18 +530,16 @@ Page({
     }
   },
   dropDraft(e) {
+    if (this.sending || this.saving) return;
     const index = Number(e.currentTarget.dataset.index);
     const turns = this.data.turns.slice();
-    const turn = turns[index];
-    if (this.saving || !turn || !turn.draft || turn.order || turn.recovery) return;
-    turns[index] = { ...turn, draft: null, text: turn.text + '\n已放弃这份草稿。库存没有变化。' };
-    this.setData({ turns, error: '', recoverIndex: -1 });
+    if (dropDraft(turns, index)) this.setData({ turns });
   },
   async submitOrder(e) {
     const index = Number(e.currentTarget.dataset.index);
     const turns = this.data.turns.slice();
     const turn = turns[index];
-    if (!turn || !turn.draft || turn.order || this.saving) return;
+    if (!turn || !turn.draft || turn.order || this.sending || this.saving) return;
     if (this.data.mode === 'demo') {
       const order = viewOrder(demoOrder(turn.draft));
       this.session.orders.push(order);
@@ -532,15 +547,15 @@ Page({
       return;
     }
     const draftId = turn.draft.draftId;
-    const origin = this.epoch;
-    if (!this.data.realStatus) await this.refreshAccess();
-    if (this.saving || this.epoch !== origin || this.data.realStatus !== 'approved' || (!this.data.canBook && !this.confirmKeys[draftId])) return;
-    if (!this.confirmKeys[draftId]) this.confirmKeys[draftId] = uuid();
     const epoch = this.epoch;
-    const key = this.confirmKeys[draftId];
     this.saving = true;
     this.setData({ saving: true, error: '' });
     try {
+      if (!this.data.realStatus) await this.refreshAccess();
+      if (this.epoch !== epoch || this.accountVersion !== java.sessionVersion() || this.data.realStatus !== 'approved' ||
+          this.data.turns[index]?.draft?.draftId !== draftId || (!this.data.canBook && !this.confirmKeys[draftId])) return;
+      if (!this.confirmKeys[draftId]) this.confirmKeys[draftId] = uuid();
+      const key = this.confirmKeys[draftId];
       const order = await java.confirmDraft(draftId, key);
       if (this.epoch !== epoch) return;
       if (this.data.dropResponse) throw Object.assign(new Error('未收到确认结果。可以重试确认，或按草稿回查。同一笔订单不会重复创建。'), { code: 'DROPPED' });
@@ -556,7 +571,7 @@ Page({
   async lookupOrder(e) {
     const index = Number(e.currentTarget.dataset.index);
     const turn = this.data.turns[index];
-    if (this.saving || !turn || !turn.draft) return;
+    if (this.sending || this.saving || !turn || !turn.draft) return;
     if (this.data.mode === 'demo') {
       const found = this.session.orders.find(order => order.draftId === turn.draft.draftId);
       if (!found) {

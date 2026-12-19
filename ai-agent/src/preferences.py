@@ -3,7 +3,7 @@
 # 试着比较“我不吃香菜”“记住我不吃香菜”“将我的偏好改为清淡”，三句话触发的写入行为各不相同。
 import re
 
-from menu_filters import MenuFilters
+from menu_filters import MenuFilters, PAUSE_PREFERENCES
 from turn_store import digest
 
 # CHOICES 的键是数据库使用的稳定标签，值是住户看到的中文。长期偏好只保留标签，不保存整句对话。
@@ -115,6 +115,13 @@ class Preferences:
         if VIEW.fullmatch(command):
             values = self.read()
             return "已保存：" + "、".join(CHOICES[k] for k in values) + "。" if values else "还没有保存饮食偏好。"
+        # 不把过敏当成可以跳过的口味，也不能凭菜名判断某一份餐食的配料。
+        pause = PAUSE_PREFERENCES.search(command)
+        if "过敏" in command and (pause or re.search(r"记住|忌口|口味|偏好|忽略|不管|吃|菜单|饭|菜|下单|[订定]餐|帮我订", command)):
+            return "仅凭菜名无法判断是否含有过敏原。请先向供餐人核实配料和制作过程。本次没有修改偏好或下单。"
+        # “这次忽略我的偏好，今晚有什么菜？”是查询，不能被下面的偏好编辑保护提前截断。
+        if pause:
+            return None
         if re.search(r"[？?]", command) and re.search(r"偏好|记住", command):
             return "没有更改偏好。可以点“我的偏好”查看或修改。"
         # 只有整句明确要求清空时才安排删除。stage([]) 使用默认的替换语义。

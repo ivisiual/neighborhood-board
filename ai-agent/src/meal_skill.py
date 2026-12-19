@@ -30,6 +30,19 @@ ABANDON = re.compile(
     r"(?:先不|不要|不用|不想|(?<!分)(?<!特)别)(?:再|真的?|直接|自动)?(?:你)?(?:(?:帮|替|给)我)?(?:直接|自动)?(?:预[订定]|[订定](?!单)|下单|来(?=[零一二两三四五六七八九十0-9]))|"
     r"(?:这份|这个|那个)?先?不订了|(?:不要|不用|不想)这份|^算了[。！!]?$|^取消(?:预订)?[。！!]?$"
 )
+# 只接受完整的放弃指令。如“撤了吧，不订那两份了”，其中的份数指原选择。
+# 不吞掉“怎么取消订单”“不订两份，改成一份”等查询和更正。
+_OLD_MEAL = r"(?:这|那|刚才的?)?(?:[零一二两三四五六七八九十0-9]*份|个|次|草稿|预订)"
+_STOP_MEAL = (
+    rf"(?:我|帮我)?先?(?:{_OLD_MEAL}先?)?"
+    rf"(?:撤(?:掉|回)?|取消|放弃|算了|不(?:预?[订定](?!单)|要|点)|别订)"
+    rf"(?:{_OLD_MEAL})?[了吧啦啊呀]*"
+)
+STOP_SELECTION = re.compile(rf"{_STOP_MEAL}(?:[，,。\s]+{_STOP_MEAL})?[，,。！!\s]*")
+REVISED_COUNT = re.compile(
+    r"不(?:订|要|是)[零一二两三四五六七八九十0-9]+\s*份[，,\s]*"
+    r"((?:改成|换成|改为|换为)[零一二两三四五六七八九十0-9]+\s*份)[吧呀。！!]*"
+)
 LIMIT_QUESTION = re.compile(
     r"(?:最多|最少|一次|一单|每单|每人|一顿|一餐|每餐).{0,8}(?:预?[订定]|下单|买).{0,5}(?:几|多少)份|"
     r"(?:预订|下单|订餐).{0,6}(?:份数限制|限购|上限|下限)"
@@ -422,11 +435,17 @@ def offers_turn(state, profile):
     # 先按用户这次提出的硬条件筛选。例如一份 1750 分的炒饭不能出现在 15 元以内的列表里。
     if filters.active:
         memory["menuFilters"] = asdict(filters)
+    # 暂停口味不影响预算。保留上轮的饮食条件供下一轮恢复，本轮刚提出的限制仍然生效。
+    if update.pause_preferences and filters.diet and not update.values.diet:
+        filters = MenuFilters(filters.min_fen, filters.max_fen)
+    if filters.active:
         rows = sorted((row for row in available if filters.matches(row)), key=lambda row: row["serviceDate"])
     note = ""
     prefs = getattr(state["context"], "preferences", None)
     # 个人偏好是额外的一步。主动指定饮食条件、取消忌口或查看具体菜时，尊重当前操作。
-    if prefs is not None and rows and not (detail or title or filters.diet or update.clear_diet):
+    if update.pause_preferences:
+        note = "这次先不按之前的口味筛选。若涉及过敏，请先向供餐人核实配料和做法。"
+    elif prefs is not None and rows and not (detail or title or filters.diet or update.clear_diet):
         rows, note = personalize(rows, prefs.read())
         if not rows:
             return outcome("offers", note + "这次没有合适的菜。可以说“查看我的偏好”。", memory, offers=[])

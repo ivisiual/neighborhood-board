@@ -214,6 +214,9 @@ def menu_browse_request(text, memory):
         return False
     if update.values.diet or SKILL_ANCHORS["search_offers"].search(text):
         return True
+    # 保存偏好后直接说“这顿先不管忌口”，即使还没有菜单也可以开始查菜。
+    if update.pause_preferences and (is_filter_followup(text) or "吃啥" in question):
+        return True
     # Price-only and preference edits inherit a menu only in a resident's existing conversation.
     return bool(browsing and (is_filter_followup(text) or update.clear_diet or update.clear_price))
 

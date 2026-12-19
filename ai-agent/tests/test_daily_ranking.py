@@ -26,6 +26,12 @@ class DailyRankTest(TestCase):
         self.assertNotIn("draft", result["reply"])
         return result["reply"]
 
+    def test_stop_booking_then_ask_for_sales(self):
+        self.turn("今晚想订番茄牛腩饭")
+        self.assert_rank("不订那两份了，我要看昨天的销量", -1)
+        self.assertNotIn("offerId", self.memory)
+        self.turn("两份")
+
     def assert_rank(self, text, days, slot=None, end=None):
         self.ctx.meal_popularity.reset_mock()
         answer = self.turn(text)
@@ -94,6 +100,31 @@ class DailyRankTest(TestCase):
         self.ctx.meal_popularity.assert_not_called()
         self.assert_rank("昨天呢", -1, "lunch")
         self.assert_rank("查前天的热度", -2, "lunch")
+
+    def test_shifts_apply_to_the_last_result_after_a_slot_or_day_edit(self):
+        self.assert_rank("今天中午什么菜最受欢迎呀", 0, "lunch")
+        self.assert_rank("按同样条件改查昨天的", -1, "lunch")
+        self.assert_rank("其他条件不变，看前天", -2, "lunch")
+        self.assert_rank("今儿晚上哪道菜卖得最好", 0, "dinner")
+        self.assert_rank("换成中午的看看", 0, "lunch")
+        self.assert_rank("往前挪一天呢", -1, "lunch")
+        self.assert_rank("向前移动２天，看晚饭", -3, "dinner")
+        self.assert_rank("那往后推两天", -1, "dinner")
+        self.ctx.visible_posts.assert_not_called()
+        self.assertEqual(self.ctx.calls, [])
+
+    def test_shifts_preserve_range_and_block_future_or_conflicting_requests(self):
+        self.assert_rank("前两天晚饭销量榜", -1, "dinner", 0)
+        self.assert_rank("整段往前挪两天", -3, "dinner", -2)
+        self.ctx.meal_popularity.reset_mock()
+        for text in ("再往后3天", "前一天", "再往前0天", "往前一天再往后一天", "昨天再往前一天"):
+            with self.subTest(text=text):
+                self.assertEqual(self.turn(text)["kind"], "clarify")
+                self.ctx.meal_popularity.assert_not_called()
+        self.assert_rank("往后两天", -1, "dinner", 0)
+        self.ctx.meal_popularity.reset_mock()
+        self.assertEqual(self.turn("同样条件查昨天我点了啥")["kind"], "orders")
+        self.ctx.meal_popularity.assert_not_called()
 
     def test_reject_buyer_inquiries_without_reading_other_tools(self):
         for text in ("昨天饭菜销量看下订单名单", "帮我把下单人的名字列出来", "昨天都有谁下单", "是谁买的",
