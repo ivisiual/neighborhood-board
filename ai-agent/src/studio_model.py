@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from meal_skill import menu_overview, slot_label, yuan
+from meal_popularity import MENU_HINT
 from planner import ModelUnavailable, meal_slot
 from post_search import POST_LEAD
 
@@ -22,7 +23,15 @@ class PostLayout(BaseModel):
     closing: Literal["点开原帖可以看详情。", "最新情况请以原帖为准，可以先在帖子里留言确认。"]
 
 
-def compose_lookup(planner, skill, text, answer, budget):
+class PopularityLayout(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    layout: Literal["{ranking}\n{next}", "{ranking}\n\n{next}"]
+    next_step: Literal["想换个时间看看？可以问「上周呢」或「昨天呢」。",
+                       "想按餐次看，可以接着问「那午餐呢」或「那晚餐呢」。",
+                       "想知道哪些还能订？可以问「今天有什么饭」。"]
+
+
+def compose_lookup(planner, skill, text, answer, budget, *, popularity=None):
     """The model arranges placeholders. Only local data can fill them, in tool order."""
     if budget <= 0:
         return "本轮已达到模型调用时限，保留查询结果"
@@ -37,12 +46,19 @@ def compose_lookup(planner, skill, text, answer, budget):
         schema = PostLayout
         payload = {"kind": "posts", "count": len(refs), "rental": "租" in text}
         prompt = "为邻里帖子选择引导和下一步。租房问题提醒通过原帖确认最新情况，保留占位符。"
+    elif skill == "meal_popularity" and popularity and body.endswith(MENU_HINT):
+        schema = PopularityLayout
+        payload = {"kind": skill, "slot": popularity["slot"], "has_leader": bool(popularity.get("leader"))}
+        prompt = "为餐食热度查询选择排版和追问建议。没有榜首时优先引导查可订菜单，指定餐次时可换日期，未指定时可按餐次细看。排名和依据由本地保留。"
     else:
         return "本轮由本地流程处理，没有需要云端编排的查询结果"
     try:
         layout = planner.call_tool("compose_lookup", prompt, payload, schema, budget)
     except ModelUnavailable:
         # The planner recorded this failed request. Preserve the original local response.
+        return None
+    if isinstance(layout, PopularityLayout):
+        answer["text"] = layout.layout.format(ranking=body.removesuffix(MENU_HINT).rstrip(), next=layout.next_step)
         return None
     opening = layout.opening.format(count=payload["count"])
     if isinstance(layout, MenuLayout):

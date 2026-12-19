@@ -8,6 +8,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from collections import Counter
 from datetime import date, datetime, time, timedelta
 from functools import cache
 from pathlib import Path
@@ -92,6 +93,11 @@ class HistoricalMeal(Card):
 
 class Offer(MealSnapshot, HistoricalMeal):
     remainingQty: Count
+
+
+class PopularMeal(Card):
+    title: Title
+    rank: int = Field(ge=1, le=3)
 
 
 class BookingSnapshot(MealSnapshot):
@@ -246,6 +252,24 @@ class JavaTools:
             raise ToolError(502, "INVALID_TOOL_RESPONSE")
         return rows
 
+    def meal_popularity(self, start: date, end: date, slot=None):
+        params = {"fromDate": start.isoformat(), "toDate": end.isoformat()}
+        if slot:
+            params["slot"] = slot
+        result = self._call("GET", "meal-popularity", params=params)
+        if (not isinstance(result, dict) or result.get("nextCursor", False) is not None
+                or not isinstance(result.get("items"), list) or len(result["items"]) > 3):
+            raise ToolError(502, "INVALID_TOOL_RESPONSE")
+        rows = [project(item, PopularMeal) for item in result["items"]]
+        last, seen = 0, set()
+        for row in rows:
+            title = row["title"].strip()
+            if not title or title in seen or row["rank"] not in (last, last + 1):
+                raise ToolError(502, "INVALID_TOOL_RESPONSE")
+            seen.add(title)
+            last = row["rank"]
+        return rows
+
     def my_orders(self, draft_id=None):
         if draft_id is not None:
             valid_java_id(draft_id)
@@ -288,6 +312,19 @@ class DemoTools:
     def menu_history(self, day):
         # The offline demo has no historical menu archive.
         return []
+
+    def meal_popularity(self, start, end, slot=None):
+        # Synthetic booking totals for a rolling month, isolated from every resident data source.
+        today = self._clock().astimezone(_BEIJING).date()
+        counts = Counter()
+        for offset in range(max(0, (today - end).days), min(30, (today - start).days + 1)):
+            day = today.toordinal() - offset
+            if slot != "lunch":
+                counts.update({"番茄牛腩饭": 8 + day % 5, "时蔬饭": 4 + day % 3})
+            if slot != "dinner":
+                counts.update({"少油轻食便当": 6 + day % 4, "时蔬饭": 2 + day % 4})
+        ranks = sorted(set(counts.values()), reverse=True)
+        return [{"title": title, "rank": ranks.index(total) + 1} for title, total in counts.most_common(3)]
 
     def offers(self, *, day=None, slot=None):
         rows = self._offers_at(self._clock().astimezone(_BEIJING))

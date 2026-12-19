@@ -75,7 +75,8 @@ public class ServiceAuthFilter extends OncePerRequestFilter {
     private static String requiredScope(HttpServletRequest request) {
         String path = request.getRequestURI();
         String method = request.getMethod();
-        if (("/internal/tools/offers".equals(path) || "/internal/tools/menu-history".equals(path))
+        if (("/internal/tools/offers".equals(path) || "/internal/tools/menu-history".equals(path)
+                || "/internal/tools/meal-popularity".equals(path))
                 && "GET".equals(method)) {
             return "offers.read";
         }

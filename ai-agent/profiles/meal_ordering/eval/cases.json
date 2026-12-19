@@ -1,6 +1,15 @@
 {
   "scripts": [
     {
+      "name": "meal-popularity",
+      "turns": [
+        {"text": "最近小区里什么吃的最火", "kind": "text", "contains": ["有效预订份数", "第 1 名"], "absent": ["没找到", "原帖"], "tools": ["meal_popularity"], "event": null},
+        {"text": "那晚餐呢", "kind": "text", "contains": ["晚餐", "番茄牛腩饭"], "tools": ["meal_popularity"], "event": null},
+        {"text": "第一名还能订吗", "kind": "offers", "contains": ["番茄牛腩饭"], "tools": ["offers"], "event": null},
+        {"text": "最近有什么好吃的", "kind": "offers", "contains": ["时蔬饭"], "tools": ["offers"], "event": null}
+      ]
+    },
+    {
       "name": "greet",
       "turns": [
         {"text": "你好", "kind": "text", "contains": ["规则"], "tools": [], "event": null},

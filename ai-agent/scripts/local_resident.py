@@ -20,8 +20,11 @@ def main():
         public = Path(folder) / "delegation-public.pem"
         subprocess.run(["openssl", "pkey", "-in", str(java / settings["app.delegation.private-key-file"]),
                         "-pubout", "-out", str(public)], check=True, stdin=subprocess.DEVNULL)
+        port = os.getenv("LOCAL_JAVA_PORT", "8080")
+        if port not in ("8080", "8081"):
+            raise SystemExit("请使用本机开发服务 8080 或 8081。")
         os.environ.update(
-            AGENT_MODE="java", JAVA_BASE_URL="http://127.0.0.1:8080",
+            AGENT_MODE="java", JAVA_BASE_URL="http://127.0.0.1:" + port,
             AGENT_SERVICE_TOKEN=settings["app.agent.service-token"],
             AGENT_INDEX_TOKEN=settings["app.agent.index-token"],
             JAVA_SERVICE_TOKEN=settings["app.agent.java-service-token"],

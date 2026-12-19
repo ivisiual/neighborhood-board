@@ -45,7 +45,7 @@ def play(profile, turns, directory=None):
                     return traced
 
                 with ExitStack() as stack:
-                    for name in ("search_rules", "offers", "my_orders", "create_draft"):
+                    for name in ("search_rules", "offers", "meal_popularity", "my_orders", "create_draft"):
                         original = getattr(TurnContext, name)
                         stack.enter_context(patch.object(TurnContext, name, observe(name, original)))
                     response = client.post("/internal/v1/turns", headers=HEADERS, json={

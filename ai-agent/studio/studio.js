@@ -70,13 +70,13 @@ function modelDetails({planner,generation}){
     ).join("")+(planner.direct?"":'<div class="call"><b>本地回答润色</b><p>'+html(generation.status||"未调用本地生成模型")+'</p>'+
     (generation.prompt?'<small>'+html(generation.model)+' · '+generation.ms+' ms · 输入 '+(generation.inputTokens??"—")+' · 输出 '+(generation.outputTokens??"—")+'</small><details><summary>润色提示词</summary><p>'+html(generation.prompt)+'</p></details>':"")+'</div>');
 }
-const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订",compose_lookup:"查询结果编排",direct_chat:"模型直聊"};
+const labels={open_window:"读取会话上下文",route:"识别意图",rule:"检索并核对规则",remember:"更新会话",posts:"查询邻里帖子",offers:"筛选餐食",meal_popularity:"统计餐食热度",casual_chat:"生活闲聊",orders:"查询演示订单",book:"生成预订草稿",decline:"安全回复",confirm:"核对预订",compose_lookup:"查询结果编排",direct_chat:"模型直聊"};
 function inspect(t, n){
   trace=t;
   if(n!==undefined)$("turn").textContent=n?"第 "+n+" 轮":"";
   [...$("tabs").children].forEach((b,i)=>b.classList.toggle("on",tab===i));
   const totals=t?.planner.calls.map(c=>c.usage?.total);
-  $("metrics").innerHTML=t?stats([["意图",t.intent],["总耗时",t.ms+" ms"],["云端 Tokens",tokenCount(totals)]]):"";
+  $("metrics").innerHTML=t?stats([["意图",t.intent==="meal_popularity"?"餐食热度":t.intent],["总耗时",t.ms+" ms"],["云端 Tokens",tokenCount(totals)]]):"";
   const target=$("trace");
   target.scrollTop=0;
   if(!t){target.innerHTML="<p>发送问题后，在这里查看执行过程。</p>";return}
@@ -112,7 +112,7 @@ function reset(){
   inspect(null,0);
   $("ask").reset();
   const examples=direct?["写一条邻里聚餐邀请","讲个关于晚饭的笑话"]:
-    meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭"]:["换货需要准备什么？","退货怎么取货？"];
+    meal()?["到了取餐点找不到人怎么办？","最近有人转租吗","今晚有什么饭","最近小区里什么吃的最火"]:["换货需要准备什么？","退货怎么取货？"];
   if(!direct)$("demo").onclick=()=>task(()=>ask(examples[0],true));
   $("examples").innerHTML=examples.map(q=>"<button>"+q+"</button>").join("");
   [...$("examples").children].forEach(b=>b.onclick=()=>task(()=>ask(b.textContent)));

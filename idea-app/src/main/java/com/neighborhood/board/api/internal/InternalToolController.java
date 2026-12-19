@@ -53,6 +53,15 @@ public class InternalToolController {
         return history.list(require(actor), serviceDate, cursor, limit);
     }
 
+    @Operation(operationId = "agentMealPopularity")
+    @GetMapping(value = "/internal/tools/meal-popularity", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ItemPage<MenuHistory.RankedMeal> mealPopularity(@RequestParam(required = false) String fromDate,
+                                                           @RequestParam(required = false) String toDate,
+                                                           @RequestParam(required = false) String slot,
+                                                           @AuthenticationPrincipal DelegationActor actor) {
+        return history.popularity(require(actor), fromDate, toDate, slot);
+    }
+
     @Operation(operationId = "agentListMyOrders")
     @GetMapping(value = "/internal/tools/my-orders", produces = MediaType.APPLICATION_JSON_VALUE)
     public OrderPageResponse orders(@RequestParam(required = false) String draftId,

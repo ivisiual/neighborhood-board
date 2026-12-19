@@ -20,6 +20,7 @@ from meal_skill import (
 from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
 from post_skill import posts_turn
+from meal_popularity import popularity_route, popularity_turn
 from planner import (
     BOOKING, CONFIRM, MENU_ORDINAL, ModelUnavailable, MockPlanner, Plan, authoritative_intent, booking_followup,
     gate_intent, is_private_request,
@@ -28,7 +29,7 @@ from agent_profile import load_profile
 
 
 PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(?:没有)?人|邻居|住户|街坊")
-REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod")
+REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod", "mealPopularity")
 TURN_WINDOW = ChatPromptTemplate.from_messages([
     MessagesPlaceholder("history", n_messages=1),
     ("human", "{question}"),
@@ -45,6 +46,8 @@ class Turn(TurnInput, total=False):
     messages: Annotated[list[BaseMessage], add_messages]
     chat: Chat
     menu_title: str
+    ranked_title: str
+    popularity: dict
     plan: Plan
     model_deadline: float
     previous_draft: str | None
@@ -177,6 +180,10 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
             if isinstance(topic, Lookup):
                 field = "text" if topic.intent == "posts" else "menu_title"
                 return {"plan": Plan(intent=topic.intent), field: topic.subject}
+        if "search_offers" in profile.skills:
+            popular = popularity_route(text, prior.get("mealPopularity"), memory, state["context"])
+            if popular is not None:
+                return popular
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.
         if ("search_posts" in profile.skills and prior.get("postQuery") == ""
                 and is_post_time_followup(text)):
@@ -248,6 +255,7 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         nodes["rule"] = policy
     if "search_offers" in profile.skills:
         nodes["offers"] = lambda state: offers_turn(state, profile)
+        nodes["meal_popularity"] = lambda state: popularity_turn(state, profile)
     if "get_my_orders" in profile.skills:
         nodes["orders"] = lambda state: orders_turn(state, profile)
     if "meal_booking" in profile.workflows:
@@ -255,6 +263,8 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         nodes["confirm"] = lambda state: confirm_turn(state, profile)
 
     def choose(state):
+        if state.get("popularity"):
+            return "meal_popularity"
         if state.get("chat"):
             return "casual_chat"
         if state.get("reply"):

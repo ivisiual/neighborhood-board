@@ -133,6 +133,20 @@ class StudioPlanningTest(unittest.TestCase):
             for private in ("香菜", "番茄牛腩饭", "一居室", "今晚有什么饭", "最近有人转租吗"):
                 self.assertNotIn(private, str(body))
 
+    def test_debug_meal_popularity_after_casual_chat(self):
+        self.ask("我想吃麦当劳")
+        response = self.ask("最近小区里什么吃的最火", live=True, modelDebug=True).json()
+        self.send.assert_called_once()
+        trace = response["trace"]
+        self.assertEqual((trace["intent"], trace["skill"]), ("meal_popularity", "meal_popularity"))
+        self.assertEqual([c["name"] for c in trace["tools"]], ["meal_popularity"])
+        call, = trace["planner"]["calls"]
+        self.assertEqual((call["name"], call["status"]), ("compose_lookup", "ok"))
+        self.assertEqual(call["input"], {"kind": "meal_popularity", "slot": None, "has_leader": True})
+        self.assertIn("演示数据", response["reply"]["text"])
+        self.assertIn("第 1 名 · 番茄牛腩饭", response["reply"]["text"])
+        self.assertNotIn("番茄牛腩饭", self.send.call_args.args[0].content.decode())
+
     def test_debug_respects_local_protections_and_never_duplicates_planning(self):
         self.assertEqual(self.ask(modelDebug=True).status_code, 422)
         self.assertEqual(self.ask(live=True, modelDebug="true").status_code, 422)

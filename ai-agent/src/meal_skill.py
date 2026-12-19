@@ -336,7 +336,8 @@ def history_turn(scope, filters, records, previous, *, today=False, more=False, 
 def offers_turn(state, profile):
     text = state["text"]
     previous = state["memory"]
-    title = state.get("menu_title")
+    ranked_title = state.get("ranked_title")
+    title = ranked_title or state.get("menu_title")
     if title:
         previous = {k: v for k, v in previous.items() if k == "draftId"}
     memory = preserved(previous, profile)
@@ -375,7 +376,10 @@ def offers_turn(state, profile):
     if "historyOffset" in previous:
         more = False
     if title:
-        rows = [row for row in rows if title.casefold() in row["title"].casefold()]
+        if ranked_title:
+            rows = [row for row in rows if row["title"].strip() == ranked_title]
+        else:
+            rows = [row for row in rows if title.casefold() in row["title"].casefold()]
         if not rows:
             return outcome("offers", f"小区当前可订的菜单里没找到“{title}”。", memory, offers=[])
     available = rows

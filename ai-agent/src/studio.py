@@ -114,7 +114,7 @@ class Observed:
 
     def __getattr__(self, name):
         attr = getattr(self.ctx, name)
-        if name not in {"list_rules", "search_rules", "visible_posts", "offers", "my_orders", "create_draft"}:
+        if name not in {"list_rules", "search_rules", "visible_posts", "offers", "meal_popularity", "my_orders", "create_draft"}:
             return attr
 
         def call(*args, **kwargs):
@@ -199,9 +199,12 @@ class Lab:
         if ctx.preferences.handled:
             skill = "preferences"
             intent = "preferences"
+        if node == "meal_popularity":
+            intent = node
         if live and not ctx.planning:
             if model_debug:
-                reason = compose_lookup(planner, skill, text, answer, planner.timeout - (perf_counter() - start))
+                reason = compose_lookup(planner, skill, text, answer, planner.timeout - (perf_counter() - start),
+                                        popularity=memory.get("mealPopularity"))
                 if ctx.planning:
                     nodes.append({"name": "compose_lookup", "ms": ctx.planning[-1]["ms"]})
                 else:

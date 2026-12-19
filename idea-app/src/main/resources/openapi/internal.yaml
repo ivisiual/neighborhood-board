@@ -214,6 +214,51 @@ paths:
           $ref: '#/components/responses/E401'
         '403':
           $ref: '#/components/responses/E403'
+  /internal/tools/meal-popularity:
+    get:
+      operationId: agentMealPopularity
+      summary: 查询本小区按有效预订份数排名的餐食
+      description: 按订单提交的上海自然日统计，起止日都计入，最多 31 天，截止日不晚于今天。仅统计当前仍公开且启用、供餐者仍有资格的餐食。合并同名菜的已提交和已完成订单，按份数降序返回至多三道，份数相同时名次相同、按菜名排序。仅供参考，预订前须重新查询可订菜单。
+      tags: [Java 工具]
+      x-stage: MENU_HISTORY
+      x-owner: java
+      security:
+      - ServiceBearer: []
+        ActorDelegation: []
+      x-required-scope: offers.read
+      servers:
+      - url: http://backend:8080
+      parameters:
+      - name: fromDate
+        in: query
+        required: true
+        schema: {type: string, format: date}
+      - name: toDate
+        in: query
+        required: true
+        schema: {type: string, format: date}
+      - name: slot
+        in: query
+        required: false
+        schema: {type: string, enum: [lunch, dinner]}
+      responses:
+        '200':
+          description: 仅返回菜名和名次。无符合条件的订单时列表为空，不支持翻页。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MealPopularityPage'
+              example:
+                items:
+                - {title: 番茄牛腩饭, rank: 1}
+                - {title: 时蔬饭, rank: 1}
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/E403'
   /internal/tools/posts:
     get:
       operationId: agentListVisiblePosts
@@ -814,6 +859,22 @@ components:
                 items: {type: string, enum: [lunch, dinner]}
               unitPriceFen: {type: integer, minimum: 0}
         nextCursor: {type: string, nullable: true, minLength: 1, maxLength: 1024}
+    MealPopularityPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [title, rank]
+            properties:
+              title: {type: string, minLength: 1, maxLength: 100}
+              rank: {type: integer, minimum: 1, maximum: 3}
+        nextCursor: {type: string, nullable: true, enum: [null]}
     ResidentPostEvidencePage:
       type: object
       additionalProperties: false

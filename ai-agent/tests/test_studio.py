@@ -85,7 +85,7 @@ class StudioTest(unittest.TestCase):
 
     def test_reports_use_fresh_fixtures(self):
         self.chat("记住我不吃肉")
-        for name, total in (("meal_ordering", 36), ("after_sales", 10)):
+        for name, total in (("meal_ordering", 40), ("after_sales", 10)):
             path = "/api/"+name+"/"
             report = self.client.post(path+"evaluate").json()
             self.assertEqual(report["passed"], total, [r for r in report["rows"] if r["failed"]])

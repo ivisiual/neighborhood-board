@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.security.MessageDigest;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -31,15 +32,10 @@ public class MenuHistory {
 
     public ItemPage<Meal> list(DelegationActor actor, String serviceDate, String cursor, int limit) {
         if (actor == null) throw ApiException.unauthorized();
-        if (limit < 1 || limit > 100 || serviceDate == null || serviceDate.length() != 10) throw invalid();
-        LocalDate day;
-        try {
-            day = LocalDate.parse(serviceDate);
-        } catch (DateTimeParseException ex) {
-            throw invalid();
-        }
+        if (limit < 1 || limit > 100) throw invalid();
+        LocalDate day = parseDay(serviceDate);
         var now = OffsetDateTime.now(clock.withZone(OfferRepository.SHANGHAI));
-        if (day.getYear() < 1 || day.isAfter(now.toLocalDate())) throw invalid();
+        if (day.isAfter(now.toLocalDate())) throw invalid();
 
         String scope = "menu-history/v1/" + actor.communityId() + "/" + actor.memberId() + "/" + day + "/";
         var params = new MapSqlParameterSource("community", actor.communityId())
@@ -68,6 +64,48 @@ public class MenuHistory {
         return new ItemPage<>(rows.stream().limit(limit).map(Row::meal).toList(), next);
     }
 
+    /** Rank public dishes by portions booked. No order, buyer or quantity leaves the database. */
+    public ItemPage<RankedMeal> popularity(DelegationActor actor, String fromDate, String toDate, String slot) {
+        if (actor == null) throw ApiException.unauthorized();
+        var from = parseDay(fromDate);
+        var to = parseDay(toDate);
+        var now = OffsetDateTime.now(clock.withZone(OfferRepository.SHANGHAI));
+        if (from.isAfter(to) || to.isAfter(from.plusDays(30)) || to.isAfter(now.toLocalDate())
+                || (slot != null && !"lunch".equals(slot) && !"dinner".equals(slot))) throw invalid();
+        var params = new MapSqlParameterSource("community", actor.communityId())
+                .addValue("member", actor.memberId()).addValue("now", now)
+                .addValue("start", from.atStartOfDay(OfferRepository.SHANGHAI).toOffsetDateTime())
+                .addValue("end", to.plusDays(1).atStartOfDay(OfferRepository.SHANGHAI).toOffsetDateTime())
+                .addValue("slot", slot, Types.VARCHAR);
+        var meals = jdbc.query("""
+                SELECT trim(p.title) AS title, dense_rank() OVER (ORDER BY sum(r.qty) DESC) AS rank
+                  FROM board.meal_order r
+                  JOIN board.meal_offer o ON o.community_id=r.community_id AND o.id=r.offer_id
+                  JOIN board.post p ON p.community_id=o.community_id AND p.id=o.post_id
+                  JOIN board.member seller ON seller.community_id=o.community_id AND seller.id=o.seller_id
+                  JOIN board.member viewer ON viewer.community_id=o.community_id AND viewer.id=:member
+                 WHERE r.community_id=:community AND r.status IN ('SUBMITTED', 'COMPLETED')
+                   AND r.submitted_at >= :start AND r.submitted_at < :end AND r.submitted_at <= :now
+                   AND (:slot IS NULL OR r.slot=:slot)
+                   AND o.enabled AND p.state='open' AND p.created_at <= :now
+                   AND seller.status='approved' AND viewer.status='approved'
+                 GROUP BY trim(p.title)
+                 ORDER BY rank, trim(p.title) COLLATE "C" LIMIT 3
+                """, params, (rs, i) -> new RankedMeal(rs.getString("title"), rs.getInt("rank")));
+        return new ItemPage<>(meals, null);
+    }
+
+    private static LocalDate parseDay(String value) {
+        if (value == null || value.length() != 10) throw invalid();
+        try {
+            LocalDate day = LocalDate.parse(value);
+            if (day.getYear() < 1) throw invalid();
+            return day;
+        } catch (DateTimeParseException ex) {
+            throw invalid();
+        }
+    }
+
     private byte[] decode(String cursor, String scope) {
         if (!cursor.matches("[0-9a-f]{128}")) throw invalid();
         String position = cursor.substring(0, 64);
@@ -83,4 +121,5 @@ public class MenuHistory {
 
     private record Row(byte[] position, Meal meal) {}
     public record Meal(String title, LocalDate serviceDate, List<String> slots, int unitPriceFen) {}
+    public record RankedMeal(String title, int rank) {}
 }

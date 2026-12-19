@@ -177,6 +177,7 @@ class TurnContext:
         self.knowledge, self.community, self.tools = knowledge, community, tools
         self.reserve_draft = reserve_draft
         self.profile = profile
+        self.demo = isinstance(tools, DemoTools)
         self.draft_args = None
 
     def _allow(self, skill):
@@ -202,6 +203,10 @@ class TurnContext:
     def menu_history(self, day):
         self._allow("search_offers")
         return self.tools.menu_history(day)
+
+    def meal_popularity(self, start, end, slot=None):
+        self._allow("search_offers")
+        return self.tools.meal_popularity(start, end, slot)
 
     def my_orders(self, draft_id=None):
         self._allow("get_my_orders")

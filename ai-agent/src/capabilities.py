@@ -15,7 +15,7 @@ SKILL_ANCHORS = {
 SKILLS = {
     "casual_chat": {"tools": ()},
     "answer_policy": {"tools": ("search_rules",)},
-    "search_offers": {"tools": ("offers",)},
+    "search_offers": {"tools": ("offers", "menu_history", "meal_popularity")},
     "search_posts": {"tools": ("visible_posts",)},
     "get_my_orders": {"tools": ("my_orders",)},
     "create_draft": {"tools": ("create_draft",)},
