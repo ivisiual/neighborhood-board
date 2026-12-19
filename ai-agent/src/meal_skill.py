@@ -10,6 +10,7 @@ from datetime import timedelta
 from capabilities import SKILL_ANCHORS, register_interceptor
 from dialogue import NON_MENU_SUBJECT, POLICY_OBJECT, REQUEST_BREAK, external_reply, outcome, preserved, reply
 from preferences import personalize
+from order_scope import current_orders
 from menu_filters import MenuFilters, parse_menu_update
 from menu_scope import (
     DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_detail,
@@ -20,7 +21,9 @@ from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, Plan, authoritativ
 
 GENERIC_PIECES = {"米饭", "套餐", "一份", "这个", "午餐", "晚餐", "晚饭", "午饭", "餐食", "菜单", "什么", "怎么"}
 PRICE = re.compile(r"多少钱|什么价|啥价|几块|卖多少|价格|价钱|单价")
-STOCK = re.compile(r"还(?:有|剩)|几份|余量|库存|售罄|卖光")
+STOCK = re.compile(r"还(?:有|剩)|剩多少份|几份|余量|库存|售罄|卖光")
+COMPARE_ITEM = re.compile(r"(?:那|换成|再看看?)?(第[一二两三四五六七八九十0-9]+[个道项种款])(?:呢|怎么样|啥价|多少钱|还剩几份)?[？?。!！]*")
+CHEAPER = re.compile(r"(?:那|还有|有没有|有|能不能|再|换个|看看)*(?:比(?:这个|它|这道)更?|更|再)?便宜(?:一?点|些)?的?(?:菜|餐食)?[呢吗么吧？?。!！]*")
 FOLLOWUP = re.compile(
     r"(?:我要|就要|来|选|改成|要|那就|订)?"
     r"[零一二两三四五六七八九十0-9午晚餐饭上中今天明日年月号份碗.、，,和共 \-]+[吧呀。！!]?"
@@ -42,6 +45,11 @@ STOP_SELECTION = re.compile(rf"{_STOP_MEAL}(?:[，,。\s]+{_STOP_MEAL})?[，,。
 REVISED_COUNT = re.compile(
     r"不(?:订|要|是)[零一二两三四五六七八九十0-9]+\s*份[，,\s]*"
     r"((?:改成|换成|改为|换为)[零一二两三四五六七八九十0-9]+\s*份)[吧呀。！!]*"
+)
+# 有唯一在售卡片才能用“就它，来两份”指代。纯询价、否定、含别的菜名的句子不适用。
+ORDER_DISPLAYED = re.compile(
+    r"(?:那|就|我选|我要)?(?:这个|这道菜?|这份|它)?[，,\s]*"
+    r"(?:帮我|给我|我想)?(?:来|要|点|预?[订定])(?:个)?\s*[一二两三四五六七八九十0-9]+\s*[份碗][吧呀。！!\s]*"
 )
 LIMIT_QUESTION = re.compile(
     r"(?:最多|最少|一次|一单|每单|每人|一顿|一餐|每餐).{0,8}(?:预?[订定]|下单|买).{0,5}(?:几|多少)份|"
@@ -182,6 +190,10 @@ def named_menu_reply(text, memory):
 # rows 来自这次重新读取的菜单，memory 记录用户当时看到了哪些选项。
 # 返回列表而非一个值，调用方可以区分没找到、唯一命中和需要继续问三种情况。
 def selected_offer(text, rows, memory):
+    ids = memory.get("candidateIds", [])
+    titles = memory.get("menuTitles", [])
+    if len(ids) == len(titles) == 1 and ORDER_DISPLAYED.fullmatch(text):
+        return [row for row in rows if row["offerId"] == ids[0] and row["title"] == titles[0]]
     if named_menu_reply(text, memory):
         # A live row must be one that was actually shown. Similar titles or replacement
         # offers cannot silently take the place of the resident's selection.
@@ -196,7 +208,6 @@ def selected_offer(text, rows, memory):
         token = match[1]
         # 中文“一”和数字“1”都指第一个选项。用户从 1 数，Python 列表从 0 数。
         index = NUMBERS.get(token, int(token) if token.isdecimal() and len(token) <= 3 else 0)
-        ids = memory.get("candidateIds", [])
         if 0 < index <= len(ids):
             # 用上一页的序号找到稳定 ID，再去新菜单按 ID 查。即便 A 售罄，也不能把 B 当成原来的第一项。
             return [row for row in rows if row["offerId"] == ids[index - 1]]
@@ -223,12 +234,24 @@ def slot_label(row):
     return "、".join(SLOT_NAME.get(slot, slot) for slot in row["slots"])
 
 
+def compare_menu(text, memory):
+    comparison = memory.get("menuComparison")
+    if not comparison:
+        return None
+    if CHEAPER.fullmatch(text) and "unitPriceFen" in comparison:
+        return {"plan": Plan(intent="offers")}
+    item = COMPARE_ITEM.fullmatch(text)
+    if item and not PRICE.search(text) and not STOCK.search(text):
+        return {"plan": Plan(intent="offers"), "text": item[1] + comparison["question"]}
+    return None
+
+
 # 询价、问库存和普通浏览共用一次菜单读取。返回的第二项决定本轮展示哪些卡片。
 def describe_offers(text, rows, memory):
     named = matching_offers(text, rows)
     if not named and memory.get("offerId") and re.search(r"这份|这个|这道", text):
         named = [row for row in rows if row["offerId"] == memory["offerId"]]
-    if PRICE.search(text):
+    if PRICE.search(text) and not parse_menu_update(text).clear_price:
         qty = quantity(text)
         # All calculations use the live unit price in integer fen. This is a read-only estimate.
         def price(row):
@@ -388,6 +411,8 @@ def offers_turn(state, profile):
     memory = preserved(previous, profile)
     update = parse_menu_update(text)
     old_filters = MenuFilters(**previous.get("menuFilters", {}))
+    comparison = previous.get("menuComparison", {})
+    cheaper = CHEAPER.fullmatch(text) and "unitPriceFen" in comparison
     more = bool(MORE.fullmatch(text) and ("candidateIds" in previous or "historyOffset" in previous
                                           or previous.get("menuScope") or previous.get("menuFilters")))
     referenced_detail = "candidateIds" in previous and menu_detail(text, previous)
@@ -395,13 +420,23 @@ def offers_turn(state, profile):
         PRICE.search(text) or re.search(r"还剩|几份|余量|库存|售罄|卖光", text)
     ))
     # 只有追问才沿用旧范围。scope 管日期和午晚餐，filters 管预算和饮食条件。
-    continuing = (update.active or more or detail or menu_scope_followup(text)
+    continuing = (update.active or more or detail or cheaper or menu_scope_followup(text)
                   or ("historyOffset" in previous and menu_detail(text, previous)))
     scope = apply_scope(text, previous.get("menuScope", {}) if continuing else {}, state["context"])
+    if reference := state.get("rank_reference"):
+        scope = reference["liveScope"]
+        memory["rankedMenu"] = reference
+        text = reference["detail"]
     if scope is None:
         return outcome("clarify", "想看哪一天、哪一餐？请告诉我一个有效的供餐日期和餐次。", previous)
     # update.apply 只替换本轮明确指定的部分。全新问题则从空条件起步。
     filters = update.apply(old_filters) if continuing else MenuFilters()
+    if cheaper:
+        # “比这份便宜”相对于上轮实际展示的单价，不能用新报价替换这个基准。
+        limit = comparison["unitPriceFen"] - 1
+        if limit < (filters.min_fen or 0):
+            return outcome("offers", "已到价格下限了。想换个预算或餐次吗？", previous, offers=[])
+        filters = MenuFilters(filters.min_fen, limit, filters.diet)
     if (filters.active or old_filters.active) and not (detail and previous.get("booking")):
         # A new shortlist supersedes any unfinished choice; an existing quote
         # remains independently confirmable from its original card.
@@ -450,11 +485,12 @@ def offers_turn(state, profile):
         if not rows:
             return outcome("offers", note + "这次没有合适的菜。可以说“查看我的偏好”。", memory, offers=[])
     if detail:
-        displayed = previous.get("candidateIds", ())
+        page = comparison.get("ids", previous.get("candidateIds", []))
+        displayed = page if MENU_ORDINAL.search(text) else previous.get("candidateIds", ())
         # 详情问题只能在刚才展示的范围内找。商品消失时明确提示，不能临时换一个替代品。
         rows = [row for row in rows if row["offerId"] in displayed]
         if MENU_ORDINAL.search(text) or any(title in text for title in previous.get("menuTitles", ())):
-            rows = selected_offer(text, rows, previous)
+            rows = selected_offer(text, rows, {**previous, "candidateIds": displayed})
         if not rows:
             return outcome("offers", "刚才的列表里找不到对应的可订菜品了，要再看看菜单吗？",
                            previous, offers=[])
@@ -486,6 +522,12 @@ def offers_turn(state, profile):
         memory["menuSeen"] = sorted(set(previous.get("menuSeen", ())) | set(previous.get("candidateIds", ())))
     message, shown = describe_offers(text, rows, previous)
     shown = shown[:10]
+    if detail or ranked_title:
+        # 原列表顺序用于只读比较。可以预订的候选仍限定为这一轮展示的卡片。
+        memory["menuComparison"] = {"ids": page if detail else [row["offerId"] for row in shown],
+                                    "question": "多少钱" if PRICE.search(text) else "还剩几份"}
+        if len(shown) == 1:
+            memory["menuComparison"]["unitPriceFen"] = shown[0]["unitPriceFen"]
     memory["menuTitles"] = [row["title"] for row in shown]
     memory["candidateIds"] = [row["offerId"] for row in shown]
     return outcome("offers", note + message, memory, offers=shown)
@@ -493,14 +535,25 @@ def offers_turn(state, profile):
 
 # 查单是独立的读操作。订单状态来自工具，不能从曾经生成过报价推测出已成交。
 def orders_turn(state, profile):
-    rows = state["context"].my_orders()
+    scope = state.get("order_scope", {})
+    rows = current_orders(state["context"].my_orders(), scope)
     if len(rows) == 1 and rows[0].get("status") in ORDER_STATE:
         text = f"查到 1 笔订单，状态是{ORDER_STATE[rows[0]['status']]}。"
     elif rows:
         text = "以下是你的订单。"
     else:
         text = "当前没有查到你的订单。"
-    return outcome("orders", text, preserved(state["memory"], profile), orders=rows)
+    labels = []
+    if scope.get("date"):
+        labels.append(scope["date"] + " 下单")
+    if scope.get("status"):
+        labels.append(ORDER_STATE[scope["status"]])
+    price = MenuFilters(scope.get("min"), scope.get("max")).describe()
+    if price:
+        labels.append("整单" + price)
+    if labels:
+        text = " · ".join(labels) + "\n" + text
+    return outcome("orders", text, {**preserved(state["memory"], profile), "orderScope": scope}, orders=rows)
 
 
 # 这是输入框里打出“确认”的路径。这里只有文字引导，真正提交请跟小程序的确认按钮。

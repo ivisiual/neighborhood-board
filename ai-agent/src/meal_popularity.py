@@ -6,7 +6,8 @@ from unicodedata import normalize
 
 from agenttools import ToolError
 from dialogue import outcome
-from menu_scope import ANY_SLOT, DAY_TOKEN, EXTRA_MEAL, REPLACEMENT, SLOTS, local_today, positive_scope, service_date
+from menu_scope import (ANY_SLOT, DAY_TOKEN, EXTRA_MEAL, PORTION_PRICE, REPLACEMENT, SLOTS,
+                        apply_scope, local_today, positive_scope, service_date)
 from planner import OFFER_FACT, Plan, meal_slot
 from popular_posts import meal_post_examples, public_title
 from post_search import DAY_SHIFT, SAME_FILTERS, SPAN, post_window, shifted_window
@@ -78,8 +79,12 @@ CHANGE_DAY = re.compile(r"(?:那|再|我想)?(?:换|改)(?:一|个)?(?:天|日�
 ALL_SLOTS = re.compile(rf"全天|整天|一整天|午晚餐不限|{ANY_SLOT.pattern}")
 WEEKDAY = re.compile(r"(上|本|这|下)?周([一二三四五六日天])")
 DAY_RANGE = re.compile(rf"({DAY_TOKEN.pattern})(?:到|至|~|—)({DAY_TOKEN.pattern})")
-LEADER = re.compile(r"(?:那|这个|这道菜|第一名|榜首|第一个|排第一的|最火的|现在|今天|今晚|午餐|晚餐|中午|晚上)*"
-                    r"(?:还能订|能订|可订|能不能订|还有|有吗|有卖|多少钱|什么价|还剩几份)(?:吗|呢|啊|[？?。！!])*")
+RANK_ITEM = re.compile(r"(?:排在?|榜上)?第([一二三四五1-9])(?:名|个|道菜?|位)?|榜首|冠军|最火的")
+RANK_LOOKUP = re.compile(r"还?(?:有卖|有|能不能|可以|可|能)(?:预?[订定]|点|买|吃)?(?:到)?|"
+                         rf"(?:还剩下?|还有|剩下?|库存|余量)(?:几|多少)?份?|{PORTION_PRICE}(?:一份)?|什么价|啥价|价格|单价")
+RANK_SALES = re.compile(r"(?:一共|总共)?(?:(?:卖|售|[订点])(?:出|了|出去)?了?|销量(?:是|有)?)"
+                        r"(?:几|多少)份?")
+RANK_ORDER = re.compile(r"(?:(?:帮我|给我|我想|我要)?(?:来|要|订|点|预订|买))(?:[0-9一二两三四五六七八九十]+份)?")
 SLOT = {"lunch": "午餐", "dinner": "晚餐", None: "餐食"}
 MENU_HINT = "想看现在能订的菜，可以问「今天有什么饭」。"
 
@@ -96,8 +101,51 @@ def _rank_dates(query, today):
     return re.sub(r"([今昨前明])个儿?", r"\1天", query)
 
 
+def _rank_reference(query, chart, memory, ctx):
+    """名次来自上次实际展示的榜单，价格和余量只从重新查询的可订菜单取得。"""
+    item = RANK_ITEM.search(query)
+    live = chart.get("liveScope")
+    if item:
+        number = (item[1] or "1").translate(str.maketrans("一二三四五", "12345"))
+        rest = query[:item.start()] + query[item.end():]
+    else:
+        number, rest = chart.get("focus", "1"), query
+    rest = SLOTS.sub("", DAY_TOKEN.sub("", rest))
+    rest = re.sub(r"^(?:那|请问|现在|这个|这道菜|它|的|也|再看|换成|改成|,)+", "", rest).strip("呢吗啊呀吧?!。,")
+    lookup = RANK_LOOKUP.fullmatch(rest) or (item and RANK_ORDER.fullmatch(rest))
+    sales = RANK_SALES.fullmatch(rest)
+    named = item and rest in ("是什么", "是啥", "是哪道菜", "叫什么", "叫什么名字", "是什么菜")
+    # 单说“那晚餐呢”在榜单上改统计餐次，在询价后改查同一道菜的供餐餐次。
+    if not (lookup or sales or named or (not rest and (item or (live is not None and
+            (DAY_TOKEN.search(query) or SLOTS.search(query)))))):
+        return None
+    titles = chart.get("ranks", {}).get(number, [])
+    if not titles and number == "1" and chart.get("leader"):
+        titles = [chart["leader"]]
+    keep = {k: v for k, v in memory.items() if k == "draftId"}
+    keep["mealPopularity"] = {k: v for k, v in chart.items() if k not in ("liveScope", "detail")}
+    if not titles:
+        return outcome("clarify", f"刚才的榜单没有第 {number} 名。想看榜上的哪道菜？", keep)
+    keep["mealPopularity"]["focus"] = number
+    label = f"第 {number} 名是" + "、".join(titles)
+    if sales:
+        return outcome("text", f"刚才的榜单{label}。要看具体份数，请在「住户服务 → 销量榜」按下单日和餐次查看。", keep)
+    if len(titles) > 1:
+        return outcome("clarify", f"并列{label}。想查哪一道？请告诉我菜名。", keep)
+    if named or (not lookup and live is None):
+        return outcome("text", f"刚才的榜单{label}。可以继续问「今天还能订吗」。", keep)
+    if re.search(r"[昨今明]早", query):
+        return outcome("clarify", "目前只能查看午餐和晚餐。想查哪一餐？", keep)
+    scope = apply_scope(query, live or {}, ctx)
+    if scope is None or scope.get("date", local_today(ctx).isoformat()) < local_today(ctx).isoformat():
+        return outcome("clarify", "过去的预订榜不能说明当前库存。要查今天还是明天的可订菜单？", keep)
+    detail = rest if lookup else chart.get("detail", "可订")
+    return {"plan": Plan(intent="offers"), "ranked_title": titles[0], "memory": memory,
+            "rank_reference": {**keep["mealPopularity"], "liveScope": scope, "detail": detail}}
+
+
 # “大家最近都在点什么”要统计一段时间的预订。先在这里确定问题范围，后面 popularity_turn 才查工具。
-def popularity_route(text, previous, memory, ctx):
+def popularity_route(text, previous, memory, ctx, *, ranked_menu=None):
     query = re.sub(r"\s+", "", normalize("NFKC", text)).lower()
     query = re.sub(r"((?:最)?近|过去)([一二两三0-9]+)个(月|星期|礼拜)", r"\1\2\3", query)
     today = local_today(ctx)
@@ -105,17 +153,16 @@ def popularity_route(text, previous, memory, ctx):
     # 同时保留原句和去掉否定条件的句子。例如“不要午餐，换成晚餐”只应统计晚餐。
     query = positive_scope(original)
     ranking = TREND.search(query)
-    if (ranking or previous) and PRIVATE_RANK.search(query):
+    if (ranking or previous or ranked_menu) and PRIVATE_RANK.search(query):
         return {"plan": Plan(intent="decline")}
     if OTHER.search(query):
         return None
     if RECENT_MENU.fullmatch(query):
         return {"plan": Plan(intent="offers")}
-    # 追问“第一名还能订吗”需要唯一榜首。拿到菜名后要重新查在售菜单，不能从曾经热销推断还有库存。
-    if previous and LEADER.fullmatch(query):
-        if previous.get("leader"):
-            return {"plan": Plan(intent="offers"), "ranked_title": previous["leader"]}
-        return outcome("clarify", "这次没有唯一的第一名。想查哪道菜现在能不能订？", memory)
+    if previous or ranked_menu:
+        reference = _rank_reference(query, previous or ranked_menu, memory, ctx)
+        if reference:
+            return reference
     if previous and CHANGE_DAY.fullmatch(query):
         return outcome("clarify", "想看哪一天的销量榜？可以说「昨天」或「前天」。",
                        {**memory, "mealPopularity": previous})
@@ -221,9 +268,11 @@ def popularity_turn(state, profile):
         rows, unavailable = [], True
     if rows and all(public_title(row["title"]) for row in rows):
         lines = []
+        ranks = memory["mealPopularity"]["ranks"] = {}
         # groupby 把相邻的同名次记录归在一起。并列第一时不能替用户任选一道当作下轮的“第一名”。
         for rank, group in groupby(rows, key=lambda row: row["rank"]):
             titles = [row["title"] for row in group]
+            ranks[str(rank)] = titles
             tied = "并列" if len(titles) > 1 else ""
             lines.append(f"{tied}第 {rank} 名 · " + "、".join(titles))
             if rank == 1 and not tied:

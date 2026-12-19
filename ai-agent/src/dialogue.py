@@ -4,7 +4,7 @@ import re
 
 from capabilities import INTERCEPTORS, SKILL_ANCHORS, WORKFLOWS
 from menu_filters import is_filter_followup, parse_menu_update
-from menu_scope import DAY_TOKEN, EXTRA_MEAL, MORE, extra_period, has_menu_context, menu_detail, menu_scope_followup
+from menu_scope import DAY_TOKEN, EXTRA_MEAL, MORE, SLOTS, extra_period, has_menu_context, menu_detail, menu_scope_followup
 from planner import QUANTITY, authoritative_intent, personal_order_query
 from post_intent import explicit_peer_lookup, is_weather_forecast, should_search_posts
 
@@ -200,7 +200,10 @@ def menu_browse_request(text, memory):
         return True
     if NON_MENU_SUBJECT.search(text) or external_reply(text) or personal_order_query(text):
         return False
-    if (not re.search(r"帮我订|我要订|来一份|能否|怎么|有人|卖过|拼单|帖子|发过|转让|闲置", question)
+    # “二手电饭锅”也含有“饭”，有明确交易对象时不能沿用菜单预算。
+    if re.search(r"闲置|二手|转让|转租|求购", question):
+        return False
+    if (not re.search(r"帮我订|我要订|来一份|能否|怎么|有人|卖过|拼单|帖子|发过", question)
             and re.search(r"(?:有啥|有什么|有哪些|供应?过哪些|供应什么|吃啥|吃什么).{0,8}(?:饭|菜|餐|吃的|能订|预订)|"
                           r"(?:可预订|能订|可订)的?(?:午餐|晚餐|菜单|菜|饭|餐食)", question)):
         return True
@@ -217,8 +220,9 @@ def menu_browse_request(text, memory):
     # 保存偏好后直接说“这顿先不管忌口”，即使还没有菜单也可以开始查菜。
     if update.pause_preferences and (is_filter_followup(text) or "吃啥" in question):
         return True
-    # Price-only and preference edits inherit a menu only in a resident's existing conversation.
-    return bool(browsing and (is_filter_followup(text) or update.clear_diet or update.clear_price))
+    # “今天有啥15块以内的”只在浏览菜单时承接。这里只移除日期和餐次来辨认追问，
+    # 查询仍使用原句，以便调整日期、保留未改动的餐别和饮食条件。
+    return bool(browsing and (update.clear_diet or is_filter_followup(SLOTS.sub("", DAY_TOKEN.sub("", text)))))
 
 
 # Asking how the platform handles an issue uses published policy. The same object

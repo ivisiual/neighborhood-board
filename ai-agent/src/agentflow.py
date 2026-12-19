@@ -22,7 +22,7 @@ from dialogue import (
 from rule_catalog import TOPIC_OVERVIEW, catalog_turn, direct_rule_match, unbound_reference
 from knowledge import MAX_RESULTS
 from meal_skill import (
-    ABANDON, REVISED_COUNT, STOP_SELECTION, book_turn, confirm_turn, guard_omitted_booking, menu_period_turn,
+    ABANDON, REVISED_COUNT, STOP_SELECTION, book_turn, compare_menu, confirm_turn, guard_omitted_booking, menu_period_turn,
     named_menu_reply, offers_turn, orders_turn,
 )
 from menu_scope import MORE, menu_detail, menu_scope_followup
@@ -35,6 +35,7 @@ from planner import (
     gate_intent, is_private_request,
 )
 from agent_profile import load_profile
+from order_scope import order_query
 
 
 # 例如“邻居卖过这道菜吗”提到了菜，但问的是帖子。先排除这种情况，再把菜名当作菜单选择。
@@ -42,7 +43,7 @@ PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(
 # 这些字段只用来理解紧接着的追问。按顺序代表帖子条件、规则候选和位置、闲聊品牌、
 # 菜单时段、餐食热度与帖子列表。草稿号等需要持续保留的信息走另一条路径。
 REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod",
-                  "mealPopularity", "listing")
+                  "mealPopularity", "rankedMenu", "listing", "orderScope")
 # 模板有两个位置。history 最多放一条带线索的助手消息，question 放本轮用户原话。
 # n_messages=1 只限制 history 的长度，本轮问题照常追加。建模板时还没有具体问题。
 TURN_WINDOW = ChatPromptTemplate.from_messages([
@@ -68,6 +69,8 @@ class Turn(TurnInput, total=False):
     # menu_title 是要去菜单里找的名称，ranked_title / popularity 用于“哪道最火”及其追问。
     menu_title: str
     ranked_title: str
+    rank_reference: dict
+    order_scope: dict
     popularity: dict
     # listing 保存按栏目浏览时的日期、栏目和翻页位置，和“查找特定物品”的 postQuery 分开。
     listing: dict
@@ -163,6 +166,8 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         # refers to its live offer IDs. Revalidate those IDs in the meal workflow.
         # candidateIds 是刚展示过的菜品编号。例如“第二个多少钱”需要参照原来的展示顺序。
         if memory.get("candidateIds") and not ABANDON.search(text) and not PEER_LISTING.search(text):
+            if "search_offers" in profile.skills and (compare := compare_menu(text, memory)):
+                return compare
             if "search_offers" in profile.skills and menu_detail(text, memory):
                 return {"plan": Plan(intent="offers")}
             if "meal_booking" in profile.workflows and named_menu_reply(text, memory):
@@ -263,6 +268,10 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
             if message:
                 return outcome("text", message, memory)
         # Chat 表示已能闲聊回复。Lookup 表示需要继续查数据，例如从品牌闲聊转到“有邻居发过拼单吗”。
+        if "get_my_orders" in profile.skills:
+            order = order_query(text, prior.get("orderScope"), state["context"])
+            if order is not None:
+                return order
         if "casual_chat" in profile.skills:
             topic = match_topic(text, profile, prior.get("chatBrand"), memory)
             if isinstance(topic, Chat):
@@ -278,7 +287,8 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
                 return browse
         if "search_offers" in profile.skills:
             # “大家最近爱吃什么”要用聚合结果。上轮的 mealPopularity 帮助解释本轮只变更时间的问法。
-            popular = popularity_route(text, prior.get("mealPopularity"), memory, state["context"])
+            popular = popularity_route(text, prior.get("mealPopularity"), memory, state["context"],
+                                       ranked_menu=prior.get("rankedMenu"))
             if popular is not None:
                 return popular
         # Check the entire message for privacy first. Only the in-scope clause may reach a tool.

@@ -25,7 +25,7 @@ _CUES = {
     "min": ("别低于", "不要低于", "不少于", "不低于", "不小于", "至少", "最低", "起步价", "下限", ">="),
     "more": ("超过", "高于", "多于", "大于", "贵于", ">"),
 }
-_SUFFIXES = {"max": ("以下", "以内", "封顶"), "min": ("以上", "起步", "起")}
+_SUFFIXES = {"max": ("以下", "以内", "之内", "内", "封顶"), "min": ("以上", "起步", "起")}
 _CURRENCY = re.compile("[元圆块]")
 _OTHER_UNITS = re.compile(r"(?:个|份|人|天|日|号|周|岁|分(?:钟)?|秒|小时|月|年|件|克|公斤|米|公里|折|%|点)")
 _PRICE_CONTEXT = re.compile(r"(?:预算|价位|价格|单价|每份|人均|块钱|元)(?:是|为|在|从)?$")
@@ -186,10 +186,12 @@ class MenuUpdate:
 # Only phrases with an explicit subject can erase a remembered preference.
 # A bare “都行” could concern the price, diet, meal slot or date.
 _PRICE_SUBJECT = r"(?:预算|价位|价格|价钱|金额)"
+_DROP_PRICE = r"(?:不再?(?:看|管|考虑|限制)|不用(?:看|管|考虑|限制)|取消|去掉|清除|忽略)"
 _CLEAR_PRICE = re.compile(
-    rf"{_PRICE_SUBJECT}(?:也|就|都)?(?:不(?:限(?:制)?|设限)|随意|无所谓|随便)"
-    rf"|(?:不限制|不限|不用限制|取消|去掉){_PRICE_SUBJECT}(?:限制)?"
-    r"|(?:不用|不必|不要)限价|多少钱(?:都|也)(?:行|可以)"
+    rf"(?<!别)(?<!不)(?<!不要)(?<!不能)(?<!不想)(?<!不用)(?:"
+    rf"{_PRICE_SUBJECT}(?:限制|筛选)?(?:也|就|都|先|暂时)?(?:不限(?:制)?|不设限|随意|无所谓|随便|{_DROP_PRICE})"
+    rf"|(?:{_DROP_PRICE}|不限){_PRICE_SUBJECT}(?:限制|筛选)?"
+    r"|(?:不用|不必|不要)限价|多少钱(?:都|也)(?:行|可以))"
 )
 _CLEAR_DIET = re.compile(
     r"(?:荤素|荤的(?:和|、)素的)(?:都|也)?(?:行|可以|随意|不限|无所谓|随便)"
@@ -205,9 +207,10 @@ PAUSE_PREFERENCES = re.compile(
 )
 _KEEP = re.compile(
     rf"(?:{_PRICE_SUBJECT}|荤素(?:要求)?|饮食(?:要求)?|其他(?:条件)?)(?:不变|照旧|照原来)"
+    rf"|(?:别|不|不要|不用)(?:取消|去掉|清除){_PRICE_SUBJECT}(?:限制|筛选)?"
     rf"|(?:还是|按|沿用)(?:刚才|之前|原来)的?{_PRICE_SUBJECT}"
 )
-_REPLACE_PRICE = re.compile(rf"{_PRICE_SUBJECT}(?:整体|重新)?(?:改成|改为|换成|换为|调整为)")
+_REPLACE_PRICE = re.compile(rf"{_PRICE_SUBJECT}(?:整体|重新)?(?:改成|改为|改到|换成|换为|调整为)")
 
 # Only a complete follow-up may use an unqualified amount as its new budget.
 # “那20元呢” is useful with an open menu. “迟到罚20元吗” is a different task.
@@ -219,7 +222,11 @@ _CONDITIONAL_ADJUSTMENT = re.compile(
     rf"(?=(?:把)?(?:{_PRICE_SUBJECT}|上限|下限)?(?:{'|'.join(_IMPLICIT_CEILING)}|改成|换成|调到){_NUMBER})"
 )
 _SHORT_AMOUNT = re.compile(rf"(?:那(?:就)?|改成|换成|调到)?(?P<price>{_AMOUNT})(?:的)?(?:也(?:可以|行|能接受))?(?:呢|吧|吗|[。.!?！？])*$")
-_FOLLOWUP_WORDS = re.compile(r"(?:[,.，。!?！？、~～]|请问|把|稍微|我想要|我要|想要|只看|要|想吃|想|我|请|就|那|再|还是|换成|改成|改为|调到|看看|看一下|有没有|有哪些|有什么|还有|有|好吃|推荐|预算|每份|也|可以|行|呢|吗|吧|了|的|和|并且)*+")
+_FOLLOWUP_WORDS = re.compile(
+    r"(?:[,.，。!?！？、~～]|请问|帮我|把|先|暂时|稍微|我想要|我要|想要|只看|要|想吃|想|我|请|就|那|再|还是|"
+    r"换成|改成|改为|调到|看看|看一下|还?有(?:没有|哪些|什么|啥|没)?|好吃|推荐|"
+    rf"(?:{_PRICE_SUBJECT}|每份|人均)(?:是|为|在)?|也|可以|行|呢|吗|吧|了|的|和|并且|啊|呀|呗)*+"
+)
 
 
 def _parse(text):
