@@ -4,6 +4,7 @@ import re
 from unicodedata import normalize
 
 from dialogue import outcome
+from menu_scope import menu_candidates
 from planner import NUMBERS, Plan
 
 
@@ -178,8 +179,7 @@ def compare_live(query, rows, memory):
             text = f"刚才展示的菜里，{names}最{'贵' if high else '便宜'}，每份 {_yuan(price)} 元。"
         if metric in ("low", "high") and (query.best_only or len(selected) > 2):
             selected = best
-    memory["menuTitles"] = [r["title"] for r in selected]
-    memory["candidateIds"] = [r["offerId"] for r in selected]
+    memory.update(menu_candidates(selected))
     if selected:
         stock = metric == "quantities" or metric.lower().endswith("stock")
         price_request = f"{qty}份多少钱" if qty > 1 else "多少钱"

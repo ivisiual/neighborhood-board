@@ -62,6 +62,17 @@ DETAIL_FILLER = re.compile(
 )
 
 
+def menu_candidates(rows):
+    """Snapshot only the displayed page, in display order. Stock and prices must be read live."""
+    # 菜名和编号一一对应。同名菜可能属于不同日期或餐次，不能只记整个查询的筛选条件。
+    return {
+        "candidateIds": [row["offerId"] for row in rows],
+        "menuTitles": [row["title"] for row in rows],
+        "menuSchedule": {row["offerId"]: {"date": row["serviceDate"], "slots": list(row["slots"])}
+                         for row in rows},
+    }
+
+
 def menu_detail(text, memory):
     if not DETAIL_WORD.search(text):
         return False

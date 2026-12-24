@@ -23,7 +23,7 @@ from rule_catalog import TOPIC_OVERVIEW, catalog_turn, direct_rule_match, unboun
 from knowledge import MAX_RESULTS
 from meal_skill import (
     ABANDON, REVISED_COUNT, STOP_SELECTION, book_turn, compare_menu, confirm_turn, guard_omitted_booking, menu_period_turn,
-    SHORT_NUMBER, booking_answer, named_menu_reply, offers_turn, orders_turn,
+    SHORT_NUMBER, booking_answer, displayed_booking, named_menu_reply, offers_turn, orders_turn,
 )
 from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
@@ -69,6 +69,8 @@ class Turn(TurnInput, total=False):
     chat: Chat
     # menu_title 是要去菜单里找的名称，ranked_title / popularity 用于“哪道最火”及其追问。
     menu_title: str
+    # chosen_title 只来自住户刚看到的完整菜名。menu_title 则是查菜单时的搜索词。
+    chosen_title: str
     ranked_title: str
     rank_reference: dict
     order_scope: dict
@@ -265,6 +267,9 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
                     if memory.get("draftId"):
                         result.update(dismissed_draft=memory["draftId"], preface="已收起刚才的草稿，已提交的订单不受影响。\n")
                     return result
+        # “我要 + 完整菜名”是对卡片的直接回答。在闲聊、查帖和模型分类之前核对整句话。
+        if "meal_booking" in profile.workflows and (choice := displayed_booking(text, memory)):
+            return {**choice, "previous_draft": memory.get("draftId")}
         if memory.get("booking") and "meal_booking" in profile.workflows:
             corrected = REVISED_COUNT.fullmatch(text)
             if corrected:

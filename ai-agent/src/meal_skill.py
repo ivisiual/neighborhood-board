@@ -5,7 +5,7 @@
 # 一条可逐步调试的对话在 tests/test_flow.py 的 test_select_and_complete_draft_across_turns。
 import re
 from dataclasses import asdict
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from capabilities import SKILL_ANCHORS, register_interceptor
 from dialogue import NON_MENU_SUBJECT, POLICY_OBJECT, REQUEST_BREAK, external_reply, outcome, preserved, reply
@@ -14,7 +14,7 @@ from order_scope import current_orders
 from menu_compare import compare_live
 from menu_filters import MenuFilters, parse_menu_update
 from menu_scope import (
-    DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_detail,
+    DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_candidates, menu_detail,
     menu_scope_followup, service_date,
 )
 from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, QUANTITY_NUMBER, Plan, authoritative_intent, meal_slot, quantity
@@ -161,7 +161,9 @@ def menu_period_turn(text, memory, pending, ctx, *, can_search_posts):
 
 
 def visible_offers(rows, slot, day):
+    now = datetime.now(timezone.utc)
     return [row for row in rows if row["remainingQty"] > 0
+            and (not row.get("cutoffAt") or datetime.fromisoformat(row["cutoffAt"]) > now)
             and (not slot or slot in row["slots"]) and (not day or day == row["serviceDate"])]
 
 
@@ -186,6 +188,35 @@ def foreign_dish(text, rows):
     if matching_offers(text, rows):
         return False
     return len(DISH_FILLER.sub("", DAY_TOKEN.sub("", text))) >= 2
+
+
+DECLINE_DISH = re.compile(r"(?:我)?(?:先)?不(?:想)?(?:要|吃|选|点)(?:了)?[。！!]*")
+CASUAL_CHOICE = re.compile(r"(?:那)?(?:我)?(?:就要|就选|想吃|来[个碗份])[吧呀啊。！!]*")
+
+
+def displayed_booking(text, memory):
+    """Match a complete, literal card title with only selection words around it."""
+    ids, titles = memory.get("candidateIds", ()), memory.get("menuTitles", ())
+    # 追问份数时列表已经收起，仍可点名放弃。通用的“取消预订”继续交给原有的草稿处理逻辑。
+    pending = memory.get("offerTitle")
+    if pending and not STOP_SELECTION.fullmatch(text) and DECLINE_DISH.fullmatch(text.replace(pending, "", 1).strip()):
+        return outcome("text", "好的，先不选这道菜。")
+    if not ids or len(ids) != len(titles) or "historyOffset" in memory:
+        return None
+    # 先取最长的完整菜名，防止“鸡蛋面”抢走“丝瓜鸡蛋面”。菜名里的“一份”也不代表用户选了份数。
+    for title in sorted(set(titles), key=len, reverse=True):
+        if not title or title not in text:
+            continue
+        rest = text.replace(title, "", 1).strip()
+        if DECLINE_DISH.fullmatch(rest):
+            return outcome("text", "好的，先不选这道菜。")
+        # 白名单校验整句剩余部分。“我想问”“我在考虑”“多少钱”都不属于选择用语。
+        if rest and not (CHOICE_PARTS.fullmatch(rest) or CASUAL_CHOICE.fullmatch(rest)):
+            continue
+        if len(QUANTITY.findall(rest)) > 1:
+            return None
+        return {"plan": Plan(intent="book"), "chosen_title": title, "text": text}
+    return None
 
 
 # 这里检查句子长得像不像一次选菜。能否对应到真实供餐记录，稍后还要查工具。
@@ -546,9 +577,7 @@ def offers_turn(state, profile):
         memory["menuSeen"] = sorted(seen)
     if filters.active and not detail:
         shown = rows[:10]
-        memory["menuTitles"] = [row["title"] for row in shown]
-        # 把本页 ID 按展示顺序写入下一轮记忆。不要将它与用于去重的 menuSeen 混用。
-        memory["candidateIds"] = [row["offerId"] for row in shown]
+        memory.update(menu_candidates(shown))
         message = describe_recommendations(filters, shown, scope, local_today(state["context"]), available)
         if relative:
             reference = yuan(baseline["price"])
@@ -576,8 +605,7 @@ def offers_turn(state, profile):
                                     "question": question if PRICE.search(text) else "还剩几份"}
         if len(shown) == 1:
             memory["menuComparison"]["unitPriceFen"] = shown[0]["unitPriceFen"]
-    memory["menuTitles"] = [row["title"] for row in shown]
-    memory["candidateIds"] = [row["offerId"] for row in shown]
+    memory.update(menu_candidates(shown))
     return outcome("offers", note + message, memory, offers=shown)
 
 
@@ -655,12 +683,47 @@ def booking_answer(text, memory, prompt):
     return None
 
 
+def displayed_ids(memory, title, day, slot):
+    """Narrow by the original cards before looking at today's inventory."""
+    schedule = memory.get("menuSchedule", {})
+    matches = []
+    # 兼容升级前只存过编号和菜名的会话。缺失的日期、餐次由原查询范围和本轮在售数据提供。
+    for key, name in zip(memory["candidateIds"], memory["menuTitles"]):
+        card = schedule.get(key)
+        if card and ((day and card["date"] != day) or (slot and slot not in card["slots"])):
+            continue
+        if name == title:
+            matches.append(key)
+    return matches
+
+
+def same_card(row, memory):
+    """Compare identities only on the booking path, never by position on a comparison page."""
+    key = row["offerId"]
+    if key == memory.get("offerId") and memory.get("offerTitle"):
+        return row["title"] == memory["offerTitle"] and row["serviceDate"] == memory["date"]
+    card = memory.get("menuSchedule", {}).get(key)
+    if not card:
+        return True
+    titles = dict(zip(memory["candidateIds"], memory["menuTitles"]))
+    return (row["title"] == titles.get(key) and row["serviceDate"] == card["date"]
+            and set(row["slots"]) == set(card["slots"]))
+
+
+def unavailable_choice():
+    # 此时没有再次展示候选。清掉未完成选择，避免接下来的“1”误选另一道菜。
+    return outcome("offers", "刚才选的餐食已变更或不可订，请重新查看菜单再选。", offers=[])
+
+
 # 每次收到一句话都重新进函数，old 来自上一轮保存的 memory。
 def book_turn(state, profile):
     del profile
     text, ctx = state["text"], state["context"]
     old = state["memory"]
     plan = state["plan"]
+    title = state.get("chosen_title")
+    if title:
+        text = text.replace(title, "", 1)
     # Last line of defence when a mixed request or planner bypasses the menu prompt.
     if extra_period(text, browsing=True):
         return outcome("clarify", "目前只能预订午餐或晚餐。请选好餐次再告诉我菜名和份数。")
@@ -674,6 +737,20 @@ def book_turn(state, profile):
     scope = old.get("menuScope", {})
     slot = explicit_slot or old.get("slot") or scope.get("slot")
     day = service_date(text, ctx) or old.get("date") or scope.get("date")
+    # 明确要求另一天、另一餐的完整预订可重新查菜。其余点名只认原卡片，不能用新上架的同名菜补位。
+    new_day = (scope.get("date") and day != scope["date"] and "menuFilters" not in old
+               and explicit_qty and explicit_slot and BOOKING.search(state["text"])
+               and named_menu_reply(state["text"], {}) and not MENU_ORDINAL.search(state["text"]))
+    chosen_ids = None
+    if title and not new_day and day != "invalid":
+        chosen_ids = displayed_ids(old, title, day, slot)
+        if not chosen_ids:
+            return unavailable_choice()
+        # 全部菜单可能跨天。若已点名唯一的一张卡，就用它的日期和唯一餐次查询，避免宽泛查询漏掉它。
+        if len(chosen_ids) == 1 and (card := old.get("menuSchedule", {}).get(chosen_ids[0])):
+            day = card["date"]
+            if len(card["slots"]) == 1:
+                slot = card["slots"][0]
     # 回顾页可能列出了今天已经结束的晚餐。即使日期等于今天，这一页也只能看。
     if day and day != "invalid" and (day < local_today(ctx).isoformat()
                                     or ("historyOffset" in old and day == scope.get("date"))):
@@ -691,9 +768,8 @@ def book_turn(state, profile):
     if invalid_count:
         memory.pop("qty", None)
         # 只有单纯补份数时才沿用旧菜。换菜又超限时，先查清新菜，再追问份数。
-        if not old.get("booking") or PORTION_ANSWER.fullmatch(text):
-            if old.get("offerId"):
-                memory["offerId"] = old["offerId"]
+        if not title and (not old.get("booking") or PORTION_ANSWER.fullmatch(text)):
+            memory.update({key: old[key] for key in ("offerId", "offerTitle") if key in old})
             return outcome("clarify", "每单可订 1 至 5 份，请重新选择整数份数。", {**memory, "bookingPrompt": "qty"})
         qty = None
     if day == "invalid":
@@ -713,22 +789,33 @@ def book_turn(state, profile):
             memory["candidateIds"] = []
             return outcome("offers", "上次列出的菜现在都不符合条件了，要调整预算或再看看菜单吗？",
                            memory, offers=[])
-    # 比价后点名另一日的菜属于全新的选择。指代、同日替换、原预算条件仍按原卡片编号核对。
-    new_day = (scope.get("date") and day != scope["date"] and "menuFilters" not in old
-               and explicit_qty and explicit_slot and BOOKING.search(text) and named_menu_reply(text, {})
-               and not MENU_ORDINAL.search(text))
-    selected = selected_offer(text, rows, {} if new_day else old)
+    if chosen_ids:
+        live = {row["offerId"]: row for row in rows if row["title"] == title}
+        selected = [live[key] for key in chosen_ids if key in live]
+        # 同名的两张卡即使只剩一张，也不能推断住户本来就想选幸存的那张。
+        if len(selected) != len(chosen_ids):
+            return unavailable_choice()
+    elif old.get("offerTitle") and (PORTION_ANSWER.fullmatch(text) or SLOT_ANSWER.fullmatch(text)):
+        # 回答“1”只补数量。报价前再核对编号和菜名，日期、餐次及库存已经过 visible_offers 过滤。
+        selected = [row for row in rows if row["offerId"] == old["offerId"]]
+        if not selected:
+            return unavailable_choice()
+    else:
+        selected = selected_offer(state["text"], rows, {} if new_day else old)
+    # 点名、选序号、补时间或份数都会走到这里。查价使用的原页序号不能当作商品身份。
+    if not new_day and any(not same_card(row, old) for row in selected):
+        return unavailable_choice()
     # 首轮“帮我订两份”缺少菜名。保留 qty=2 和候选 ID，等用户说“第一个”。
     if len(selected) != 1:
         choices = (selected or rows)[:10]
         if not choices:
             return outcome("offers", "当前条件下没有可预订餐食，请返回餐食列表重新选择。", offers=[])
-        memory["candidateIds"] = [row["offerId"] for row in choices]
+        memory.update(menu_candidates(choices))
         return outcome("clarify", "请选择要预订的菜品，例如回复「第一个」。",
                        {**memory, "bookingPrompt": "choice"}, offers=choices)
     offer = selected[0]
     # 确定唯一菜品后，日期取自供餐记录。接着看这道菜是否只有一个可选餐次。
-    memory.update(offerId=offer["offerId"], date=offer["serviceDate"])
+    memory.update(offerId=offer["offerId"], offerTitle=offer["title"], date=offer["serviceDate"])
     if not slot and len(offer["slots"]) == 1:
         slot = offer["slots"][0]
     if slot:

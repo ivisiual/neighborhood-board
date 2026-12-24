@@ -196,11 +196,9 @@ def booking_followup(text, memory):
     if not (memory.get("candidateIds") or memory.get("booking") or "historyOffset" in memory):
         return False
     text = text.strip()
-    # 询价和询问地点先排除。随后允许单独回复菜名，实际菜名还要去业务数据中核对。
+    # 完整菜名已由 displayed_booking 按上页卡片识别。只凭“饭/面”等结尾会把“我不吃这碗面”误当预订。
     if re.search(r"有(?:什么|啥|哪些)|吃什么|几份|多少钱|怎么|哪里|吗|[？?]", text):
         return False
-    if re.fullmatch(r"[\u3400-\u9fff]{1,12}(?:饭|面|汤|粥|饺|菜|粉|套餐)", text):
-        return True
     # A date, quantity or meal slot is a follow-up only when the rest of the reply fits
     # a selection. “今天会堵车吗” supplies no booking information.
     # 以“第二个，来两份”为例，去掉序号和数量后只剩“，来”。剩余部分也必须符合选择语气。
