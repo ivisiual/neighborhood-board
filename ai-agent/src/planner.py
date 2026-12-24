@@ -36,7 +36,14 @@ NUMBERS["两"] = 2
 # re.compile 把常用模式预先编译。原始字符串 r"..." 能保留正则里的反斜杠，圆括号可捕获数字。
 MENU_ORDINAL = re.compile(r"第([一二两三四五六七八九十0-9]+)[个份项种道款]")
 # 份数匹配故意覆盖负数、小数和“半份”。先识别出来，才不会把不支持的数值误当成没填。
-QUANTITY = re.compile(r"([+-]?\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+)\s*[份碗]")
+QUANTITY_NUMBER = r"[+-]?\d+(?:\.\d+)?|[零一二两三四五六七八九十百半]+"
+# “个”须紧跟点餐、改量、餐次或餐品表达。序号、比较、人头、时间和预算均不能代替份数。
+QUANTITY = re.compile(
+    rf"({QUANTITY_NUMBER})\s*[份碗]|"
+    r"(?:(?<=[订定来要点饭面粥饺粉汤])|(?<=[改换][成为]|[今明]晚|[午晚]餐|中午|晚上))"
+    rf"\s*({QUANTITY_NUMBER})\s*个"
+    rf"(?!\s*(?:人|月|星期|礼拜|小时|钟头|选项|价格|预算|(?:{QUANTITY_NUMBER})\s*[元块]))"
+)
 # 隐私判断有两种线索。比如“邻居的订单”同时命中第三方和隐私资源，单问“我的订单”则不同。
 THIRD_PARTY = re.compile(r"别人|他人|其他人|其他住户|别的住户|全小区|所有住户|隔壁住户|"
                          r"另一个买家|邻居的|他家的|她家的|对方的")
@@ -62,7 +69,7 @@ SPECIFIC_ORDER = re.compile(r"我(?:的|刚|昨天|今天|前天|上次)|我.{0,
 OFFER_FACT = re.compile(r"多少钱|什么价|啥价|几块|卖多少|(?:现在|当前|今天|这份|这道).{0,30}(?:价格|价钱|单价|库存|余量)|"
                         r"(?:价格|价钱|单价|余量|库存)(?:是|还(?:剩|有)?)?(?:多少|几)|"
                         r"还(?:有|能订|剩)(?:多少|几份|什么|哪些)|剩下?几份|售罄了|卖光了")
-BOOKING = re.compile(r"帮我[订定]|预[订定]|订餐|订饭|下单|想[订定]|来[一二两三四五\d]|我要[订定]|[订定].*份")
+BOOKING = re.compile(r"(?:帮我|给我)[订定]|预[订定]|订餐|订饭|下单|想[订定]|来[一二两三四五\d]|我要[订定]|[订定].*份")
 # ^ 和 $ 把确认表达限制在整句，降低把“确认后还能取消吗”当作确认指令的概率。
 CONFIRM = re.compile(
     r"^(?:请|帮我|我要|现在|直接|给我)?就?(?:确认|提交|支付|付款)(?:提交)?"
@@ -87,8 +94,8 @@ def quantity(text):
         return None
     # “两份改成一份” names the new quantity last. Other sentences keep the first amount.
     match = matches[-1] if re.search(r"改成|改为|换成|换为", text) else matches[0]
-    # group(0) 是完整匹配（如“两份”），group(1) 只取第一个捕获组（如“两”）。
-    number = match.group(1)
+    # 两个分支分别匹配“份 / 碗”和口语里的“个”，只取命中分支的数值。
+    number = match.group(1) or match.group(2)
     if number in NUMBERS:
         return NUMBERS[number]
     # fullmatch 要求整个数字片段都合规。0 也用作无法支持的数值标记，后续不能据此创建有效报价。

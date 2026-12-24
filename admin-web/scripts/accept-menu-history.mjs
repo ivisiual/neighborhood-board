@@ -77,7 +77,8 @@ async function exercise({ javaUrl, sql }, compareOnly = false) {
   sql(`
     WITH menu(key, name, delta, slot, price) AS (VALUES
       ('seed-post-1','番茄牛腩饭', 1,'lunch',1800),
-      ('seed-post-2','番茄牛腩饭',-1,'lunch',2350),
+      ${compareOnly ? "('seed-post-2','清淡丝瓜鸡蛋面',1,'dinner',1400)"
+                     : "('seed-post-2','番茄牛腩饭',-1,'lunch',2350)"},
       ('seed-post-3','香菜拌豆干', 0,'dinner',1500),
       ('seed-post-6','清炒时蔬饭', 0,'dinner',1500),
       ('seed-post-5','红烧猪脚饭',-1,'dinner',1950)
@@ -191,6 +192,36 @@ async function exercise({ javaUrl, sql }, compareOnly = false) {
         assert.match(chat.data.turns[index].text, /已放弃/)
         assert.equal(orderState(), unchanged, '查单和放弃不能生成订单或改库存')
       }
+      // 两个独立会话分别复现首句已说“一个”和追问后只回复数字。模拟用户确认新会话，不点提交。
+      wx.showModal = ({ success }) => success({ confirm: true })
+      const tomorrow = sql(`SELECT date '${today}' + 1`)
+      const draftCount = () => Number(sql('SELECT count(*) FROM board.order_draft'))
+      const baseline = draftCount()
+      const checkNoodles = ({ draft }) => {
+        assert.ok(draft.draftId)
+        assert.equal(draft.title, '清淡丝瓜鸡蛋面')
+        assert.equal(draft.serviceDate, tomorrow)
+        assert.equal(draft.slot, 'dinner')
+        assert.equal(draft.qty, 1)
+        assert.equal(draft.totalFen, 1400)
+      }
+      chat.newConversation()
+      const direct = await ask('帮我预订一个清淡丝瓜鸡蛋面 明天晚上要', 'draft')
+      checkNoodles(direct)
+      assert.equal(draftCount(), baseline + 1)
+      chat.newConversation()
+      const pending = await ask('帮我预订清淡丝瓜鸡蛋面 明天晚上要', 'clarify')
+      assert.match(pending.text, /几份|份数/)
+      assert.notEqual(pending.conversationId, direct.conversationId)
+      assert.equal(draftCount(), baseline + 1, '追问不能创建草稿')
+      const completed = await ask('1', 'draft')
+      assert.ok(pending.conversationId)
+      assert.equal(completed.conversationId, pending.conversationId)
+      assert.notEqual(completed.messageId, pending.messageId)
+      checkNoodles(completed)
+      assert.equal(draftCount(), baseline + 2, '补充份数只创建一张草稿')
+      assert.equal(orderState(), unchanged, '创建草稿不能生成正式订单或扣减库存')
+      console.log('预订一个和追问后回复 1 均生成明晚 1 份清淡丝瓜鸡蛋面的报价，正式订单和库存不变。')
       console.log('菜单比较、明确放弃并查单、明确放弃并看菜单通过。原卡片已收起，正式订单和库存不变。')
       return
     }

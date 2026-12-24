@@ -23,7 +23,7 @@ from rule_catalog import TOPIC_OVERVIEW, catalog_turn, direct_rule_match, unboun
 from knowledge import MAX_RESULTS
 from meal_skill import (
     ABANDON, REVISED_COUNT, STOP_SELECTION, book_turn, compare_menu, confirm_turn, guard_omitted_booking, menu_period_turn,
-    named_menu_reply, offers_turn, orders_turn,
+    SHORT_NUMBER, booking_answer, named_menu_reply, offers_turn, orders_turn,
 )
 from menu_scope import MORE, menu_detail, menu_scope_followup
 from post_search import is_post_time_followup, refine_post_question
@@ -44,7 +44,7 @@ PEER_LISTING = re.compile(r"帖子|原帖|转让帖|求购帖|发过|卖过|有(
 # 这些字段只用来理解紧接着的追问。按顺序代表帖子条件、规则候选和位置、闲聊品牌、
 # 菜单时段、餐食热度与帖子列表。草稿号等需要持续保留的信息走另一条路径。
 REFERENCE_KEYS = ("postQuery", "ruleChoices", "rulePosition", "ruleOffset", "chatBrand", "menuPeriod",
-                  "mealPopularity", "rankedMenu", "listing", "orderScope")
+                  "mealPopularity", "rankedMenu", "listing", "orderScope", "bookingPrompt")
 # 模板有两个位置。history 最多放一条带线索的助手消息，question 放本轮用户原话。
 # n_messages=1 只限制 history 的长度，本轮问题照常追加。建模板时还没有具体问题。
 TURN_WINDOW = ChatPromptTemplate.from_messages([
@@ -165,6 +165,11 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
 
     # 这里负责常规意图判断。先处理指代明确的业务，再考虑模型。看到 return 就表示该分支已经决定。
     def decide(text, memory):
+        # 规则目录和本轮订餐追问已经优先处理。孤立数字不能触发查帖、续订或确认。
+        if "meal_booking" in profile.workflows and SHORT_NUMBER.fullmatch(text):
+            if memory.get("draftId") and not memory.get("booking"):
+                return outcome("text", "请在确认卡上核对报价。发送数字不会提交订单。", memory)
+            return outcome("clarify", "这个数字指什么？选菜可以说「第一个」，份数可以说「一份」。", memory)
         # An explicit selection or a price/stock question about the displayed menu
         # refers to its live offer IDs. Revalidate those IDs in the meal workflow.
         # candidateIds 是刚展示过的菜品编号。例如“第二个多少钱”需要参照原来的展示顺序。
@@ -244,7 +249,7 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
         text = re.sub(r"([今昨前明])儿(?:个)?", r"\1天", text)
         text = re.sub(r"([这上本])(?:个)?(?:星期|礼拜)", r"\1周", text)
         # 先按整句校验隐私，再允许放弃本次未提交草稿并执行一个独立的只读查询。
-        if memory.get("draftId") and "meal_booking" in profile.workflows:
+        if (memory.get("draftId") or memory.get("booking")) and "meal_booking" in profile.workflows:
             parts = re.split(r"[，,。]+", text, maxsplit=1)
             if len(parts) == 2 and STOP_SELECTION.fullmatch(parts[0].strip()):
                 request = parts[1].strip()
@@ -256,12 +261,17 @@ def build_flow(planner=None, profile=None, *, verify_direct_match=False):
                 elif "search_offers" in profile.skills and menu_browse_request(request, {}):
                     decision = {"plan": Plan(intent="offers")}
                 if decision and "plan" in decision:
-                    return {**decision, "text": request, "memory": {}, "dismissed_draft": memory["draftId"],
-                            "preface": "已收起刚才的草稿，已提交的订单不受影响。\n"}
+                    result = {**decision, "text": request, "memory": {}, "preface": "这次先不订了。\n"}
+                    if memory.get("draftId"):
+                        result.update(dismissed_draft=memory["draftId"], preface="已收起刚才的草稿，已提交的订单不受影响。\n")
+                    return result
         if memory.get("booking") and "meal_booking" in profile.workflows:
             corrected = REVISED_COUNT.fullmatch(text)
             if corrected:
                 text = corrected[1]
+            # 补份数、餐次和选菜在通用分类器之前处理，引用只活一轮，换话题后不再猜测数字。
+            if answer := booking_answer(text, memory, prior.get("bookingPrompt")):
+                return {**answer, "previous_draft": memory.get("draftId")}
             # “不订那两份了，我要看昨天的销量”只允许继续只读查榜。
             parts = re.split(r"[，,。]+", text, maxsplit=1)
             if (len(parts) == 2 and STOP_SELECTION.fullmatch(parts[0]) and not memory.get("draftId")

@@ -17,7 +17,7 @@ from menu_scope import (
     DAY_TOKEN, MORE, PERIOD_LABELS, apply_scope, extra_period, has_menu_context, local_today, menu_detail,
     menu_scope_followup, service_date,
 )
-from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, Plan, authoritative_intent, meal_slot, quantity
+from planner import BOOKING, MENU_ORDINAL, NUMBERS, QUANTITY, QUANTITY_NUMBER, Plan, authoritative_intent, meal_slot, quantity
 
 
 GENERIC_PIECES = {"米饭", "套餐", "一份", "这个", "午餐", "晚餐", "晚饭", "午饭", "餐食", "菜单", "什么", "怎么"}
@@ -39,14 +39,28 @@ ABANDON = re.compile(
 # 不吞掉“怎么取消订单”“不订两份，改成一份”等查询和更正。
 _OLD_MEAL = r"(?:这|那|刚才的?)?(?:[零一二两三四五六七八九十0-9]*份|个|次|草稿|预订)"
 _STOP_MEAL = (
-    rf"(?:我|帮我)?先?(?:{_OLD_MEAL}先?)?"
-    rf"(?:撤(?:掉|回)?|取消|放弃|算了|不(?:预?[订定](?!单)|要|点|下单)|别订)"
+    rf"(?:我|帮我)?(?:暂时|先)?(?:{_OLD_MEAL}先?)?"
+    rf"(?:撤(?:掉|回)?|取消|放弃|算了|不(?:预?[订定](?!单)|要|用|点|下单)|别订)"
     rf"(?:{_OLD_MEAL})?[了吧啦啊呀]*"
 )
-STOP_SELECTION = re.compile(rf"{_STOP_MEAL}(?:[，,。\s]+{_STOP_MEAL})?[，,。！!\s]*")
+STOP_SELECTION = re.compile(rf"{_STOP_MEAL}(?:[，,。\s]+{_STOP_MEAL})?(?:[，,。\s]*谢谢)?[，,。！!\s]*")
 REVISED_COUNT = re.compile(
     r"不(?:订|要|是)[零一二两三四五六七八九十0-9]+\s*份[，,\s]*"
     r"((?:改成|换成|改为|换为)[零一二两三四五六七八九十0-9]+\s*份)[吧呀。！!]*"
+)
+# 仅在上一轮明确提问后使用。独立的“1”没有默认单位，不能成为下单依据。
+SHORT_NUMBER = re.compile(rf"({QUANTITY_NUMBER})[吧呀啊。！!\s]*")
+PORTION_ANSWER = re.compile(
+    r"(?:嗯|好|好的|那就|就|那)?[，,\s]*(?:给我|帮我|我要|改一下|改成|改为|换成|换为)?\s*"
+    r"(?P<slot>晚饭|晚餐|晚上|午饭|午餐|中午)?[，,\s]*(?:来|要|订)?\s*"
+    rf"(?P<count>{QUANTITY_NUMBER})\s*(?P<unit>[份碗个])?(?:就行|就好|即可)?[了吧呀啊]*"
+    r"(?:[，,\s]*谢谢)?[。！!\s]*"
+)
+SLOT_ANSWER = re.compile(r"(?:那就|就|改成|改为|换成|换为)?(晚饭|晚餐|晚上|午饭|午餐|中午)[吧呀啊。！!\s]*")
+STOCK_CHECK = re.compile(r"(?:还?有|还剩|还能订|能订|够)\s*[一二两三四五六七八九十0-9]+\s*[份碗个](?:吗|么|不|没)?[？?。]*")
+SWITCH_DISH = re.compile(
+    r"(?:请)?(?:帮我|给我)?(?:改成|换成|改为|换为)([\u3400-\u9fff]{1,30}(?:饭|面|汤|粥|饺|菜|粉|套餐|沙拉))\s*"
+    rf"(?:({QUANTITY_NUMBER})\s*[份碗个])?[吧呀。！!\s]*"
 )
 # 有唯一在售卡片才能用“就它，来两份”指代。纯询价、否定、含别的菜名的句子不适用。
 ORDER_DISPLAYED = re.compile(
@@ -70,7 +84,7 @@ OBJECT_AFTER_STOP = re.compile(r"^(?:这|那)?(?:[一二两三四五六七八九
 CHOICE_PARTS = re.compile(
     rf"(?:{QUANTITY.pattern}|{DAY_TOKEN.pattern}|晚餐|晚饭|晚上|午餐|午饭|中午|"
     r"我选(?:择)?|就选|选择|那就|我要|就要|帮我|给我|替我|我想|预[订定]|下单|[订定]|"
-    r"改成|改为|换成|换为|这个|那个|这份|那份|请|选|来|要|吧|呀|[，,、。！!\s])+"
+    r"改成|改为|换成|换为|这个|那个|这份|那份|请|选|来|要|的|吧|呀|[，,、。！!\s])+"
 )
 DISH_FILLER = re.compile(
     r"帮我|请|给我|我想|订|预|定|午餐|晚餐|午饭|晚饭|中午|晚上|今晚|明早|明天|今天|"
@@ -200,6 +214,8 @@ def selected_offer(text, rows, memory):
     titles = memory.get("menuTitles", [])
     if len(ids) == len(titles) == 1 and ORDER_DISPLAYED.fullmatch(text):
         return [row for row in rows if row["offerId"] == ids[0] and row["title"] == titles[0]]
+    if memory.get("booking") and (change := SWITCH_DISH.fullmatch(text)):
+        return [row for row in rows if row["title"] == change[1]]
     if named_menu_reply(text, memory):
         # A live row must be one that was actually shown. Similar titles or replacement
         # offers cannot silently take the place of the resident's selection.
@@ -602,7 +618,44 @@ def confirm_turn(state, profile):
     return outcome("text", "还没有待确认的预订。想订什么餐？", memory)
 
 
-# 看这里最容易弄懂多轮对话。每次收到一句话都重新进函数，old 来自上一轮保存的 memory。
+def booking_answer(text, memory, prompt):
+    """Use only the last question to fill a missing unit, then recheck the live offer in book_turn."""
+    if not memory.get("booking"):
+        return None
+    short = SHORT_NUMBER.fullmatch(text)
+    if prompt == "choice" and short and memory.get("candidateIds"):
+        number = quantity(short[1] + "份")
+        if not 1 <= number <= len(memory["candidateIds"]):
+            return outcome("clarify", "请选择刚才菜单中的序号，例如「第一个」。",
+                           {**memory, "bookingPrompt": prompt})
+        return {"plan": Plan(intent="book"), "text": f"第{number}个"}
+    offer = memory.get("offerId")
+    after_detail = offer and memory.get("menuComparison") and memory.get("candidateIds") == [offer]
+    if prompt not in ("qty", "slot") and not after_detail:
+        return None
+    # 插问价格或库存只查选中的菜。稍后可明确说“两份”，但不能把询价后的孤立数字当成下单。
+    detail = "还剩几份" if STOCK_CHECK.fullmatch(text) else text
+    if offer and not MENU_ORDINAL.search(detail) and menu_detail(detail, {}):
+        scope = {k: memory[k] for k in ("date", "slot") if k in memory}
+        return {"plan": Plan(intent="offers"), "text": detail,
+                "memory": {**memory, "candidateIds": [offer], "menuScope": scope}}
+    if prompt == "slot" and short:
+        return outcome("clarify", "要订午餐还是晚餐？请直接回复餐次。",
+                       {**memory, "bookingPrompt": prompt})
+    if slot_answer := SLOT_ANSWER.fullmatch(text):
+        return {"plan": Plan(intent="book"), "text": slot_answer[1]}
+    if change := SWITCH_DISH.fullmatch(text):
+        count = change[2] + "份" if change[2] else ""
+        return {"plan": Plan(intent="book"), "text": f"换成{change[1]}{count}"}
+    if count := PORTION_ANSWER.fullmatch(text):
+        slot = count["slot"] or ""
+        if after_detail and not count["unit"]:
+            return None
+        return {"plan": Plan(intent="book"), "text": f"{slot}{count['count']}份"}
+    return None
+
+
+# 每次收到一句话都重新进函数，old 来自上一轮保存的 memory。
 def book_turn(state, profile):
     del profile
     text, ctx = state["text"], state["context"]
@@ -634,10 +687,15 @@ def book_turn(state, profile):
     memory = {"booking": True, **{k: v for k, v in (("qty", qty), ("slot", slot), ("date", day)) if v is not None}}
     if "menuFilters" in old:
         memory.update(menuFilters=old["menuFilters"], candidateIds=old.get("candidateIds", []), menuScope=scope)
-    if qty is not None and not 1 <= qty <= 5:
-        memory = {**old, **memory}
+    invalid_count = qty is not None and not 1 <= qty <= 5
+    if invalid_count:
         memory.pop("qty", None)
-        return outcome("clarify", "每单可订 1 至 5 份，请重新选择整数份数。", memory)
+        # 只有单纯补份数时才沿用旧菜。换菜又超限时，先查清新菜，再追问份数。
+        if not old.get("booking") or PORTION_ANSWER.fullmatch(text):
+            if old.get("offerId"):
+                memory["offerId"] = old["offerId"]
+            return outcome("clarify", "每单可订 1 至 5 份，请重新选择整数份数。", {**memory, "bookingPrompt": "qty"})
+        qty = None
     if day == "invalid":
         memory.pop("date", None)
         return outcome("clarify", "请提供有效的供餐日期。", memory)
@@ -666,7 +724,8 @@ def book_turn(state, profile):
         if not choices:
             return outcome("offers", "当前条件下没有可预订餐食，请返回餐食列表重新选择。", offers=[])
         memory["candidateIds"] = [row["offerId"] for row in choices]
-        return outcome("clarify", "请选择要预订的菜品，例如回复「第一个」。", memory, offers=choices)
+        return outcome("clarify", "请选择要预订的菜品，例如回复「第一个」。",
+                       {**memory, "bookingPrompt": "choice"}, offers=choices)
     offer = selected[0]
     # 确定唯一菜品后，日期取自供餐记录。接着看这道菜是否只有一个可选餐次。
     memory.update(offerId=offer["offerId"], date=offer["serviceDate"])
@@ -676,13 +735,16 @@ def book_turn(state, profile):
         memory["slot"] = slot
     # 午餐和晚餐都能选时，先结束这一轮。下一轮说“晚餐”，会从函数顶部重算并补齐 slot。
     if not slot:
-        return outcome("clarify", "你要订午餐还是晚餐？", memory)
+        return outcome("clarify", "你要订午餐还是晚餐？", {**memory, "bookingPrompt": "slot"})
     if qty is None:
-        return outcome("clarify", f"你想订几份{offer['title']}？每单可选 1 至 5 份。", memory)
+        prompt = "每单可订 1 至 5 份。" if invalid_count else ""
+        return outcome("clarify", f"{prompt}你想订几份{offer['title']}？直接回复 1 至 5 即可。",
+                       {**memory, "bookingPrompt": "qty"})
     # 库存不足时单独移除份数，住户可以重新说数量，已明确的菜品仍可沿用。
     if qty > offer["remainingQty"]:
         memory.pop("qty", None)
-        return outcome("clarify", f"当前还可订 {offer['remainingQty']} 份，请重新选择份数。", memory)
+        return outcome("clarify", f"当前还可订 {offer['remainingQty']} 份，请重新选择份数。",
+                       {**memory, "bookingPrompt": "qty"})
     # 到这里才调用创建草稿工具。向工具传 ID、餐次、份数，金额和报价编号由工具返回。
     draft = ctx.create_draft(offer["offerId"], slot, qty)
     # draft 用于画确认卡，memory 只留 draftId。两者用途不同，下一句“确认”不会再次生成草稿。
